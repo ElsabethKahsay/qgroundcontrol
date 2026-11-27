@@ -507,15 +507,20 @@ Rectangle {
                                  + (root._pl.throttleSource === "overall throttle" ? qsTr(" (from the overall throttle)") : "")
                         valueColor: Colors.textPrimary }
             // Before the arm, without a motor table: the pre-flight estimate
-            // from this copter's past flights (or the airframe's default).
+            // from this aircraft's own past flights; until it has enough of
+            // them, how many more it needs (no guessed number).
             Text {
                 objectName: "chipPreflight"
                 Layout.fillWidth: true
                 visible: root._preEstShown && !root._plActive
                 text: !visible ? ""
-                      : qsTr("Pre-flight: ~%1 min / %2 km, %3").arg(Math.round(root._preEst.flightTimeMin))
-                            .arg(root._preEst.rangeKm.toFixed(1))
-                            .arg(root._preEst.sourceLabel + (root._preEst.assumedFull ? qsTr(", assuming a full pack") : ""))
+                      : root._preEst.flightTimeMin < 0 ? qsTr("Pre-flight time: %1").arg(root._preEst.sourceLabel)
+                      : root._preEst.rangeKm < 0
+                        ? qsTr("Pre-flight: ~%1 min, %2").arg(Math.round(root._preEst.flightTimeMin))
+                              .arg(root._preEst.sourceLabel + (root._preEst.assumedFull ? qsTr(", assuming a full pack") : ""))
+                        : qsTr("Pre-flight: ~%1 min / %2 km, %3").arg(Math.round(root._preEst.flightTimeMin))
+                              .arg(root._preEst.rangeKm.toFixed(1))
+                              .arg(root._preEst.sourceLabel + (root._preEst.assumedFull ? qsTr(", assuming a full pack") : ""))
                 wrapMode: Text.Wrap
                 font.pixelSize: Config.fontSizeSmall
                 color: root._preEst && root._preEst.isCalibrated ? Colors.success : Colors.textSecondary

@@ -406,20 +406,23 @@ Rectangle {
                 }
             }
 
-            // Wind go/no-go indicator
+            // Wind go/no-go against the limit in Preflight Settings; grey
+            // until a wind is known (unknown is not "exceeds").
             Rectangle {
+                readonly property bool _known: !isNaN(WeatherProvider.windSpeed)
                 width: parent.width
                 height: 48
                 radius: Config.radiusLarge
-                color: WeatherProvider.windOk ? Colors.statusPassDim : Colors.statusFailDim
-                border.color: WeatherProvider.windOk ? Colors.statePass : Colors.stateFail
+                color: !_known ? Colors.surfaceLight : WeatherProvider.windOk ? Colors.statusPassDim : Colors.statusFailDim
+                border.color: !_known ? Colors.border : WeatherProvider.windOk ? Colors.statePass : Colors.stateFail
                 Label {
                     font.pixelSize: Config.fontSizeSmall
                     anchors.centerIn: parent
-                    text: WeatherProvider.windOk
-                          ? "\u2713  Wind within limits"
-                          : "\u2717  Wind exceeds limits"
-                    color: WeatherProvider.windOk ? Colors.statePass : Colors.stateFail
+                    text: !parent._known ? qsTr("Wind not known yet")
+                          : WeatherProvider.windOk
+                            ? qsTr("\u2713  Wind within the %1 m/s limit").arg(PreflightSettingsManager.windThresholdSustained)
+                            : qsTr("\u2717  Wind above the %1 m/s limit").arg(PreflightSettingsManager.windThresholdSustained)
+                    color: !parent._known ? Colors.textSecondary : WeatherProvider.windOk ? Colors.statePass : Colors.stateFail
                     font.bold: true
                 }
             }

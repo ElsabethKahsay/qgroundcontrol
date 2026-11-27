@@ -103,17 +103,18 @@ void TelemetryEventLogger::setDependencies(TelemetryBridge *bridge, ArmingGate *
             m_batterySumV += v;
             m_batterySamples++;
 
-            // The copter's own low/critical voltages when set, held for 10 s
-            // (batteryAlarmStep). The voltage changes continuously in flight,
-            // so this is re-evaluated on every reading.
+            // The copter's own low/critical voltages, held for its own
+            // BATT_LOW_TIMER (batteryAlarmStep). The voltage changes
+            // continuously in flight, so this is re-evaluated on every reading.
             const qint64 now = MonotonicClock::nowMs();
+            const qint64 holdMs = m_bridge->battLowTimerMs();
             const double warnV = batteryThreshold(m_bridge->hasParameter(QStringLiteral("BATT_LOW_VOLT")),
-                                                  m_bridge->parameterValue(QStringLiteral("BATT_LOW_VOLT"), 0.0f), 21.0);
+                                                  m_bridge->parameterValue(QStringLiteral("BATT_LOW_VOLT"), 0.0f));
             const double critV = batteryThreshold(m_bridge->hasParameter(QStringLiteral("BATT_CRT_VOLT")),
-                                                  m_bridge->parameterValue(QStringLiteral("BATT_CRT_VOLT"), 0.0f), 19.8);
-            if (batteryAlarmStep(m_warnAlarm, v, warnV, now))
+                                                  m_bridge->parameterValue(QStringLiteral("BATT_CRT_VOLT"), 0.0f));
+            if (batteryAlarmStep(m_warnAlarm, v, warnV, now, holdMs))
                 _writeEvent(QStringLiteral("BATTERY_WARN"), QString());
-            if (batteryAlarmStep(m_critAlarm, v, critV, now))
+            if (batteryAlarmStep(m_critAlarm, v, critV, now, holdMs))
                 _writeEvent(QStringLiteral("BATTERY_CRIT"), QString());
         });
     }

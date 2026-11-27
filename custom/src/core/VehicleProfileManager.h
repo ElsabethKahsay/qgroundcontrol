@@ -216,6 +216,14 @@ public:
     QString batteryType() const { return m_batteryType; }
     void setBatteryType(const QString &type);
     double capacityAh() const { return m_batteryParallelCells * m_batteryCellMah / 1000.0; }
+    /// The aircraft's own cruise speed, m/s, from its parameters: a copter's
+    /// WP_SPD (4.7) or WPNAV_SPEED (cm/s, older), a plane's AIRSPEED_CRUISE
+    /// (or TRIM_ARSPD_CM, cm/s, older), a rover's CRUISE_SPEED. -1 when not loaded.
+    double cruiseSpeedMs() const;
+    /// The aircraft's own waypoint radius, metres: a copter's WP_RADIUS_M
+    /// (4.7) or WPNAV_RADIUS (cm, older), a plane's or rover's WP_RADIUS (m).
+    /// NaN when not loaded.
+    double waypointRadiusM() const;
 
     /// A charger number is plausible when the pack is unknown (the database's
     /// 1–200000 mAh limit still applies then) or at most 120 % of a known pack.
@@ -271,14 +279,13 @@ public:
     /// The pack's voltage against its critical voltage, while armed. The
     /// charge counted from the arm can be far off (a current sensor reading
     /// 0 A, a pack smaller than set up); the voltage cannot claim charge the
-    /// pack does not have. Below the critical voltage for kLowVoltHoldMs
-    /// (a short sag under full throttle does not count) the pack is taken
+    /// pack does not have. Below the critical voltage for holdMs (the
+    /// copter's BATT_LOW_TIMER: a short sag under full throttle does not
+    /// count) the pack is taken
     /// as empty until the next arm: the counted % and the time left are no
     /// longer shown. volts or critVolts at 0 or below: no reading, no change.
     struct LowVoltHold { qint64 belowSinceMs = -1; bool empty = false; };
-    static constexpr qint64 kLowVoltHoldMs = 10000;
-    static bool lowVoltStep(LowVoltHold &h, double volts, double critVolts, qint64 nowMs,
-                            qint64 holdMs = kLowVoltHoldMs)
+    static bool lowVoltStep(LowVoltHold &h, double volts, double critVolts, qint64 nowMs, qint64 holdMs)
     {
         if (h.empty) return true;
         if (critVolts <= 0.0 || volts <= 0.0) return false;
@@ -289,10 +296,12 @@ public:
     }
     /// The critical voltage the check uses: the copter's BATT_CRT_VOLT when
     /// set (> 0), else 3.0 V a cell for the pack set up; 0 when neither is known.
-    static double critVoltsFor(double battCrtVolt, int cells)
+    /// The copter's BATT_CRT_VOLT; when it has none, the pack's own empty
+    /// voltage (its chemistry's resting voltage at 0 %) × its cells.
+    static double critVoltsFor(double battCrtVolt, int cells, const QString &chemistry)
     {
         if (battCrtVolt > 0.0) return battCrtVolt;
-        return cells > 0 ? 3.0 * cells : 0.0;
+        return cells > 0 ? cells * PowerTypeModel::restingCellVolts(0.0, chemistry) : 0.0;
     }
     /// The in-flight mission estimate while the charge is unknown: it must not
     /// use the controller's % either (100 with a dead sensor), so nothing is

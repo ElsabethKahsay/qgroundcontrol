@@ -3,15 +3,23 @@
 // abbreviations beyond the flight-mode names on the screen, round numbers,
 // and a "WHAT TO DO" list.
 //
-//   CRASH        the drone itself reported it (its text messages: "Crash",
-//                "Thrust Loss", "Hit ground", "Parachute"). Kept until the
+//   CRASH        the autopilot itself reported it: its crash check
+//                ("Crash: Disarming"), thrust-loss check ("Potential Thrust
+//                Loss") or parachute ("Parachute: Released"). Kept until the
 //                next arm, so it is still there after the drone disarms.
 //                The drone's later crash messages are added to the first.
+//                The simulator's "SIM Hit ground at N m/s" is not one: it is
+//                said at every touchdown, a normal landing included.
 //   STOPPED      armed, flying a mission or returning (AUTO, GUIDED, RTL),
-//                still more than kStuckFarM short of where it is going, and
-//                neither moving over the ground nor climbing or sinking for
-//                kStuckHoldMs. Said once, with the time it stopped. Cleared
-//                as soon as it moves again.
+//                not yet within its own waypoint radius of where it is going
+//                (a copter's WP_RADIUS_M, a plane's WP_RADIUS), and it has
+//                not moved by that radius, in any direction, for
+//                kStuckHoldMs. Said once, with the time it stopped. Cleared as
+//                soon as it moves that far. Without the radius (parameters
+//                not loaded) it is not judged.
+//
+// Whether it is on the ground is the drone's own land detector (QGC's
+// Vehicle::flying, from the heartbeat), not a height guessed here.
 //
 // Each alert is a headline line, then one fact per line (where it is, the
 // battery and motors, the ground under it, its location), then a line
@@ -35,15 +43,13 @@
 #include <QString>
 #include <QStringList>
 
+#include "PowerTypeModel.h"
+
 namespace FlightAlert {
 
-constexpr qint64 kStuckHoldMs = 20000;     ///< standing still this long in a mission
-constexpr double kStuckSpeedMs = 0.5;      ///< over the ground
-constexpr double kStuckClimbMs = 0.3;      ///< up or down
-constexpr double kStuckFarM = 15.0;        ///< from where it is going
-constexpr double kOnGroundM = 3.0;         ///< height above the ground under which it is on it
-constexpr double kIdleThrottlePct = 5.0;
-constexpr double kFullThrottlePct = 90.0;
+/// How long it may make no progress in a mission before it is said: the
+/// pilot's reaction time, not a property of the aircraft.
+constexpr qint64 kStuckHoldMs = 20000;
 constexpr int kMaxCrashTexts = 4;          ///< crash messages kept in one alert
 inline const QString kAdviceTitle = QStringLiteral("WHAT TO DO:");
 inline const QString kBullet = QStringLiteral("• ");
@@ -51,7 +57,7 @@ inline const QString kBullet = QStringLiteral("• ");
 /// The drone's text messages that mean it crashed or lost its lift.
 inline bool isCrashText(const QString &text)
 {
-    for (const char *k : {"crash", "thrust loss", "hit ground", "parachute"})
+    for (const char *k : {"crash", "thrust loss", "parachute"})
         if (text.contains(QLatin1String(k), Qt::CaseInsensitive))
             return true;
     return false;
@@ -62,8 +68,6 @@ inline QString crashMeaning(const QString &text)
 {
     if (text.contains(QLatin1String("thrust loss"), Qt::CaseInsensitive))
         return QStringLiteral("the motors could not hold it up (weak battery, a motor or propeller problem, or too heavy)");
-    if (text.contains(QLatin1String("hit ground"), Qt::CaseInsensitive))
-        return QStringLiteral("it hit the ground");
     if (text.contains(QLatin1String("parachute"), Qt::CaseInsensitive))
         return QStringLiteral("its parachute opened");
     return QStringLiteral("it hit something or tipped over");
@@ -83,6 +87,12 @@ struct Input {
     /// Height above the ground under it; NaN when the ground is not known.
     double clearanceM = std::numeric_limits<double>::quiet_NaN();
     double throttlePct = -1.0;       ///< -1 when not known
+    /// Armed but its land detector says it is on the ground (Vehicle::flying
+    /// false while armed).
+    bool landed = false;
+    /// Its own waypoint radius (WP_RADIUS_M, WPNAV_RADIUS or WP_RADIUS), metres: reached
+    /// within it, moving when it goes this far. NaN when not loaded.
+    double wpRadiusM = std::numeric_limits<double>::quiet_NaN();
     double homeDistM = -1.0;         ///< over the ground; -1 when not known
     double volts = 0.0;              ///< the pack; <= 0 when not known
     int socPct = -1;                 ///< the drone's charge %; -1 when not known
@@ -93,6 +103,7 @@ struct Input {
 struct State {
     bool wasArmed = false;
     qint64 stillSinceMs = -1;
+    Input stillFrom;                 ///< where the no-progress time started
     QString crash;                   ///< the crash said, kept until the next arm
     QString stuck;                   ///< the standing still said, while it lasts
     QStringList crashTexts;          ///< the drone's crash messages, first first
@@ -117,14 +128,14 @@ inline QString distanceText(double m)
     return m >= 1000.0 ? QStringLiteral("%1 km").arg(m / 1000.0, 0, 'f', 1) : QStringLiteral("%1 m").arg(m, 0, 'f', 0);
 }
 
-inline bool onTheGround(const Input &in)
+/// How far it went between two updates, in any direction.
+inline double movedM(const Input &a, const Input &b)
 {
-    return std::isfinite(in.clearanceM) && in.clearanceM < kOnGroundM;
-}
-
-inline bool motorsIdle(const Input &in)
-{
-    return in.throttlePct >= 0.0 && in.throttlePct <= kIdleThrottlePct;
+    if (!std::isfinite(a.lat) || !std::isfinite(b.lat))
+        return 0.0;
+    const double ground = PowerTypeModel::distanceM(a.lat, a.lon, b.lat, b.lon);
+    const double up = std::isfinite(a.altRelM) && std::isfinite(b.altRelM) ? b.altRelM - a.altRelM : 0.0;
+    return std::hypot(ground, up);
 }
 
 /// "AUTO (flying the mission)"
@@ -164,9 +175,7 @@ inline QString batteryMotorsText(const Input &in)
         parts << (in.socPct >= 0 ? QStringLiteral("Battery: %1 V (%2 %).").arg(in.volts, 0, 'f', 1).arg(in.socPct)
                                  : QStringLiteral("Battery: %1 V.").arg(in.volts, 0, 'f', 1));
     if (in.throttlePct >= 0.0)
-        parts << (motorsIdle(in) ? QStringLiteral("Motors: barely turning.")
-                  : in.throttlePct >= kFullThrottlePct ? QStringLiteral("Motors: at full power.")
-                  : QStringLiteral("Motors: %1 % power.").arg(in.throttlePct, 0, 'f', 0));
+        parts << QStringLiteral("Motors: %1 % power.").arg(in.throttlePct, 0, 'f', 0);
     return parts.join(QLatin1Char(' '));
 }
 
@@ -174,19 +183,23 @@ inline QString batteryMotorsText(const Input &in)
 inline QString movingText(const Input &in)
 {
     QString s = QStringLiteral("Moving: %1 m/s").arg(in.groundSpeedMs, 0, 'f', 0);
-    if (in.climbMs <= -0.5)
-        s += QStringLiteral(", coming down at %1 m/s").arg(-in.climbMs, 0, 'f', 1);
-    else if (in.climbMs >= 0.5)
-        s += QStringLiteral(", going up at %1 m/s").arg(in.climbMs, 0, 'f', 1);
+    // Up or down only when it shows at the one decimal printed.
+    const QString climb = QString::number(std::fabs(in.climbMs), 'f', 1);
+    if (climb != QLatin1String("0.0"))
+        s += (in.climbMs < 0.0 ? QStringLiteral(", coming down at %1 m/s") : QStringLiteral(", going up at %1 m/s")).arg(climb);
     return s + QLatin1Char('.');
 }
 
 inline QString groundText(const Input &in)
 {
+    if (in.landed)
+        return std::isfinite(in.altRelM)
+                   ? QStringLiteral("Ground: it is sitting on the ground, %1 m %2 where it took off.")
+                         .arg(std::fabs(in.altRelM), 0, 'f', 0)
+                         .arg(in.altRelM < 0.0 ? QStringLiteral("below") : QStringLiteral("above"))
+                   : QStringLiteral("Ground: it is sitting on the ground.");
     if (!std::isfinite(in.clearanceM))
         return QString();
-    if (onTheGround(in))
-        return QStringLiteral("Ground: the ground here is as high as the drone. It is sitting on the ground, most likely on a hill.");
     return QStringLiteral("Ground: about %1 m below the drone.").arg(in.clearanceM, 0, 'f', 0);
 }
 
@@ -205,7 +218,7 @@ inline QStringList adviceLines(const QStringList &steps)
     return l;
 }
 
-/// It is down: on the ground, or the motors at idle.
+/// It is down: its land detector says it is on the ground.
 inline QStringList groundAdvice()
 {
     return adviceLines({QStringLiteral("RTL and AUTO will NOT lift it off the ground. The drone thinks it has landed."),
@@ -225,7 +238,7 @@ inline QString crashText(const State &s)
                       QStringLiteral("The drone said: %1.").arg(said.join(QStringLiteral(", then "))),
                       QStringLiteral("Mode: %1.").arg(modeText(in.mode)), whereText(in), batteryMotorsText(in),
                       movingText(in), groundText(in), positionText(in)};
-    if (onTheGround(in) || motorsIdle(in) || !in.armed)
+    if (in.landed || !in.armed)
         lines << adviceLines({QStringLiteral("Make sure it is disarmed (use the remote)."),
                               QStringLiteral("Go and pick it up at the location above. Check it for damage."),
                               QStringLiteral("Save the flight log before the next flight.")});
@@ -250,7 +263,7 @@ inline void noteText(State &s, const Input &in, const QString &text)
 
 inline QString stuckText(const Input &in, qint64 sinceMs)
 {
-    const bool down = onTheGround(in) || motorsIdle(in);
+    const bool down = in.landed;
     const QString target = in.targetSeq >= 0 ? QStringLiteral("waypoint %1").arg(in.targetSeq) : QStringLiteral("home");
     QStringList lines{down ? QStringLiteral("DRONE STOPPED at %1: it is on the ground and not flying on to %2")
                                  .arg(clockText(sinceMs), target)
@@ -278,14 +291,20 @@ inline bool step(State &s, const Input &in)
         s.stillSinceMs = -1;
     }
     s.wasArmed = in.armed;
-    const bool still = in.armed && isNavigatingMode(in.mode) && in.distM > kStuckFarM
-                       && std::fabs(in.groundSpeedMs) < kStuckSpeedMs && std::fabs(in.climbMs) < kStuckClimbMs;
-    if (!still) {
-        s.stillSinceMs = -1;
+    // On its way somewhere and not there yet, by its own waypoint radius.
+    const bool enRoute = in.armed && isNavigatingMode(in.mode) && std::isfinite(in.wpRadiusM) && in.wpRadiusM > 0.0
+                         && in.distM > in.wpRadiusM;
+    // Moving: it has gone that radius since the no-progress time started.
+    const bool moved = s.stillSinceMs >= 0 && movedM(s.stillFrom, in) >= in.wpRadiusM;
+    if (!enRoute || moved) {
+        s.stillSinceMs = enRoute ? in.nowMs : -1;
+        s.stillFrom = in;
         s.stuck.clear();
     } else {
-        if (s.stillSinceMs < 0)
+        if (s.stillSinceMs < 0) {
             s.stillSinceMs = in.nowMs;
+            s.stillFrom = in;
+        }
         // Said once when it has stood still long enough, then kept as it is
         // (a text that changed every update would undo a tap-to-hide).
         if (s.stuck.isEmpty() && in.nowMs - s.stillSinceMs >= kStuckHoldMs)

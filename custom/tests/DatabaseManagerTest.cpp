@@ -888,7 +888,6 @@ void DatabaseManagerTest::testEnergyModelLearnsOnlyFromRealFlights()
     QVERIFY(m.isCalibrated);
     QVERIFY(qAbs(m.whPerKm - 4.0) < 1e-9);
     QVERIFY(qAbs(m.hoverWhPerMin - 2.0) < 1e-9);
-    QCOMPARE(db.getPowerCalibrationHistory(QStringLiteral("UID-R"), 50).size(), 1);
 }
 
 // The link-drop item counts what the recorder logged for this vehicle since

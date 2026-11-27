@@ -4,9 +4,11 @@
 // RETURN NOW from it, the distance left, the wind from the lean and the
 // cruise power per airspeed) reads this; the battery count does not need it.
 //
-// A reading is good with a 3D fix (or better), at least kMinSatellites
-// satellites, an HDOP of at most kMaxHdop, the receiver's own horizontal
-// accuracy (when it reports one) at most kMaxHAccM, and no "GPS glitching"
+// A reading is good with a 3D fix (or better) and within the autopilot's
+// own GPS limits, carried with each reading: at least AHRS_GPS_MINSATS
+// satellites, an HDOP of at most GPS_HDOP_GOOD / 100, the receiver's own
+// horizontal accuracy (when it reports one) within EKF3's GPS check (5 m ×
+// EK3_CHECK_SCALE / 100), and no "GPS glitching"
 // flag from ArduPilot's EKF. Interference shows up two ways: the receiver
 // loses the satellites for a moment and finds a few again, many times a
 // second (24 satellites on the ground, 0 to 8 in the air), or it keeps them
@@ -36,9 +38,10 @@
 namespace GpsTrust {
 
 constexpr int kMinFixType = 3;        // GPS_FIX_TYPE_3D_FIX
-constexpr int kMinSatellites = 6;
-constexpr double kMaxHdop = 5.0;      // above it the position can be off by tens of metres
-constexpr double kMaxHAccM = 8.0;     // a clean flight stays under 3 m
+// ArduPilot's defaults for those parameters, used only until they load.
+constexpr int kArduPilotMinSats = 6;          // AHRS_GPS_MINSATS
+constexpr double kArduPilotHdopGood = 1.4;    // GPS_HDOP_GOOD 140
+constexpr double kEkf3GpsHAccM = 5.0;         // EKF3's GPS accuracy check at EK3_CHECK_SCALE 100
 constexpr double kTrustAgainS = 10.0;
 constexpr qint64 kMissingMs = 3000;
 constexpr qint64 kLinkFreshMs = 2000;
@@ -50,12 +53,16 @@ struct Reading {
     double hAccM = std::nan("");      // not reported (older receivers): not judged
     bool ekfGlitching = false;        // ArduPilot EKF_STATUS_REPORT: EKF_GPS_GLITCHING
     bool missing = false;             // no reading for kMissingMs (readingsStopped)
+    // The autopilot's own limits (see the top).
+    int minSatellites = kArduPilotMinSats;
+    double maxHdop = kArduPilotHdopGood;
+    double maxHAccM = kEkf3GpsHAccM;
 };
 
 inline bool readingGood(const Reading &r)
 {
-    return !r.missing && r.fixType >= kMinFixType && r.satellites >= kMinSatellites && std::isfinite(r.hdop)
-           && r.hdop <= kMaxHdop && !(std::isfinite(r.hAccM) && r.hAccM > kMaxHAccM) && !r.ekfGlitching;
+    return !r.missing && r.fixType >= kMinFixType && r.satellites >= r.minSatellites && std::isfinite(r.hdop)
+           && r.hdop <= r.maxHdop && !(std::isfinite(r.hAccM) && r.hAccM > r.maxHAccM) && !r.ekfGlitching;
 }
 
 struct State {
@@ -102,11 +109,11 @@ inline const char *whyNotGood(const Reading &r)
         return "no GPS reading for 3 s";
     if (r.fixType < kMinFixType)
         return "no 3D fix";
-    if (r.satellites < kMinSatellites)
+    if (r.satellites < r.minSatellites)
         return "too few satellites";
-    if (!std::isfinite(r.hdop) || r.hdop > kMaxHdop)
+    if (!std::isfinite(r.hdop) || r.hdop > r.maxHdop)
         return "HDOP too high";
-    if (std::isfinite(r.hAccM) && r.hAccM > kMaxHAccM)
+    if (std::isfinite(r.hAccM) && r.hAccM > r.maxHAccM)
         return "position accuracy too poor";
     if (r.ekfGlitching)
         return "the EKF reports a GPS glitch";

@@ -1004,6 +1004,36 @@ void VehicleProfileManager::_updateLiveEstimate()
     _updateFlightAlert();
 }
 
+double VehicleProfileManager::waypointRadiusM() const
+{
+    // ArduCopter 4.7 WP_RADIUS_M (m), older copters WPNAV_RADIUS (cm),
+    // planes and rovers WP_RADIUS (m).
+    const struct { const char *name; double toM; } radii[] = {
+        {"WP_RADIUS_M", 1.0}, {"WPNAV_RADIUS", 0.01}, {"WP_RADIUS", 1.0}};
+    for (const auto &r : radii) {
+        const QString name = QString::fromLatin1(r.name);
+        if (m_telemetry && m_telemetry->hasParameter(name))
+            return m_telemetry->parameterValue(name) * r.toM;
+    }
+    return std::numeric_limits<double>::quiet_NaN();
+}
+
+double VehicleProfileManager::cruiseSpeedMs() const
+{
+    if (!m_telemetry)
+        return -1.0;
+    const struct { const char *name; double toMs; } speeds[] = {
+        {"WP_SPD", 1.0}, {"WPNAV_SPEED", 0.01}, {"AIRSPEED_CRUISE", 1.0}, {"TRIM_ARSPD_CM", 0.01}, {"CRUISE_SPEED", 1.0}};
+    for (const auto &p : speeds) {
+        const QString name = QString::fromLatin1(p.name);
+        if (m_telemetry->hasParameter(name)) {
+            const double v = m_telemetry->parameterValue(name) * p.toMs;
+            return v > 0.0 ? v : -1.0;
+        }
+    }
+    return -1.0;
+}
+
 FlightAlert::Input VehicleProfileManager::flightAlertInput() const
 {
     FlightAlert::Input in;
@@ -1021,6 +1051,9 @@ FlightAlert::Input VehicleProfileManager::flightAlertInput() const
         in.throttlePct = thr.toDouble();
     in.volts = m_telemetry->batteryVoltage();
     in.socPct = m_telemetry->batterySocPct();
+    // Its own land detector, and its own waypoint radius.
+    in.landed = in.armed && !v->flying();
+    in.wpRadiusM = waypointRadiusM();
     const QGeoCoordinate pos = v->coordinate();
     if (!pos.isValid())
         return in;
@@ -1262,7 +1295,9 @@ MotorTable::Pack VehicleProfileManager::motorTablePack(int cells) const
     p.cells = cells;
     p.chemistry = m_batteryType;
     p.capacityAh = capacityAh();
-    p.resistanceOhm = m_packOhm > 0.0 ? m_packOhm : cells * MotorTable::kDefaultCellGroupOhm;
+    const MotorTable::Table *table = MotorTable::byId(m_motorTableId);
+    p.resistanceOhm = m_packOhm > 0.0 ? m_packOhm : (table ? cells * table->cellGroupOhm : 0.0);
+    p.electronicsA = table ? table->electronicsA : 0.0;
     return p;
 }
 
@@ -1371,7 +1406,7 @@ QVariantMap VehicleProfileManager::motorTableSetup() const
         // The hover current by the reserve: the pack's lowest voltage in a
         // normal flight, so its highest current.
         hoverPeakA = cal.factor * MotorTable::packCurrent(
-            watts, pack.cells * PowerTypeModel::restingCellVolts(socReserve, pack.chemistry), pack.resistanceOhm);
+            watts, pack.cells * PowerTypeModel::restingCellVolts(socReserve, pack.chemistry), pack.resistanceOhm, pack.electronicsA);
         hoverAvgA = hoverA;
         out[QStringLiteral("hoverPeakA")] = hoverPeakA;
         // Spare thrust at the end of a normal flight: full-throttle thrust at
@@ -1471,7 +1506,7 @@ void VehicleProfileManager::_onMotorOutputs()
     const double packV = m_telemetry->batteryVoltage();
     const MotorTable::BatteryCurrent now = MotorTable::batteryCurrent(*table, thr, packV, m_lastSigma);
     const double v = packV > 0.0 ? packV : table->volts;
-    m_readingWattsSum += (now.amps - MotorTable::kElectronicsA) * v;
+    m_readingWattsSum += (now.amps - table->electronicsA) * v;
     ++m_readings;
     if (m_gcsCounting && lastMs > 0)
         m_gcsUsedAh += now.amps * std::min(nowMs - lastMs, MotorTable::kMaxReadingGapMs) / 1000.0 / 3600.0;
@@ -1676,9 +1711,11 @@ void VehicleProfileManager::_updatePowerLive(double fcMahUsed, int socPct)
     // this flight (a GCS that joined armed has no count). The dead-sensor flag
     // is refreshed further down, in step with the flight's current readings.
     bool unknownCharge = false;
-    if (m_livePayloadAboard && !target.isEmpty() && pos.isValid()
+    // At the drop point: within the copter's own waypoint radius of it.
+    const double dropRadiusM = waypointRadiusM();
+    if (m_livePayloadAboard && !target.isEmpty() && pos.isValid() && std::isfinite(dropRadiusM)
         && PowerTypeModel::distanceM(pos.latitude(), pos.longitude(), target.value(QStringLiteral("lat")).toDouble(),
-                                     target.value(QStringLiteral("lon")).toDouble()) <= PowerTypeModel::kDropRadiusM)
+                                     target.value(QStringLiteral("lon")).toDouble()) <= dropRadiusM)
         m_livePayloadAboard = false;
 
     // The table's setup checks: a different frame or pack, or no pack size,
@@ -1790,7 +1827,7 @@ void VehicleProfileManager::_updatePowerLive(double fcMahUsed, int socPct)
             && std::isfinite(climb) && std::abs(climb) < MotorTable::kHoverMaxClimbMs) {
             m_hoverThrustSum += MotorTable::averageThrust(*table, thr, packV, sigma);
             ++m_hoverSamples;
-            m_tableLog.hoverWSum += (now.amps - MotorTable::kElectronicsA) * packV;
+            m_tableLog.hoverWSum += (now.amps - table->electronicsA) * packV;
             m_tableLog.hoverS += 2.0;
         }
         // Level cruise at any speed without payload: its power ÷ the power
@@ -1807,7 +1844,7 @@ void VehicleProfileManager::_updatePowerLive(double fcMahUsed, int socPct)
             const int n = static_cast<int>(thr.size());
             const double hoverW = n * MotorTable::powerForThrustAt(*table, hoverThrust, sigma).watts;
             if (hoverW > 0.0) {
-                const double ratio = (now.amps - MotorTable::kElectronicsA) * packV / hoverW;
+                const double ratio = (now.amps - table->electronicsA) * packV / hoverW;
                 m_cruiseRatioSum += ratio;
                 ++m_cruiseSamples;
                 // Kept by airspeed (the costing looks the ratio up by the
@@ -1837,9 +1874,9 @@ void VehicleProfileManager::_updatePowerLive(double fcMahUsed, int socPct)
         // last update.
         const double wNow = !haveNow ? -1.0
                           : (!gcsCount && m_liveSmoothAmps > 0.0)
-                                ? std::max(0.0, m_liveSmoothAmps - MotorTable::kElectronicsA) * vNow
+                                ? std::max(0.0, m_liveSmoothAmps - table->electronicsA) * vNow
                           : readingsCounted ? m_readingWattsSum / m_readings
-                                            : (now.amps - MotorTable::kElectronicsA) * vNow;
+                                            : (now.amps - table->electronicsA) * vNow;
         m_readingWattsSum = 0.0;
         m_readings = 0;
         if (haveNow) {
@@ -1856,10 +1893,10 @@ void VehicleProfileManager::_updatePowerLive(double fcMahUsed, int socPct)
         double socNow = socNowPctFromCount(m_armStartSocPct, in.fcMahUsed, in.factor, capAh);
         // The voltage overrules the count: a pack held below its critical
         // voltage is empty whatever was counted (see lowVoltStep).
-        const double critVolts = critVoltsFor(watchedParam(QStringLiteral("BATT_CRT_VOLT"), 0.0), pack.cells);
+        const double critVolts = critVoltsFor(watchedParam(QStringLiteral("BATT_CRT_VOLT"), 0.0), pack.cells, m_batteryType);
         if (!armed)
             m_lowVolt = LowVoltHold{};
-        const bool voltageEmpty = armed && lowVoltStep(m_lowVolt, packV, critVolts, nowMs);
+        const bool voltageEmpty = armed && lowVoltStep(m_lowVolt, packV, critVolts, nowMs, m_telemetry->battLowTimerMs());
         const double countedSoc = socNow;
         if (voltageEmpty && socNow > 0.0)
             socNow = 0.0;
@@ -2721,8 +2758,8 @@ QVariantMap VehicleProfileManager::servoOutputInfo(int output) const
     const bool onWhenLow = PreflightSettingsManager::instance() && PreflightSettingsManager::instance()->payloadDropOnWhenLow();
     const QString side = onWhenLow ? QStringLiteral("below") : QStringLiteral("above");
     if (!std::isfinite(lo) || !std::isfinite(hi) || !(hi > lo)) {
-        m[QStringLiteral("text")] = QStringLiteral("SERVO%1_MIN / SERVO%1_MAX not read from the copter yet: released %2 %3 us")
-                                        .arg(output).arg(side).arg(mid, 0, 'f', 0);
+        m[QStringLiteral("text")] = QStringLiteral("SERVO%1_MIN / SERVO%1_MAX not read from the copter yet: "
+                                                   "no release is detected until they are").arg(output);
         return m;
     }
     m[QStringLiteral("known")] = true;
@@ -3100,6 +3137,7 @@ QVariantMap VehicleProfileManager::missionEstimateFrom(const LiveStart *live)
     if (ctx.hasDrops)
         returned = MissionCost::costPayloadReturned(w, ws, homeLat, homeLon, in);
     MissionAssess::Limits lim;
+    lim.minThrustToWeight = in.table ? in.table->minThrustToWeight : 0.0;
     lim.reservePct = in.reserveSocPct;
     lim.battLowV = in.battLowV;
     lim.battCrtV = in.battCrtV;

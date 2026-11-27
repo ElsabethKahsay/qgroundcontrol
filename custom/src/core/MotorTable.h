@@ -43,13 +43,6 @@
 
 namespace MotorTable {
 
-/// Current drawn by everything that is not a motor (flight controller, radio,
-/// GPS), added to the motors' current.
-constexpr double kElectronicsA = 1.0;
-/// Spare thrust the copter should keep at the end of a normal flight (the
-/// reserve voltage, in the site's air): full-throttle thrust ÷ weight. Below
-/// it there is too little in hand for gusts and climbs.
-constexpr double kMinThrustToWeight = 2.0;
 /// Above the last row, power grows with throttle to this power.
 constexpr double kBeyondExponent = 3.0;
 /// ArduPilot's output functions Motor1 … Motor8 (SERVOn_FUNCTION).
@@ -75,7 +68,7 @@ constexpr double kHoverMaxClimbMs = 0.5;
 /// Internal resistance of one cell group (cells in parallel) until the pack's
 /// own is measured in flight: a typical Li-ion or LiPo pack for this current,
 /// about 0.15–0.3 V of sag per cell at 60–80 A. Ohms per series cell.
-constexpr double kDefaultCellGroupOhm = 0.0042;
+// (each drone type's cell-group resistance is in its Table)
 /// Steps of charge for the time-left sum, % of the pack.
 constexpr double kPackStepPct = 1.0;
 /// Cruise power is measured at whatever steady speed the copter flies and
@@ -114,6 +107,16 @@ struct Table {
     double circuitOhm = 0.0;   ///< resistance of the winding and ESC, used only for the altitude correction
     double maxPayloadKg = 0.0;      ///< the maker's payload limit; more is a warning (0 = not known)
     double payloadHardLimitKg = 0.0;  ///< above this payload it is too heavy to fly (0 = not known)
+    /// Current drawn by everything that is not a motor (flight controller,
+    /// radio, GPS, payload electronics), added to the motors'.
+    double electronicsA = 0.0;
+    /// Spare thrust the maker designs for at the end of a normal flight (the
+    /// reserve voltage, in the site's air): full-throttle thrust ÷ weight.
+    /// 0 = not known: not checked.
+    double minThrustToWeight = 0.0;
+    /// Resistance of one parallel group of the drone type's cells (ohm), used
+    /// until the pack's own is measured in flight.
+    double cellGroupOhm = 0.0;
     QVector<Row> rows;    ///< ascending throttle
     bool isValid() const { return volts > 0.0 && rows.size() >= 2; }
 };
@@ -129,6 +132,9 @@ inline const Table &m6215_320kv_22x78_6s()
         23.0, 4, 6, 4.0,   // a 6S Li-ion pack rated 4C continuous
         320.0, 0.065,      // the 320 KV rating; the 100 % row implies 0.063 Ω, the maker has not confirmed it
         4.3, 4.5,          // the maker's payload limit: 4.3 kg, a warning up to 4.5 kg, too heavy above
+        1.0,               // electronics, A: flight controller, radio, GPS (to confirm with the maker)
+        2.0,               // the maker's thrust-to-weight design margin ("almost 2:1")
+        0.0042,            // one 8P group of the Li-ion cells, ohm
         {
             {33, 1392, 127.5, 2403, 0.37, 93.6},     {35, 1564, 146.9, 2537, 0.42, 110.6},
             {37, 1745, 169.1, 2674, 0.46, 129.8},    {39, 1935, 193.9, 2813, 0.51, 151.2},
@@ -231,7 +237,7 @@ inline BatteryCurrent batteryCurrent(const Table &t, const QVector<double> &moto
                                      double sigma = kTableDensityRatioDefault)
 {
     BatteryCurrent out;
-    out.amps = kElectronicsA;
+    out.amps = t.electronicsA;
     for (double thr : motorThrottles) {
         const MotorCurrent m = motorCurrent(t, thr, packVolts, sigma);
         out.amps += m.amps;
@@ -352,7 +358,7 @@ inline double hoverCurrent(const Table &t, double thrustG, int motors, double pa
     if (!t.isValid() || motors <= 0 || !(thrustG > 0.0))
         return -1.0;
     const double v = (std::isfinite(packVolts) && packVolts > 0.0) ? packVolts : t.volts;
-    return motors * powerForThrust(t, thrustG).watts / v + kElectronicsA;
+    return motors * powerForThrust(t, thrustG).watts / v + t.electronicsA;
 }
 
 /// Motor throttle (0–1) needed for `thrustG` per motor at `packVolts`: the
@@ -405,18 +411,19 @@ struct Pack {
     QString chemistry;           ///< "LiPo", "LiHV", "LiIon" (PowerTypeModel curves)
     double capacityAh = 0.0;
     double resistanceOhm = 0.0;  ///< whole pack; the voltage drops by current × this under load
+    double electronicsA = 0.0;   ///< drawn on top of the motors (the drone type's Table::electronicsA)
     bool isValid() const { return cells > 0 && capacityAh > 0.0; }
 };
 
 /// Battery current (A) when the motors take `motorWatts` in all from a pack
 /// whose resting voltage is `restVolts` and internal resistance `ohm`: the
 /// motors' power comes at the loaded voltage, restVolts − current × ohm, and
-/// the electronics take kElectronicsA on top. Solves
+/// the electronics take `electronicsA` on top. Solves
 /// (I − e) × (restVolts − I × ohm) = motorWatts for the smaller root. −1 when
 /// no current can deliver that power (the voltage would collapse).
-inline double packCurrent(double motorWatts, double restVolts, double ohm)
+inline double packCurrent(double motorWatts, double restVolts, double ohm, double electronicsA)
 {
-    const double e = kElectronicsA;
+    const double e = electronicsA;
     if (!(restVolts > 0.0) || !(motorWatts >= 0.0))
         return -1.0;
     if (!(ohm > 0.0))
@@ -433,7 +440,7 @@ inline double packCurrent(double motorWatts, double restVolts, double ohm)
 inline double loadedVolts(const Pack &p, double socPct, double motorWatts)
 {
     const double rest = p.cells * PowerTypeModel::restingCellVolts(socPct, p.chemistry);
-    const double i = packCurrent(motorWatts, rest, p.resistanceOhm);
+    const double i = packCurrent(motorWatts, rest, p.resistanceOhm, p.electronicsA);
     return i < 0.0 ? -1.0 : rest - i * p.resistanceOhm;
 }
 
@@ -454,7 +461,7 @@ inline double hoursBetween(const Pack &p, double motorWatts, double socFrom, dou
     for (double hi = socFrom; hi > socTo + 1e-9;) {
         const double lo = std::max(socTo, hi - kPackStepPct);
         const double rest = p.cells * PowerTypeModel::restingCellVolts((hi + lo) / 2.0, p.chemistry);
-        const double i = packCurrent(motorWatts, rest, p.resistanceOhm);
+        const double i = packCurrent(motorWatts, rest, p.resistanceOhm, p.electronicsA);
         if (i <= 0.0)
             return -1.0;
         hours += p.capacityAh * (hi - lo) / 100.0 / i;
@@ -507,7 +514,7 @@ struct SetupFacts {
 
 /// The table is for one frame and one pack: a different motor count or cell
 /// count turns the estimate off, as does no pack size. Spare thrust below
-/// kMinThrustToWeight at the reserve, hover above the pack's continuous
+/// the drone type's minThrustToWeight at the reserve, hover above the pack's continuous
 /// rating, or no motor output signals, is a warning.
 inline QVector<SetupIssue> setupIssues(const Table &t, const SetupFacts &f)
 {
@@ -518,9 +525,9 @@ inline QVector<SetupIssue> setupIssues(const Table &t, const SetupFacts &f)
         out.append({QStringLiteral("off"), QStringLiteral("The motor table is for %1S; this pack is %2S").arg(t.cells).arg(f.cells)});
     if (!(f.capacityAh > 0.0))
         out.append({QStringLiteral("off"), QStringLiteral("No pack size: enter the battery pack")});
-    if (f.thrustToWeight > 0.0 && f.thrustToWeight < kMinThrustToWeight)
+    if (t.minThrustToWeight > 0.0 && f.thrustToWeight > 0.0 && f.thrustToWeight < t.minThrustToWeight)
         out.append({QStringLiteral("warn"), QStringLiteral("Little spare thrust: %1 × the weight at the reserve (want %2)")
-                                                .arg(f.thrustToWeight, 0, 'f', 2).arg(kMinThrustToWeight, 0, 'f', 1)});
+                                                .arg(f.thrustToWeight, 0, 'f', 2).arg(t.minThrustToWeight, 0, 'f', 1)});
     // The pack's continuous rating: hover alone should stay under it (climbs
     // and cruise draw more).
     if (f.ratingA > 0.0 && f.hoverAvgA > f.ratingA)

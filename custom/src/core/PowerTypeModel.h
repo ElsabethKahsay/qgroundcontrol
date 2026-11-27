@@ -24,8 +24,6 @@ namespace PowerTypeModel {
 /// Below this ground speed a second counts as hover (take-off, landing and
 /// time at the target included); at or above it, as cruise.
 constexpr double kHoverMaxSpeedMs = 3.0;
-/// The payload counts as dropped when the copter first comes this close to the target.
-constexpr double kDropRadiusM = 20.0;
 /// A LiPo pack is full at or above this resting voltage per cell.
 constexpr double kFullCellV = 4.15;
 /// The in-flight correction of the model current is limited to ±30 %.

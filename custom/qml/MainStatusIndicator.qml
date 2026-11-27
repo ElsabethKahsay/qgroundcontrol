@@ -240,7 +240,13 @@ if (typeof TelemetryProvider !== 'undefined' && TelemetryProvider) {
             var calibrated = est["isCalibrated"]
             var dataPts = est["dataPointCount"]
             _estLabelColor = calibrated ? Colors.success : (dataPts > 0 ? Colors.warning : Colors.textDisabled)
-            _estRangeText = "Est. " + est["rangeKm"].toFixed(1) + " km / " + est["flightTimeMin"].toFixed(0) + " min"
+            // No number until this aircraft has flown enough to measure it.
+            if (est["flightTimeMin"] < 0) {
+                _estRangeText = "Est. time: " + est["sourceLabel"]
+                return
+            }
+            _estRangeText = "Est. " + (est["rangeKm"] >= 0 ? est["rangeKm"].toFixed(1) + " km / " : "")
+                    + est["flightTimeMin"].toFixed(0) + " min"
                     + " (" + est["sourceLabel"] + (est["assumedFull"] ? ", assuming a full pack" : "") + ")"
         }
     }

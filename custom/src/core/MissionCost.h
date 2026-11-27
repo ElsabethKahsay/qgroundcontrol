@@ -37,7 +37,7 @@
 //
 // Each step is also checked against the pack's current limit, the spare
 // thrust (full-throttle thrust at the loaded voltage ÷ weight, at least
-// MotorTable::kMinThrustToWeight) and the autopilot's BATT_LOW_VOLT and
+// the drone type's minThrustToWeight) and the autopilot's BATT_LOW_VOLT and
 // BATT_CRT_VOLT. These go to the reasons list; nothing here stops a flight.
 //
 // Header-only and without Q_OBJECT, so it needs no CMake or moc change.
@@ -163,7 +163,7 @@ inline double socAfter(const MotorTable::Pack &p, double motorW, double socFrom,
         }
         const double lo = std::max(0.0, hi - MotorTable::kPackStepPct);
         const double rest = p.cells * PowerTypeModel::restingCellVolts((hi + lo) / 2.0, p.chemistry);
-        const double i = MotorTable::packCurrent(motorW, rest, p.resistanceOhm) * calibration;
+        const double i = MotorTable::packCurrent(motorW, rest, p.resistanceOhm, p.electronicsA) * calibration;
         if (!(i > 0.0)) {
             *empty = true;
             return hi;
@@ -264,7 +264,7 @@ inline double costSteps(const QVector<MissionWalk::Step> &steps, const Inputs &i
         soc = socAfter(in.pack, w, soc, st.timeS, in.calibration, empty);
         c.socEndPct = soc;
         const double rest = in.pack.cells * PowerTypeModel::restingCellVolts(soc, in.pack.chemistry);
-        c.currentA = MotorTable::packCurrent(w, rest, in.pack.resistanceOhm) * in.calibration;
+        c.currentA = MotorTable::packCurrent(w, rest, in.pack.resistanceOhm, in.pack.electronicsA) * in.calibration;
         c.loadedV = c.currentA > 0.0 ? rest - c.currentA / in.calibration * in.pack.resistanceOhm : -1.0;
         if (c.loadedV > 0.0)
             c.spareThrust = in.motors * MotorTable::maxThrustAt(t, c.loadedV, in.sigma).grams / (kg * 1000.0);
@@ -397,10 +397,11 @@ inline Result cost(const MissionWalk::Result &w, const MissionWalk::Settings &s,
         }
         if (!lowThrust && c.spareThrust > 0.0) {
             const double spare = c.spareThrust;
-            if (spare < MotorTable::kMinThrustToWeight) {
+            const double want = in.table ? in.table->minThrustToWeight : 0.0;
+            if (want > 0.0 && spare < want) {
                 lowThrust = true;
                 r.reasons << QStringLiteral("Spare thrust %1 at %2, below %3")
-                                 .arg(spare, 0, 'f', 2).arg(stepName(k)).arg(MotorTable::kMinThrustToWeight, 0, 'f', 1);
+                                 .arg(spare, 0, 'f', 2).arg(stepName(k)).arg(want, 0, 'f', 1);
             }
         }
         if (!low && std::isfinite(in.battLowV) && in.battLowV > 0.0 && c.loadedV > 0.0 && c.loadedV < in.battLowV) {

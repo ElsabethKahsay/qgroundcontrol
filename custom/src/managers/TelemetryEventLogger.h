@@ -19,16 +19,14 @@ public:
     void onRtlTriggered(double altitudeM, double groundSpeedMs, double distanceHomeM);
 
     /// Low- and critical-battery events fire once the voltage has stayed below
-    /// the threshold for holdMs (ArduPilot's BATT_LOW_TIMER, 10 s), so a
+    /// the threshold for holdMs (the copter's BATT_LOW_TIMER), so a
     /// take-off or climb sag does not raise them. Returns true on the step that
     /// fires; fires once per flight (reset with a fresh BatteryAlarm).
     struct BatteryAlarm {
         qint64 belowSinceMs = -1;
         bool fired = false;
     };
-    static constexpr qint64 kBatteryAlarmHoldMs = 10000;
-    static bool batteryAlarmStep(BatteryAlarm &a, double volts, double threshold, qint64 nowMs,
-                                 qint64 holdMs = kBatteryAlarmHoldMs)
+    static bool batteryAlarmStep(BatteryAlarm &a, double volts, double threshold, qint64 nowMs, qint64 holdMs)
     {
         if (a.fired || threshold <= 0.0 || volts <= 0.0)
             return false;
@@ -45,9 +43,11 @@ public:
     }
     /// The copter's own BATT_LOW_VOLT / BATT_CRT_VOLT when set (> 0), else
     /// the fallback (21.0 V / 19.8 V, a 6S pack's 3.5 / 3.3 V per cell).
-    static double batteryThreshold(bool hasParam, double paramVolts, double fallbackVolts)
+    /// The copter's own low or critical voltage; 0 (no event) when it has
+    /// none set, as the copter itself then has no such failsafe.
+    static double batteryThreshold(bool hasParam, double paramVolts)
     {
-        return hasParam && paramVolts > 0.0 ? paramVolts : fallbackVolts;
+        return hasParam && paramVolts > 0.0 ? paramVolts : 0.0;
     }
 
 private:
