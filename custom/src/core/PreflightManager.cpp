@@ -184,10 +184,6 @@ void PreflightManager::setTelemetryBridge(TelemetryBridge *bridge) {
   }
 }
 
-void PreflightManager::setAlertManager(AlertManager *alertManager) {
-  m_alertManager = alertManager;
-}
-
 void PreflightManager::setDatabaseManager(DatabaseManager *db) {
   m_db = db;
   // Confirmations are NOT re-applied at startup. A stored "props
@@ -209,33 +205,6 @@ AbstractCheck *PreflightManager::checkById(const QString &checkId) const {
       return check;
   }
   return nullptr;
-}
-
-int PreflightManager::checksInCategory(int categoryId) const {
-  int count = 0;
-  for (auto *c : m_checks) {
-    if (static_cast<int>(c->category()) == categoryId)
-      count++;
-  }
-  return count;
-}
-
-int PreflightManager::passedInCategory(int categoryId) const {
-  int count = 0;
-  for (auto *c : m_checks) {
-    if (static_cast<int>(c->category()) == categoryId &&
-        c->status() == CheckStatus::Passed)
-      count++;
-  }
-  return count;
-}
-
-bool PreflightManager::hasCategory(int categoryId) const {
-  for (auto *c : m_checks) {
-    if (static_cast<int>(c->category()) == categoryId)
-      return true;
-  }
-  return false;
 }
 
 QObjectList
@@ -1094,12 +1063,6 @@ void PreflightManager::connectCheckSignals(AbstractCheck *check) {
   connect(check, &AbstractCheck::checkFailed, this,
           [this](const QString &checkId, const QString &reason) {
             emit checkFailed(m_sysId, checkId, reason);
-            if (m_alertManager) {
-              m_alertManager->postAlert(
-                  QStringLiteral("preflight_check_failed"), 2,
-                  QStringLiteral("preflight"),
-                  QStringLiteral("Preflight Check Failed: %1").arg(reason));
-            }
           });
   connect(check, &AbstractCheck::checkPassed, this, [this](const QString &) {
     emit progressChanged();

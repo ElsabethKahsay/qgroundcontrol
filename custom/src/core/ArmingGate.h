@@ -71,8 +71,6 @@ public:
     /// Set the gate operating mode.
     void setMode(Mode mode);
     OverridePolicy overridePolicy() const { return m_overridePolicy; }
-    /// Set the override policy.
-    void setOverridePolicy(OverridePolicy policy);
 
     /// Intercept a MAVLink COMMAND_LONG and block or allow it based on gate state.
     bool interceptCommandLong(uint16_t command, const QMap<int, float> &params);
@@ -163,9 +161,6 @@ public:
     /// the current unconsumed minted token passes; there is no ambient window.
     /// Installed via Vehicle::setArmCommandInterceptor.
     std::function<bool(QString&, quint32)> makeArmInterceptor();
-
-    /// Most recent pilot acknowledgment record.
-    Acknowledgment lastAcknowledgment() const { return m_lastAck; }
 
 signals:
     /// Emitted when arming permission changes.

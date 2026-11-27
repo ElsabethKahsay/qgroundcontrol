@@ -11,6 +11,7 @@
 #include <tuple>
 
 #include "UnitTest.h"
+#include "managers/TelemetryEventLogger.h"
 #include "VehicleProfileManager.h"
 #include "DatabaseManager.h"
 #include "PowerModel.h"
@@ -145,7 +146,7 @@ private:
         return QString::fromUtf8(QJsonDocument(root).toJson(QJsonDocument::Compact));
     }
 
-    /// The worked example's model (SKY-03 in POWER_TYPES_PLAN.md): hover
+    /// The worked example's model (SKY-03, the typed-in power types' worked example): hover
     /// 32 A + 6 A/kg, cruise 21 A + 4 A/kg.
     static PowerTypeModel::Model sky03Model()
     {
@@ -734,7 +735,7 @@ private slots:
         QVERIFY(!MotorTable::byId(QStringLiteral("nope")));
     }
 
-    // The 12 kg quad from MOTOR_TABLE_PLAN.md on 6S: 3000 g per motor needs
+    // The 12 kg quad of BATTERY_AND_TIME_ESTIMATE.md on 6S: 3000 g per motor needs
     // 49.5 % throttle, 357 W, 15.5 A per motor at 23 V, 63.1 A for the
     // battery; a drained 21 V pack holds the same hover at a higher throttle
     // and draws the same power, so more amps.
@@ -2383,6 +2384,27 @@ private slots:
 
     // The table is for a quad on 6S with a pack size: anything else turns the
     // estimate off; hover above 60 % throttle and missing motor outputs warn.
+    // The low/critical battery events fire only once the voltage has stayed
+    // below the threshold for 10 s (ArduPilot's BATT_LOW_TIMER): a take-off
+    // or climb sag no longer raises BATTERY_WARN seconds after the arm. The
+    // threshold is the copter's own BATT_LOW_VOLT / BATT_CRT_VOLT when set.
+    void testBatteryAlarmIgnoresShortSags()
+    {
+        using L = TelemetryEventLogger;
+        QCOMPARE(L::batteryThreshold(true, 19.0, 21.0), 19.0);    // the copter's own
+        QCOMPARE(L::batteryThreshold(false, 0.0, 21.0), 21.0);    // not set: fallback
+        QCOMPARE(L::batteryThreshold(true, 0.0, 21.0), 21.0);     // 0 = disabled: fallback
+
+        L::BatteryAlarm a;
+        QVERIFY(!L::batteryAlarmStep(a, 18.5, 19.0, 0));          // sag on the climb...
+        QVERIFY(!L::batteryAlarmStep(a, 18.7, 19.0, 4000));
+        QVERIFY(!L::batteryAlarmStep(a, 20.2, 19.0, 5000));       // ...recovers: no alarm
+        QVERIFY(!L::batteryAlarmStep(a, 18.9, 19.0, 20000));      // below again, the clock restarts
+        QVERIFY(!L::batteryAlarmStep(a, 18.8, 19.0, 29000));
+        QVERIFY(L::batteryAlarmStep(a, 18.8, 19.0, 30000));       // 10 s below: fires
+        QVERIFY(!L::batteryAlarmStep(a, 18.6, 19.0, 45000));      // once only
+    }
+
     void testMotorTableSetupIssues()
     {
         using namespace MotorTable;

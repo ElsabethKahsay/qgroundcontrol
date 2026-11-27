@@ -325,16 +325,24 @@ void PreflightPlugin::init()
             packCheck, [packCheck](bool) { packCheck->evaluate(); });
 
     // What the aircraft carries this flight ("Payload", Airframe & Physical).
-    // The weight goes on the flight record at arm; the item does not block
-    // arming.
+    // The weight goes on the flight record at arm and is compared with the
+    // linked motor table's payload limit; the item does not block arming.
     auto *payloadCheck = new PayloadCheck([this]() -> QVariantMap {
         if (!_vehicleProfileManager)
             return {};
-        return {{QStringLiteral("entered"), _vehicleProfileManager->payloadEntered()},
-                {QStringLiteral("kg"), _vehicleProfileManager->currentPayloadWeightKg()}};
+        VehicleProfileManager *vpm = _vehicleProfileManager;
+        QVariantMap p{{QStringLiteral("entered"), vpm->payloadEntered()},
+                      {QStringLiteral("kg"), vpm->currentPayloadWeightKg()}};
+        if (const MotorTable::Table *t = vpm->kind() == VehicleKind::Multirotor ? MotorTable::byId(vpm->motorTableId()) : nullptr) {
+            p[QStringLiteral("maxKg")] = t->maxPayloadKg;
+            p[QStringLiteral("hardLimitKg")] = t->payloadHardLimitKg;
+        }
+        return p;
     }, _preflightManager);
     _preflightManager->addCheck(payloadCheck);
     connect(_vehicleProfileManager, &VehicleProfileManager::payloadWeightChanged,
+            payloadCheck, [payloadCheck]() { payloadCheck->evaluate(); });
+    connect(_vehicleProfileManager, &VehicleProfileManager::motorTableChanged,
             payloadCheck, [payloadCheck]() { payloadCheck->evaluate(); });
 
     // Copters: "Motor table" (a motor table linked, or waived for the copter

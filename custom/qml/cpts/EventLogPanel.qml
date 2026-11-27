@@ -2,8 +2,13 @@
 // Purpose: Scrollable vehicle STATUSTEXT / status-message log for the Fly view.
 //   Hidden until the Events quick action toggles it.  Messages are appended on
 //   Vehicle::textMessageReceived, newest first, with timestamps and an
-//   All / Warning / Error severity filter.  History is kept for the session and
-//   cleared when the active vehicle changes.
+//   All / Warning / Error severity filter.  The GCS's own alerts are logged
+//   here too, as errors starting "GCS:": the terrain along the mission
+//   (VehicleProfileManager.terrainWarning) and what went wrong in flight
+//   (VehicleProfileManager.flightAlert), each when it comes on and when it
+//   clears, so they stay on record after their banner is gone. History is kept
+//   for the whole session: a vehicle change (or a lost link) adds a line
+//   instead of clearing it.
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (c) 2026 UAV Preflight Contributors
 
@@ -32,6 +37,10 @@ Rectangle {
 
     // ── Models ──
     ListModel { id: allEvents }
+    // For tests and the panel's header: how many are kept, and the text of
+    // one (0 = newest).
+    readonly property int eventCount: allEvents.count
+    function eventText(i) { return i >= 0 && i < allEvents.count ? allEvents.get(i).text : "" }
     ListModel { id: viewEvents }
     property int _lastCount: 0
 
@@ -79,10 +88,36 @@ Rectangle {
         }
     }
 
+    // The GCS's own alerts (see the header).
+    readonly property var _vpm: typeof VehicleProfileManager !== "undefined" ? VehicleProfileManager : null
+    property string _lastTerrain: ""
+    property string _lastAlert: ""
+    function noteGcsAlert(kind, text, last) {
+        if (text === last) return text
+        if (text.length > 0) _appendEvent(2, "GCS: " + text)
+        else if (last.length > 0) _appendEvent(5, "GCS: " + kind + " cleared")
+        return text
+    }
+    Connections {
+        target: root._vpm
+        function onTerrainWarningChanged() {
+            root._lastTerrain = root.noteGcsAlert(qsTr("terrain warning"), root._vpm.terrainWarning, root._lastTerrain)
+        }
+        function onFlightAlertChanged() {
+            root._lastAlert = root.noteGcsAlert(qsTr("flight alert"), root._vpm.flightAlert, root._lastAlert)
+        }
+    }
+    Component.onCompleted: {
+        if (_vpm) {
+            _lastTerrain = noteGcsAlert("", _vpm.terrainWarning, "")
+            _lastAlert = noteGcsAlert("", _vpm.flightAlert, "")
+        }
+    }
+
     onVehicleChanged: {
-        // New vehicle (or disconnect): start a fresh session log.
-        if (allEvents.count > 0) allEvents.clear()
-        _rebuildView()
+        // Kept for the session: a line marks the change instead of a clear.
+        if (allEvents.count > 0)
+            _appendEvent(5, vehicle ? qsTr("— vehicle connected —") : qsTr("— vehicle disconnected —"))
     }
 
     function _setFilter(f) {
@@ -98,11 +133,14 @@ Rectangle {
     border.color: Colors.border
     border.width: 1
 
+    // Fills the panel, top to bottom: the message list takes the height left
+    // under the header and the filters (without a bottom it would get none).
     ColumnLayout {
-        anchors { left: parent.left; right: parent.right; top: parent.top }
+        anchors.fill: parent
         anchors.leftMargin: Config.spacingMedium
         anchors.rightMargin: Config.spacingMedium
         anchors.topMargin: Config.spacingSmall
+        anchors.bottomMargin: Config.spacingMedium
         spacing: Config.spacingSmall
 
         // Header + close
@@ -222,8 +260,9 @@ Rectangle {
 
             ListView {
                 id: msgList
+                objectName: "eventList"
                 anchors.fill: parent
-                anchors.margins: 4
+                anchors.margins: Config.spacingSmall
                 model: viewEvents
                 clip: true
                 spacing: 2
@@ -233,17 +272,19 @@ Rectangle {
 
                 delegate: Item {
                     width: msgList.width
-                    height: msgText.implicitHeight + 12
+                    // The time line and the message, one under the other.
+                    height: rowCol.implicitHeight + 6
 
                     Column {
-                        anchors.fill: parent
+                        id: rowCol
+                        width: parent.width
                         spacing: 1
 
                         Text {
                             text: model.ts + (model.cat === "error" ? "   [ERR]"
                                              : model.cat === "warning" ? "   [WRN]"
                                                                        : "   [INF]")
-                            font.pixelSize: Config.fontSizeSmall * 0.8
+                            font.pixelSize: Config.fontSizeSmall
                             color: model.cat === "error" ? Colors.error
                                    : model.cat === "warning" ? Colors.warning
                                                              : Colors.textDisabled

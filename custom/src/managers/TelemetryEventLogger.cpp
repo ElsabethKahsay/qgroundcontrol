@@ -6,6 +6,7 @@
 #include "DatabaseManager.h"
 #include "OperatorManager.h"
 #include "utils/GeoUtil.h"
+#include "utils/MonotonicClock.h"
 
 #include <QtMath>
 
@@ -44,8 +45,8 @@ void TelemetryEventLogger::setDependencies(TelemetryBridge *bridge, ArmingGate *
             m_distanceFlownM = 0.0;
             m_batterySumV = 0.0;
             m_batterySamples = 0;
-            m_batteryWarnFired = false;
-            m_batteryCritFired = false;
+            m_warnAlarm = BatteryAlarm{};
+            m_critAlarm = BatteryAlarm{};
             m_hasPrevPosition = false;
         });
 
@@ -102,14 +103,18 @@ void TelemetryEventLogger::setDependencies(TelemetryBridge *bridge, ArmingGate *
             m_batterySumV += v;
             m_batterySamples++;
 
-            if (!m_batteryWarnFired && v < 21.0) {
-                m_batteryWarnFired = true;
+            // The copter's own low/critical voltages when set, held for 10 s
+            // (batteryAlarmStep). The voltage changes continuously in flight,
+            // so this is re-evaluated on every reading.
+            const qint64 now = MonotonicClock::nowMs();
+            const double warnV = batteryThreshold(m_bridge->hasParameter(QStringLiteral("BATT_LOW_VOLT")),
+                                                  m_bridge->parameterValue(QStringLiteral("BATT_LOW_VOLT"), 0.0f), 21.0);
+            const double critV = batteryThreshold(m_bridge->hasParameter(QStringLiteral("BATT_CRT_VOLT")),
+                                                  m_bridge->parameterValue(QStringLiteral("BATT_CRT_VOLT"), 0.0f), 19.8);
+            if (batteryAlarmStep(m_warnAlarm, v, warnV, now))
                 _writeEvent(QStringLiteral("BATTERY_WARN"), QString());
-            }
-            if (!m_batteryCritFired && v < 19.8) {
-                m_batteryCritFired = true;
+            if (batteryAlarmStep(m_critAlarm, v, critV, now))
                 _writeEvent(QStringLiteral("BATTERY_CRIT"), QString());
-            }
         });
     }
 }

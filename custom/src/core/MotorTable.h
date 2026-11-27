@@ -112,6 +112,8 @@ struct Table {
     double packCRating = 0.0;  ///< the drone type's pack: continuous discharge rating, × its Ah (0 = not known)
     double kv = 0.0;           ///< the motor's rating, rpm per volt
     double circuitOhm = 0.0;   ///< resistance of the winding and ESC, used only for the altitude correction
+    double maxPayloadKg = 0.0;      ///< the maker's payload limit; more is a warning (0 = not known)
+    double payloadHardLimitKg = 0.0;  ///< above this payload it is too heavy to fly (0 = not known)
     QVector<Row> rows;    ///< ascending throttle
     bool isValid() const { return volts > 0.0 && rows.size() >= 2; }
 };
@@ -126,6 +128,7 @@ inline const Table &m6215_320kv_22x78_6s()
         QStringLiteral("M6215 HighProt 320KV · MSC 22×7.8 · 6S quad"),
         23.0, 4, 6, 4.0,   // a 6S Li-ion pack rated 4C continuous
         320.0, 0.065,      // the 320 KV rating; the 100 % row implies 0.063 Ω, the maker has not confirmed it
+        4.3, 4.5,          // the maker's payload limit: 4.3 kg, a warning up to 4.5 kg, too heavy above
         {
             {33, 1392, 127.5, 2403, 0.37, 93.6},     {35, 1564, 146.9, 2537, 0.42, 110.6},
             {37, 1745, 169.1, 2674, 0.46, 129.8},    {39, 1935, 193.9, 2813, 0.51, 151.2},

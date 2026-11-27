@@ -5,7 +5,6 @@ StatBox 1.0 StatBox.qml
 ArmGateDialogLoader 1.0 ArmGateDialogLoader.qml
 SessionStartDialog 1.0 SessionStartDialog.qml
 SessionStatusChip 1.0 SessionStatusChip.qml
-FlightFormDialog 1.0 FlightFormDialog.qml
 WizardStepBar 1.0 WizardStepBar.qml
 WizardStep1Operator 1.0 WizardStep1Operator.qml
 WizardStep3Hardware 1.0 WizardStep3Hardware.qml
@@ -16,4 +15,4 @@ BatteryStatusChip 1.0 BatteryStatusChip.qml
 FlyQuickActions 1.0 FlyQuickActions.qml
 FcStatusPanel 1.0 FcStatusPanel.qml
 EventLogPanel 1.0 EventLogPanel.qml
-ControlSurfacePanel 1.0 ControlSurfacePanel.qml
+CustomButton 1.0 CustomButton.qml

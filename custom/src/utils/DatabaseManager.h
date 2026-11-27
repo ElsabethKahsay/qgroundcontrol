@@ -177,7 +177,6 @@ public:
                                           int *parallel, int *cellMah, double *reserve,
                                           QString *batteryType) const;
     Q_INVOKABLE QString getVehicle(const QString &deviceUid);
-    Q_INVOKABLE QStringList listVehicles();
     Q_INVOKABLE bool deleteVehicle(const QString &deviceUid);
     /// Why the last deleteVehicle() was refused; empty after a delete that went through.
     QString vehicleDeleteError() const { return m_vehicleDeleteError; }
@@ -226,7 +225,6 @@ public:
     // ── Battery CRUD ──────────────────────────────────────────────────
     Q_INVOKABLE bool upsertBattery(const QString &serialNumber, const QString &operatorLabel);
     Q_INVOKABLE QString getBattery(const QString &serialNumber);
-    Q_INVOKABLE QStringList listBatteries();
 
     // ── Battery cycle CRUD ────────────────────────────────────────────
     Q_INVOKABLE bool saveBatteryCycle(const QString &serialNumber, int flightSessionId,

@@ -79,7 +79,7 @@ Rectangle {
     // else the map centre (pan the map to the site before preparing).
     component SiteWeatherSection: Column {
         id: site
-        spacing: 8
+        spacing: Config.spacingMedium
 
         property int _tick: 0
         readonly property bool _homeSet: typeof TelemetryProvider !== "undefined"
@@ -119,6 +119,7 @@ Rectangle {
         Timer { interval: 60000; running: true; repeat: true; onTriggered: site._tick++ }
 
         Label {
+            color: Colors.textPrimary
             text: qsTr("At the site")
             font.bold: true
             font.pixelSize: Config.fontSizeH3
@@ -126,8 +127,8 @@ Rectangle {
         GridLayout {
             width: parent.width
             columns: 2
-            columnSpacing: 16
-            rowSpacing: 10
+            columnSpacing: Config.spacingLarge
+            rowSpacing: Config.spacingMedium
 
             InfoCell { label: qsTr("Wind at 10 m"); value: site._wind(site.c10); valueColor: site._windColor(site.c10) }
             InfoCell { label: qsTr("Wind at 80 m"); value: site._wind(site.c80); valueColor: site._windColor(site.c80) }
@@ -166,6 +167,7 @@ Rectangle {
                   + qsTr("Site: %1.").arg(site.siteFrom)
         }
         Label {
+            font.pixelSize: Config.fontSizeSmall
             width: parent.width
             visible: site._redAt !== null
             wrapMode: Text.Wrap
@@ -194,7 +196,7 @@ Rectangle {
             color: Colors.textSecondary
             text: site.c10.savedText
         }
-        Button {
+        CustomButton {
             text: WeatherProvider.isFetching ? qsTr("Fetching...") : qsTr("Prepare for the site")
             enabled: !WeatherProvider.isFetching && isFinite(site.siteLat)
             onClicked: WeatherProvider.prepareForSite(site.siteLat, site.siteLon,
@@ -212,7 +214,7 @@ Rectangle {
 
     // ── Scrollable content ─────────────────────────────────────────
     Flickable {
-        anchors { fill: parent; margins: 16 }
+        anchors { fill: parent; margins: Config.spacingLarge }
         contentWidth: width
         contentHeight: panelCol.height + Config.spacingMedium
         clip: true
@@ -222,14 +224,15 @@ Rectangle {
         Column {
             id: panelCol
             width: parent.width
-            spacing: 16
+            spacing: Config.spacingLarge
 
             // Title row: weather heading (left) + ESC firmware status (right)
             RowLayout {
                 width: parent.width
-                spacing: 8
+                spacing: Config.spacingMedium
 
                 Label {
+                    color: Colors.textPrimary
                     text: qsTr("Weather")
                     font.bold: true
                     font.pixelSize: Config.fontSizeH3
@@ -245,7 +248,7 @@ Rectangle {
                     Label {
                         Layout.alignment: Qt.AlignRight
                         text: qsTr("ESC Firmware")
-                        font.pixelSize: 11
+                        font.pixelSize: Config.fontSizeSmall
                         color: Colors.textSecondary
                     }
                     Label {
@@ -257,7 +260,7 @@ Rectangle {
                             if (root._escFirmware.message.length > 0) return root._escFirmware.message
                             return "\u2014"
                         }
-                        font.pixelSize: 9
+                        font.pixelSize: Config.fontSizeSmall
                         font.bold: true
                         color: root._statusColor(root._escFirmware)
                         elide: Text.ElideRight
@@ -276,7 +279,7 @@ Rectangle {
             }
 
             // Fetch / refresh button
-            Button {
+            CustomButton {
                 text: WeatherProvider.isFetching ? qsTr("Fetching...") : qsTr("Refresh")
                 enabled: !WeatherProvider.isFetching
                 onClicked: {
@@ -295,8 +298,8 @@ Rectangle {
             GridLayout {
                 width: parent.width
                 columns: 2
-                columnSpacing: 16
-                rowSpacing: 10
+                columnSpacing: Config.spacingLarge
+                rowSpacing: Config.spacingMedium
 
                 InfoCell {
                     icon: "\u2B06"   // ⬆
@@ -319,6 +322,7 @@ Rectangle {
 
             // ── Conditions (2-column grid) ──────────────────────────
             Label {
+                color: Colors.textPrimary
                 text: qsTr("Conditions")
                 font.bold: true
                 font.pixelSize: Config.fontSizeH3
@@ -326,8 +330,8 @@ Rectangle {
             GridLayout {
                 width: parent.width
                 columns: 2
-                columnSpacing: 16
-                rowSpacing: 10
+                columnSpacing: Config.spacingLarge
+                rowSpacing: Config.spacingMedium
 
                 InfoCell {
                     icon: "\u{1F321}"   // 🌡
@@ -383,7 +387,7 @@ Rectangle {
             // Raw METAR string
             Column {
                 width: parent.width
-                spacing: 4
+                spacing: Config.spacingSmall
 
                 Label {
                     text: qsTr("METAR")
@@ -410,6 +414,7 @@ Rectangle {
                 color: WeatherProvider.windOk ? Colors.statusPassDim : Colors.statusFailDim
                 border.color: WeatherProvider.windOk ? Colors.statePass : Colors.stateFail
                 Label {
+                    font.pixelSize: Config.fontSizeSmall
                     anchors.centerIn: parent
                     text: WeatherProvider.windOk
                           ? "\u2713  Wind within limits"
@@ -428,6 +433,7 @@ Rectangle {
 
             // ── Link health (2-column grid) ─────────────────────────
             Label {
+                color: Colors.textPrimary
                 text: qsTr("Link Health")
                 font.bold: true
                 font.pixelSize: Config.fontSizeH3
@@ -435,8 +441,8 @@ Rectangle {
             GridLayout {
                 width: parent.width
                 columns: 2
-                columnSpacing: 16
-                rowSpacing: 10
+                columnSpacing: Config.spacingLarge
+                rowSpacing: Config.spacingMedium
 
                 InfoCell {
                     icon: "\u{1F4E9}"   // 📩
@@ -468,6 +474,7 @@ Rectangle {
 
             // ── Position & mission (2-column grid) ──────────────────
             Label {
+                color: Colors.textPrimary
                 text: qsTr("Position")
                 font.bold: true
                 font.pixelSize: Config.fontSizeH3
@@ -475,8 +482,8 @@ Rectangle {
             GridLayout {
                 width: parent.width
                 columns: 2
-                columnSpacing: 16
-                rowSpacing: 10
+                columnSpacing: Config.spacingLarge
+                rowSpacing: Config.spacingMedium
 
                 InfoCell {
                     icon: "\u{1F3E0}"   // 🏠

@@ -12,8 +12,9 @@ QtObject {
     readonly property int fontSizeH2: 20
     readonly property int fontSizeH3: 18
     readonly property int fontSizeBody: 16
-    readonly property int fontSizeSmall: 13
+    readonly property int fontSizeSmall: 14    // the smallest text anywhere: labels, notes, badges
     readonly property int fontSizeDialog: Math.round(fontSizeSmall * 1.1)   // preflight dialogs, 10 % larger
+    readonly property int fontSizeButton: fontSizeDialog                     // every button label (CustomButton)
     readonly property int spacingSmall: 6
     readonly property int spacingMedium: 10
     readonly property int spacingLarge: 14
@@ -96,18 +97,4 @@ QtObject {
     // position is available.
     readonly property double defaultMapLatitude: 9.03
     readonly property double defaultMapLongitude: 38.74
-
-    // ── Page navigation ────────────────────────────────────────────────────
-    // The main-window stack view can be absent (headless/offscreen runs,
-    // pages loaded before the main window exists, or stacked loaders), so all
-    // custom-page navigation is routed through these guarded helpers instead
-    // of touching Window.window.mainStackView directly.
-    function navigatePush(page, props) {
-        if (typeof Window !== 'undefined' && Window.window && Window.window.mainStackView)
-            Window.window.mainStackView.push(page, props || {})
-    }
-    function navigatePop() {
-        if (typeof Window !== 'undefined' && Window.window && Window.window.mainStackView)
-            Window.window.mainStackView.pop()
-    }
 }

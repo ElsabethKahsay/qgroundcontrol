@@ -184,7 +184,7 @@ Item {
         implicitWidth:  _contentRow.implicitWidth  + root._pad * 2
         implicitHeight: _contentRow.implicitHeight + root._pad * 2
 
-        radius:      8
+        radius:      Config.radiusMedium
         color:       Qt.rgba(Colors.surface.r, Colors.surface.g, Colors.surface.b, 0.78)
         border.color: Colors.border
         border.width: 1
@@ -252,6 +252,12 @@ Item {
                 text: qsTr("Reset Position")
                 onTriggered: root._resetPosition()
             }
+            MenuItem {
+                text: PreflightSettingsManager.showStockBatteryIndicator
+                      ? qsTr("Hide QGC Battery Indicator") : qsTr("Show QGC Battery Indicator")
+                onTriggered: PreflightSettingsManager.showStockBatteryIndicator =
+                             !PreflightSettingsManager.showStockBatteryIndicator
+            }
         }
 
         // ── Content: columns separated by dividers ──────────────────
@@ -286,8 +292,8 @@ Item {
             Rectangle {
                 width: 1
                 Layout.fillHeight: true
-                Layout.topMargin:    4
-                Layout.bottomMargin: 4
+                Layout.topMargin:    Config.spacingSmall
+                Layout.bottomMargin: Config.spacingSmall
                 Layout.leftMargin:   root._colGap
                 Layout.rightMargin:  root._colGap
                 color: Colors.borderLight
@@ -319,8 +325,8 @@ Item {
                 visible: _settings.threeColumns
                 width: 1
                 Layout.fillHeight: true
-                Layout.topMargin:    4
-                Layout.bottomMargin: 4
+                Layout.topMargin:    Config.spacingSmall
+                Layout.bottomMargin: Config.spacingSmall
                 Layout.leftMargin:   root._colGap
                 Layout.rightMargin:  root._colGap
                 color: Colors.borderLight
@@ -367,8 +373,8 @@ Item {
             Rectangle {
                 width: 1
                 Layout.fillHeight: true
-                Layout.topMargin:    4
-                Layout.bottomMargin: 4
+                Layout.topMargin:    Config.spacingSmall
+                Layout.bottomMargin: Config.spacingSmall
                 Layout.leftMargin:   root._colGap
                 Layout.rightMargin:  root._colGap
                 color: Colors.borderLight
@@ -389,9 +395,9 @@ Item {
         Text {
             anchors.top:   parent.top
             anchors.right: parent.right
-            anchors.margins: 4
+            anchors.margins: Config.spacingSmall
             text:          _settings.locked ? "[LOCKED]" : ""
-            font.pixelSize: ScreenTools.defaultFontPixelHeight * 0.85
+            font.pointSize: ScreenTools.smallFontPointSize
             opacity:       0.5
         }
     }
@@ -409,7 +415,7 @@ Item {
 
         // Header label
         Text {
-            Layout.bottomMargin: 4
+            Layout.bottomMargin: Config.spacingSmall
             text:            _col.header
             font.pointSize:  root._labelSize * 0.95
             font.weight:     Font.DemiBold
@@ -422,7 +428,7 @@ Item {
             Layout.fillWidth: true
             height: 1
             color:  Colors.borderLight
-            Layout.bottomMargin: 5
+            Layout.bottomMargin: Config.spacingSmall
         }
 
         // Data rows
@@ -430,7 +436,7 @@ Item {
             model: _col.rows
 
             RowLayout {
-                spacing: 4
+                spacing: Config.spacingSmall
                 Layout.topMargin: 3
 
                 Text {

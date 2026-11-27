@@ -80,8 +80,6 @@ public:
 
     /// Set the telemetry bridge for accessing vehicle data.
     void setTelemetryBridge(TelemetryBridge *bridge);
-    /// Set the alert manager for user-facing notifications.
-    void setAlertManager(AlertManager *alertManager);
     /// Set the database manager for persisting overrides.
     void setDatabaseManager(DatabaseManager *db);
 
@@ -100,12 +98,6 @@ public:
     /// Find a check by its unique identifier.
     Q_INVOKABLE AbstractCheck *checkById(const QString &checkId) const;
 
-    /// Number of checks in the given category.
-    Q_INVOKABLE int checksInCategory(int categoryId) const;
-    /// Number of passed checks in the given category.
-    Q_INVOKABLE int passedInCategory(int categoryId) const;
-    /// Whether the given category has any registered checks.
-    Q_INVOKABLE bool hasCategory(int categoryId) const;
     /// Return checks matching the given list of category IDs.
     Q_INVOKABLE QObjectList checksForCategory(const QVariantList &categories) const;
     /// List of checks currently blocking arming.
@@ -141,8 +133,6 @@ public:
     /// Whether the post-flight checklist is currently active.
     bool postFlight() const { return m_postFlightMode; }
 
-    /// Staleness threshold in milliseconds (default 10000 ms).
-    int stalenessThresholdMs() const { return m_stalenessThresholdMs; }
     /// Set the staleness threshold in milliseconds.
     void setStalenessThresholdMs(int ms) { m_stalenessThresholdMs = ms; }
 

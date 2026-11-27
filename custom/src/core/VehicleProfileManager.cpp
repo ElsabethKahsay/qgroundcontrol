@@ -663,16 +663,6 @@ void VehicleProfileManager::clearBatteryPackWaiver()
     emit currentBatteryChanged();
 }
 
-QString VehicleProfileManager::loadVehicleHistory(const QString &deviceUid)
-{
-    return DatabaseManager::instance().getVehicleHistory(deviceUid);
-}
-
-QStringList VehicleProfileManager::knownVehicles()
-{
-    return DatabaseManager::instance().listVehicles();
-}
-
 bool VehicleProfileManager::deleteVehicle(const QString &deviceUid)
 {
     return DatabaseManager::instance().deleteVehicle(deviceUid);
@@ -737,20 +727,6 @@ bool VehicleProfileManager::enterTimeAtTargetMin(double minutes)
     m_timeAtTargetMin = minutes;
     emit payloadWeightChanged();
     return true;
-}
-
-void VehicleProfileManager::setUavWeight(double value, const QString &unit)
-{
-    double kg = value;
-    if (unit.compare(QStringLiteral("lbs"), Qt::CaseInsensitive) == 0)
-        kg = value * 0.453592;
-    // Sanity clamp: 50 g .. 500 kg
-    kg = qBound(0.05, kg, 500.0);
-    if (qFuzzyCompare(m_uavWeightKg, kg)) return;
-    m_uavWeightKg = kg;
-    if (!m_currentDeviceUid.isEmpty())
-        DatabaseManager::instance().updateVehicleUavWeight(m_currentDeviceUid, m_uavWeightKg);
-    emit uavWeightChanged();
 }
 
 void VehicleProfileManager::setBatterySeriesCells(int cells)
@@ -1025,6 +1001,95 @@ void VehicleProfileManager::_updateLiveEstimate()
         _updateMissionLive(estSoc >= 0.0 ? qRound(estSoc) : soc);
     }
     _updatePowerLive(mahUsed, m_telemetry->batterySocPct());
+    _updateFlightAlert();
+}
+
+FlightAlert::Input VehicleProfileManager::flightAlertInput() const
+{
+    FlightAlert::Input in;
+    in.nowMs = QDateTime::currentMSecsSinceEpoch();
+    Vehicle *v = m_telemetry ? m_telemetry->vehicle() : nullptr;
+    if (!v)
+        return in;
+    in.armed = m_telemetry->armed();
+    in.mode = m_telemetry->flightMode();
+    in.groundSpeedMs = m_telemetry->groundSpeed();
+    in.climbMs = m_telemetry->verticalSpeed();
+    in.altRelM = m_telemetry->altitudeRelative();
+    const QVariant thr = v->throttlePct()->rawValue();
+    if (thr.isValid())
+        in.throttlePct = thr.toDouble();
+    in.volts = m_telemetry->batteryVoltage();
+    in.socPct = m_telemetry->batterySocPct();
+    const QGeoCoordinate pos = v->coordinate();
+    if (!pos.isValid())
+        return in;
+    in.lat = pos.latitude();
+    in.lon = pos.longitude();
+    const QGeoCoordinate homePos = v->homePosition();
+    if (homePos.isValid())
+        in.homeDistM = PowerTypeModel::distanceM(pos.latitude(), pos.longitude(), homePos.latitude(), homePos.longitude());
+    // Where it is going: the mission item flown now in AUTO, home in RTL.
+    const QString mode = liveModeOf(in.mode);
+    if (mode == QLatin1String("rtl")) {
+        const QGeoCoordinate home = v->homePosition();
+        if (home.isValid()) {
+            in.targetSeq = -1;
+            in.distM = PowerTypeModel::distanceM(pos.latitude(), pos.longitude(), home.latitude(), home.longitude());
+        }
+    } else if (mode == QLatin1String("auto")) {
+        if (MissionManager *mm = v->missionManager()) {
+            const int idx = mm->currentIndex();
+            for (const MissionItem *mi : mm->missionItems()) {
+                if (mi->sequenceNumber() != idx || !MissionWalk::isNavCommand(int(mi->command())))
+                    continue;
+                const QGeoCoordinate c = mi->coordinate();
+                if (c.isValid() && (c.latitude() != 0.0 || c.longitude() != 0.0)) {
+                    in.targetSeq = idx;
+                    in.distM = PowerTypeModel::distanceM(pos.latitude(), pos.longitude(), c.latitude(), c.longitude());
+                }
+            }
+        }
+    }
+    // The terrain under it, from the mission legs' profiles (home's ground
+    // plus the height above home, against the ground there).
+    const QGeoCoordinate home = v->homePosition();
+    if (home.isValid() && std::isfinite(in.altRelM)) {
+        const double atHome = TerrainClearance::groundAtHome(m_terrainLegs, m_terrainProfiles, home.latitude(), home.longitude());
+        const double ground = TerrainClearance::groundAt(m_terrainLegs, m_terrainProfiles, pos.latitude(), pos.longitude());
+        if (std::isfinite(atHome) && std::isfinite(ground))
+            in.clearanceM = atHome + in.altRelM - ground;
+    }
+    return in;
+}
+
+void VehicleProfileManager::_updateFlightAlert()
+{
+    Vehicle *v = m_telemetry ? m_telemetry->vehicle() : nullptr;
+    if (v != m_alertVehicle) {
+        if (m_alertVehicle)
+            disconnect(m_alertVehicle, &Vehicle::textMessageReceived, this, nullptr);
+        m_alertVehicle = v;
+        if (v)
+            connect(v, &Vehicle::textMessageReceived, this,
+                    [this](int, int, int, const QString &text, const QString &) { _onFlightAlertText(text); });
+    }
+    const QString before = m_flightAlert.text();
+    if (FlightAlert::step(m_flightAlert, flightAlertInput())) {
+        if (!m_flightAlert.text().isEmpty() && m_flightAlert.text() != before)
+            qInfo().noquote() << QStringLiteral("VehicleProfileManager: flight alert: ") + m_flightAlert.text();
+        emit flightAlertChanged();
+    }
+}
+
+void VehicleProfileManager::_onFlightAlertText(const QString &text)
+{
+    const QString before = m_flightAlert.text();
+    FlightAlert::noteText(m_flightAlert, flightAlertInput(), text);
+    if (m_flightAlert.text() != before) {
+        qInfo().noquote() << QStringLiteral("VehicleProfileManager: flight alert: ") + m_flightAlert.text();
+        emit flightAlertChanged();
+    }
 }
 
 QString VehicleProfileManager::chargeUnknownWhy()
@@ -1788,7 +1853,16 @@ void VehicleProfileManager::_updatePowerLive(double fcMahUsed, int socPct)
         const MotorTable::Pack pack = motorTablePack(setup.value(QStringLiteral("cells")).toInt() > 0
                                                          ? setup.value(QStringLiteral("cells")).toInt() : table->cells);
         const double capAh = capacityAh();
-        const double socNow = socNowPctFromCount(m_armStartSocPct, in.fcMahUsed, in.factor, capAh);
+        double socNow = socNowPctFromCount(m_armStartSocPct, in.fcMahUsed, in.factor, capAh);
+        // The voltage overrules the count: a pack held below its critical
+        // voltage is empty whatever was counted (see lowVoltStep).
+        const double critVolts = critVoltsFor(watchedParam(QStringLiteral("BATT_CRT_VOLT"), 0.0), pack.cells);
+        if (!armed)
+            m_lowVolt = LowVoltHold{};
+        const bool voltageEmpty = armed && lowVoltStep(m_lowVolt, packV, critVolts, nowMs);
+        const double countedSoc = socNow;
+        if (voltageEmpty && socNow > 0.0)
+            socNow = 0.0;
         if (haveNow && packV > 0.0 && socNow > 0.0) {
             const double r = MotorTable::observedResistance(pack, socNow, packV, now.amps);
             if (r >= 0.0) {
@@ -1870,8 +1944,18 @@ void VehicleProfileManager::_updatePowerLive(double fcMahUsed, int socPct)
         out[QStringLiteral("hover")] = r.hover;
         out[QStringLiteral("usableAh")] = r.usableAh;
         out[QStringLiteral("currentA")] = r.currentA;
-        out[QStringLiteral("timeLeftMin")] = r.timeLeftMin;
-        out[QStringLiteral("distLeftKm")] = r.distLeftKm;
+        out[QStringLiteral("timeLeftMin")] = voltageEmpty ? -1.0 : r.timeLeftMin;
+        out[QStringLiteral("distLeftKm")] = voltageEmpty ? -1.0 : r.distLeftKm;
+        out[QStringLiteral("voltageEmpty")] = voltageEmpty;
+        if (voltageEmpty && !m_powerLive.value(QStringLiteral("voltageEmpty")).toBool())
+            qInfo().noquote() << QStringLiteral("VehicleProfileManager: pack below its critical voltage "
+                                                "(%1 V < %2 V for 10 s): taken as empty, the counted %3 % is not shown")
+                                     .arg(packV, 0, 'f', 2).arg(critVolts, 0, 'f', 1).arg(qRound(std::max(0.0, countedSoc)));
+        out[QStringLiteral("voltageEmptyWhy")] = voltageEmpty
+            ? QStringLiteral("Pack at %1 V, below the critical %2 V for 10 s: it is empty, whatever the "
+                             "count says (%3 %). Land now.")
+                  .arg(packV, 0, 'f', 2).arg(critVolts, 0, 'f', 1).arg(qRound(std::max(0.0, countedSoc)))
+            : QString();
         out[QStringLiteral("hoverMin")] = r.hoverMin;
         out[QStringLiteral("cruiseMin")] = r.cruiseMin;
         out[QStringLiteral("cruiseKm")] = r.cruiseKm;
@@ -2793,6 +2877,14 @@ QVariantMap VehicleProfileManager::missionEstimate()
 QVariantMap VehicleProfileManager::missionEstimateFrom(const LiveStart *live)
 {
     QVariantMap out;
+    // The terrain banner follows each estimate: set from the terrain check
+    // below, cleared by any return before it (no vehicle, no mission...).
+    QString terrainWarn;
+    struct TerrainWarnCommit {
+        VehicleProfileManager *vpm;
+        const QString *text;
+        ~TerrainWarnCommit() { vpm->setTerrainWarning(*text); }
+    } terrainWarnCommit{this, &terrainWarn};
     // Already going home/down: RTL, LAND, or AUTO flying a return/land item.
     const bool returning = live && isReturning(live->mode, live->currentCommand);
     out[QStringLiteral("live")] = live != nullptr;
@@ -3087,6 +3179,7 @@ QVariantMap VehicleProfileManager::missionEstimateFrom(const LiveStart *live)
         }
     }
     out[QStringLiteral("terrainRed")] = !tc.lows.isEmpty();
+    terrainWarn = terrainWarningText(tc.lows);
     out[QStringLiteral("terrainChecked")] = tc.complete();
     out[QStringLiteral("terrainLowestM")] = tc.lowestM;
     out[QStringLiteral("terrain")] = lows;

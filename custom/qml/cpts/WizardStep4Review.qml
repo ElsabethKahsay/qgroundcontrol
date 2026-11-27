@@ -97,27 +97,21 @@ Item {
                 Layout.fillWidth: true
                 spacing: Config.spacingMedium
 
-                Rectangle {
+                CustomButton {
                     Layout.fillWidth: true; height: 36
-                    radius: Config.radiusSmall
-                    color: Colors.errorDim
-                    border.color: Colors.error; border.width: 1
-                    Text { anchors.centerIn: parent; text: qsTr("Abort & Reschedule"); font.pixelSize: Config.fontSizeBody; color: Colors.error }
-                    MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: weatherWarningDialog.close() }
+                    variant: "danger"
+                    text: qsTr("Abort & Reschedule")
+                    onClicked: weatherWarningDialog.close()
                 }
 
-                Rectangle {
+                CustomButton {
                     Layout.fillWidth: true; height: 36
-                    radius: Config.radiusSmall
-                    color: Colors.checkWarnDim
-                    border.color: Colors.checkWarn; border.width: 1
-                    Text { anchors.centerIn: parent; text: qsTr("Proceed with Caution"); font.pixelSize: Config.fontSizeBody; color: Colors.checkWarn }
-                    MouseArea {
-                        anchors.fill: parent; cursorShape: Qt.PointingHandCursor
-                        onClicked: {
-                            weatherWarningDialog.close()
-                            root.requestArm()
-                        }
+                    baseColor: Colors.warningFill
+                    textColor: Colors.textInverse
+                    text: qsTr("Proceed with Caution")
+                    onClicked: {
+                        weatherWarningDialog.close()
+                        root.requestArm()
                     }
                 }
             }
@@ -157,7 +151,7 @@ Item {
             height: 56
             radius: Config.radiusMedium
             color: _allSystemsGo
-                   ? Qt.rgba(0.1, 0.7, 0.3, 0.15)
+                   ? Qt.rgba(Colors.success.r, Colors.success.g, Colors.success.b, 0.15)
                    : Qt.rgba(Colors.error.r, Colors.error.g, Colors.error.b, 0.15)
             border.color: _allSystemsGo ? Colors.success : Colors.error
             border.width: 2
@@ -168,7 +162,7 @@ Item {
                 visible: true
 
                 Text {
-                    font.pixelSize: 22
+                    font.pixelSize: Config.fontSizeH1
                     text: _allSystemsGo ? "✅" : "🚫"
                 }
                 Text {
@@ -212,7 +206,7 @@ Item {
 
                     Column {
                         id: criticalList
-                        anchors.fill: parent; anchors.margins: 4
+                        anchors.fill: parent; anchors.margins: Config.spacingSmall
                         spacing: 2
 
                         Repeater {
@@ -220,21 +214,18 @@ Item {
                             delegate: RowLayout {
                                 required property var modelData
                                 width: parent.width
-                                spacing: 4
+                                spacing: Config.spacingSmall
                                 Text { text: "✗"; font.pixelSize: Config.fontSizeSmall; color: Colors.error; font.bold: true }
                                 Text { text: modelData ? modelData.label : ""; font.pixelSize: Config.fontSizeSmall; color: Colors.textPrimary; Layout.fillWidth: true; elide: Text.ElideRight }
-                                Rectangle {
-                                    width: 52; height: 18; radius: Config.radiusSmall; color: Colors.error
-                                    MouseArea {
-                                        anchors.fill: parent; cursorShape: Qt.PointingHandCursor
-                                        onClicked: {
-                                            // Signal back to wizard shell to jump to system step
-                                            // Emitting backClicked twice gets there (Hardware → System)
-                                            root.backClicked()
-                                            root.backClicked()
-                                        }
+                                CustomButton {
+                                    variant: "danger"
+                                    text: qsTr("Go Fix")
+                                    onClicked: {
+                                        // Signal back to wizard shell to jump to system step
+                                        // Emitting backClicked twice gets there (Hardware → System)
+                                        root.backClicked()
+                                        root.backClicked()
                                     }
-                                    Text { anchors.centerIn: parent; text: "Go Fix"; font.pixelSize: 9; font.bold: true; color: Colors.textPrimary }
                                 }
                             }
                         }
@@ -343,30 +334,16 @@ Item {
             // collected in exactly one place.
 
             // Arm Vehicle button (primary, shown only when no blockers)
-            Rectangle {
+            CustomButton {
                 visible: _allSystemsGo
                 Layout.preferredWidth: 200; height: 44
-                radius: Config.radiusMedium
-                color: Colors.success
-                border.color: Colors.success; border.width: 2
-
-                Text {
-                    anchors.centerIn: parent
-                    text: qsTr("✓  Arm Vehicle")
-                    font.pixelSize: Config.fontSizeH3
-                    font.bold: true
-                    color: Colors.background
-                }
-
-                MouseArea {
-                    anchors.fill: parent
-                    cursorShape: Qt.PointingHandCursor
-                    onClicked: {
-                        if (root._weatherMarginal) {
-                            weatherWarningDialog.open()
-                        } else {
-                            root.requestArm()
-                        }
+                variant: "primary"
+                text: qsTr("✓  Arm Vehicle")
+                onClicked: {
+                    if (root._weatherMarginal) {
+                        weatherWarningDialog.open()
+                    } else {
+                        root.requestArm()
                     }
                 }
             }
@@ -392,7 +369,7 @@ Item {
 
             RowLayout {
                 spacing: Config.spacingSmall
-                Text { text: _card.icon; font.pixelSize: 16 }
+                Text { text: _card.icon; font.pixelSize: Config.fontSizeBody }
                 Text { text: _card.title; font.pixelSize: Config.fontSizeBody; font.bold: true; color: Colors.textSecondary }
             }
             Rectangle { Layout.fillWidth: true; height: 1; color: Colors.divider }

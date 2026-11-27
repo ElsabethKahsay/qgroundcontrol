@@ -936,8 +936,6 @@ signals:
     void rtlCommandCompleted(bool success);
 
 private slots:
-    /// Called when the Vehicle's connected state changes; clears heartbeat flag on disconnect.
-    void _onVehicleConnectedChanged(bool connected);
 
     /// Called when ParameterManager finishes loading; triggers _loadParameters().
     void _onParameterReadyChanged(bool ready);

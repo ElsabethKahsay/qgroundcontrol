@@ -328,7 +328,7 @@ if (typeof TelemetryProvider !== 'undefined' && TelemetryProvider) {
                         background: Rectangle {
                             implicitWidth: 160
                             implicitHeight: 36
-                            radius: 18
+                            radius: height / 2
                             color: {
                                 if (!armBtn.enabled) return Colors.surfaceLight
                                 if (armBtn.down) return Qt.darker(_armed ? Colors.error : Colors.dialogAccent, 1.3)

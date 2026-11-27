@@ -76,9 +76,6 @@ public:
     /// Import vehicle records from a JSON string previously exported by exportVehiclesJson.
     Q_INVOKABLE bool importVehiclesJson(const QString &json);
 
-    /// Build a fingerprint string from hardware UID, autopilot type, and board product ID.
-    static QString generateFingerprint(quint64 uid, int autopilotType, const QString &boardVersion);
-
     /// Compute the identity fingerprint for a connection.  Uses the hardware
     /// UID when valid, otherwise falls back to sysid + vehicle type + board.
     /// @param hasUid   whether a meaningful hardware UID is available

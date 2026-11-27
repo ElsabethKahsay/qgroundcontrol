@@ -40,8 +40,6 @@ public:
     explicit DebounceFilter(int stableTimeMs = 2000)
         : m_stableTimeMs(stableTimeMs) {}
 
-    void setStableTimeMs(int ms) { m_stableTimeMs = ms; }
-
     // Returns true when the value has been stable for the debounce period
     bool update(T value) {
         if (std::abs(static_cast<double>(value - m_lastValue)) > m_tolerance) {
@@ -57,8 +55,6 @@ public:
         m_lastChangeTime.invalidate();
         m_lastValue = T{};
     }
-
-    T lastValue() const { return m_lastValue; }
 
 private:
     QElapsedTimer m_lastChangeTime;
@@ -79,8 +75,6 @@ class AveragingFilter {
 public:
     explicit AveragingFilter(int windowMs = 3000)
         : m_windowMs(windowMs) {}
-
-    void setWindowMs(int ms) { m_windowMs = ms; }
 
     void addSample(T value) {
         m_samples.append({MonotonicClock::nowMs(), value});
@@ -111,7 +105,6 @@ public:
         return maxVal;
     }
 
-    int sampleCount() const { return m_samples.size(); }
     bool isReady() const { return !m_samples.isEmpty(); }
 
     void reset() { m_samples.clear(); }

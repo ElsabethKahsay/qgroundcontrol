@@ -359,17 +359,17 @@ QtObject {
             RowLayout {
                 Layout.fillWidth: true
                 spacing: Config.spacingSmall
-                Button {
+                CustomButton {
                     text: qsTr("Cancel")
                     Layout.fillWidth: true
                     onClicked: payloadDialog.close()
                 }
-                Button {
+                CustomButton {
                     text: qsTr("No payload")
                     Layout.fillWidth: true
                     onClicked: payloadDialog._save(0)
                 }
-                Button {
+                CustomButton {
                     text: qsTr("Save")
                     highlighted: true
                     enabled: payloadDialog._valid
@@ -455,15 +455,15 @@ QtObject {
             RowLayout {
                 Layout.fillWidth: true
                 spacing: Config.spacingSmall
-                Button { text: ptWaiveBox.checked ? qsTr("Cancel") : qsTr("Close"); Layout.fillWidth: true; onClicked: ptDialog.close() }
-                Button {
+                CustomButton { text: ptWaiveBox.checked ? qsTr("Cancel") : qsTr("Close"); Layout.fillWidth: true; onClicked: ptDialog.close() }
+                CustomButton {
                     objectName: "ptWithdrawButton"
                     visible: !ptDialog._onTable && ptDialog._vpm !== null && ptDialog._vpm.motorTableWaivedBy !== ""
                     text: qsTr("Withdraw waiver")
                     Layout.fillWidth: true
                     onClicked: ptDialog._vpm.clearMotorTableWaiver()
                 }
-                Button {
+                CustomButton {
                     objectName: "ptWaiveButton"
                     visible: ptWaiveBox.checked
                     text: qsTr("Fly without a table")
@@ -563,7 +563,7 @@ QtObject {
                     placeholderText: qsTr("kg")
                     inputMethodHints: Qt.ImhFormattedNumbersOnly
                 }
-                Button {
+                CustomButton {
                     objectName: "meWeightSave"
                     text: qsTr("Save")
                     enabled: parseFloat(meWeightField.text) > 0
@@ -662,8 +662,8 @@ QtObject {
             RowLayout {
                 Layout.fillWidth: true
                 spacing: Config.spacingSmall
-                Button { text: qsTr("Refresh"); Layout.fillWidth: true; onClicked: meDialog.refresh() }
-                Button { text: qsTr("Close"); Layout.fillWidth: true; onClicked: meDialog.close() }
+                CustomButton { text: qsTr("Refresh"); Layout.fillWidth: true; onClicked: meDialog.refresh() }
+                CustomButton { text: qsTr("Close"); Layout.fillWidth: true; onClicked: meDialog.close() }
             }
         }
     }
@@ -846,12 +846,12 @@ QtObject {
                 Layout.fillWidth: true
                 spacing: Config.spacingSmall
 
-                Button {
+                CustomButton {
                     text: qsTr("Cancel")
                     Layout.fillWidth: true
                     onClicked: packDialog.close()
                 }
-                Button {
+                CustomButton {
                     visible: waiveBox.checked
                     text: qsTr("Fly without a pack")
                     enabled: waivePilotField.text.trim().length > 0
@@ -861,7 +861,7 @@ QtObject {
                             packDialog.close()
                     }
                 }
-                Button {
+                CustomButton {
                     visible: !waiveBox.checked
                     text: packDialog.isNew ? qsTr("Save && use this pack") : qsTr("Use this pack")
                     highlighted: true

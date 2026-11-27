@@ -1900,7 +1900,7 @@ bool DatabaseManager::migrateSchema()
         }
         case 26:
             // v26: which motor table a copter uses for its flight-time
-            // estimate (MotorTable.h id; MOTOR_TABLE_PLAN.md).
+            // estimate (MotorTable.h id; BATTERY_AND_TIME_ESTIMATE.md).
             q.exec("CREATE TABLE IF NOT EXISTS vehicle_motor_table ("
                    "device_uid TEXT PRIMARY KEY,"
                    "table_id TEXT NOT NULL,"
@@ -1925,7 +1925,7 @@ bool DatabaseManager::migrateSchema()
         case 28:
             // v28: each flight of a copter on a motor table, for the charger
             // comparison that fine-tunes and proves the table
-            // (MOTOR_TABLE_PLAN.md step 6).
+            // (BATTERY_AND_TIME_ESTIMATE.md, "Proving it with the charger").
             q.exec("CREATE TABLE IF NOT EXISTS motor_table_flights ("
                    "id INTEGER PRIMARY KEY AUTOINCREMENT,"
                    "device_uid TEXT NOT NULL,"
@@ -2746,17 +2746,6 @@ QString DatabaseManager::getVehicle(const QString &deviceUid)
         .arg(q.value(6).toInt())
         .arg(q.value(7).toDouble(), 0, 'f', 2)
         .arg(escapeJson(q.value(8).toString()));
-}
-
-QStringList DatabaseManager::listVehicles()
-{
-    assertMainThread();
-    QStringList result;
-    if (!m_initialized) return result;
-    QSqlQuery q(m_db);
-    q.exec("SELECT device_uid FROM vehicles ORDER BY last_seen DESC");
-    while (q.next()) result.append(q.value(0).toString());
-    return result;
 }
 
 // Per-copter QSettings (VehicleProfileManager, the wind and mission
@@ -4519,17 +4508,6 @@ QString DatabaseManager::getBattery(const QString &serialNumber)
              escapeJson(q.value(3).toString()))
         .arg(q.value(4).toInt())
         .arg(escapeJson(q.value(5).toString()));
-}
-
-QStringList DatabaseManager::listBatteries()
-{
-    assertMainThread();
-    QStringList result;
-    if (!m_initialized) return result;
-    QSqlQuery q(m_db);
-    q.exec("SELECT serial_number FROM batteries ORDER BY last_seen DESC");
-    while (q.next()) result.append(q.value(0).toString());
-    return result;
 }
 
 // ── Battery cycle CRUD ──────────────────────────────────────────────────────

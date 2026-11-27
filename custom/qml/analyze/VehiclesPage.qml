@@ -3,6 +3,7 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import QGroundControl.Controls
 import com.uav.preflight 1.0
+import cpts 1.0
 
 AnalyzePage {
     id:                 root
@@ -76,13 +77,13 @@ AnalyzePage {
             Component.onCompleted: refresh()
 
             contentItem: ColumnLayout {
-            spacing: 8
+            spacing: Config.spacingMedium
 
             // "Vehicles": the registry below. "Motor table": the connected
             // copter's link to its maker's motor table, the take-off and landing
             // minutes for the time left without a mission, and the copter's
             // flights, where the charger number is entered and the mission
-            // estimate is compared with what was flown (MOTOR_TABLE_PLAN.md).
+            // estimate is compared with what was flown (BATTERY_AND_TIME_ESTIMATE.md).
             TabBar {
                 id: _tabs
                 objectName: "vehiclesTabs"
@@ -94,7 +95,7 @@ AnalyzePage {
             RowLayout {
                 visible: _tabs.currentIndex === 0
                 Layout.fillWidth: true
-                spacing: 8
+                spacing: Config.spacingMedium
 
                 Text {
                     text: VehicleListModel.count + " vehicle(s)"
@@ -109,7 +110,7 @@ AnalyzePage {
                     Layout.preferredWidth: 130
                     placeholderText: "From (YYYY-MM-DD)"
                     color: Colors.textPrimary
-                    background: Rectangle { color: Colors.surface; radius: 4; border.color: Colors.divider }
+                    background: Rectangle { color: Colors.surface; radius: Config.radiusSmall; border.color: Colors.divider }
                 }
 
                 TextField {
@@ -117,22 +118,20 @@ AnalyzePage {
                     Layout.preferredWidth: 130
                     placeholderText: "To (YYYY-MM-DD)"
                     color: Colors.textPrimary
-                    background: Rectangle { color: Colors.surface; radius: 4; border.color: Colors.divider }
+                    background: Rectangle { color: Colors.surface; radius: Config.radiusSmall; border.color: Colors.divider }
                 }
 
-                Button {
+                CustomButton {
                     text: qsTr("Apply")
                     onClicked: refresh()
-                    flat: true
                 }
 
-                Button {
+                CustomButton {
                     text: qsTr("↻")
                     onClicked: refresh()
-                    flat: true
                 }
 
-                Button {
+                CustomButton {
                     text: qsTr("Export CSV")
                     onClicked: {
                         // C++ Database writes the CSV and returns the saved path (empty on failure)
@@ -176,22 +175,22 @@ AnalyzePage {
                 visible: _tabs.currentIndex === 0
                 Layout.fillWidth: true
                 Layout.fillHeight: true
-                spacing: 10
+                spacing: Config.spacingMedium
 
                 Rectangle {
                     Layout.preferredWidth: root.availableWidth * 0.45
                     Layout.fillHeight: true
                     color: Colors.surface
-                    radius: 8
+                    radius: Config.radiusMedium
                     border.color: Colors.divider
                     border.width: 1
 
                     ListView {
                         id: listView
                         anchors.fill: parent
-                        anchors.margins: 4
+                        anchors.margins: Config.spacingSmall
                         clip: true
-                        spacing: 4
+                        spacing: Config.spacingSmall
                         model: VehicleListModel
 
                         delegate: Rectangle {
@@ -209,7 +208,7 @@ AnalyzePage {
 
                             width: listView.width
                             height: 72
-                            radius: 6
+                            radius: Config.radiusMedium
                             color: (index === root._selectedIndex) ? Colors.surfaceLight : Colors.bgPrimary
                             border.color: (index === root._selectedIndex) ? Colors.skywinAccent : Colors.divider
                             border.width: (index === root._selectedIndex) ? 1 : 1
@@ -221,8 +220,8 @@ AnalyzePage {
 
                             RowLayout {
                                 anchors.fill: parent
-                                anchors.margins: 8
-                                spacing: 8
+                                anchors.margins: Config.spacingMedium
+                                spacing: Config.spacingMedium
 
                                 ColumnLayout {
                                     Layout.fillWidth: true
@@ -230,7 +229,7 @@ AnalyzePage {
 
                                     RowLayout {
                                         Layout.fillWidth: true
-                                        spacing: 6
+                                        spacing: Config.spacingSmall
 
                                         Text {
                                             text: friendlyName || "unnamed"
@@ -283,14 +282,14 @@ AnalyzePage {
                     Layout.fillWidth: true
                     Layout.fillHeight: true
                     color: Colors.surface
-                    radius: 8
+                    radius: Config.radiusMedium
                     border.color: Colors.divider
                     border.width: 1
 
                     ColumnLayout {
                         anchors.fill: parent
-                        anchors.margins: 12
-                        spacing: 8
+                        anchors.margins: Config.spacingLarge
+                        spacing: Config.spacingMedium
 
                         Text {
                             text: qsTr("Vehicle Details")
@@ -337,12 +336,12 @@ AnalyzePage {
                 visible: _tabs.currentIndex === 1
                 Layout.fillWidth: true
                 Layout.fillHeight: true
-                spacing: 10
+                spacing: Config.spacingMedium
 
                 readonly property var _vpm: (typeof VehicleProfileManager !== "undefined") ? VehicleProfileManager : null
                 property string message: ""
                 // The motor tables the GCS carries, and the connected copter's
-                // link to one (MOTOR_TABLE_PLAN.md).
+                // link to one (BATTERY_AND_TIME_ESTIMATE.md).
                 property var motorTables: []
                 property var mtSetup: ({})
                 property var tableFlights: []      // the copter's motor-table flights, newest first
@@ -398,14 +397,14 @@ AnalyzePage {
                     Layout.preferredWidth: root.availableWidth * 0.34
                     Layout.fillHeight: true
                     color: Colors.surface
-                    radius: 8
+                    radius: Config.radiusMedium
                     border.color: Colors.divider
                     border.width: 1
 
                     ColumnLayout {
                         anchors.fill: parent
-                        anchors.margins: 8
-                        spacing: 6
+                        anchors.margins: Config.spacingMedium
+                        spacing: Config.spacingSmall
 
                         // A copter of a drone type whose maker's motor table
                         // the GCS carries: link it once, and the battery
@@ -426,10 +425,9 @@ AnalyzePage {
                                 font.pixelSize: fs(12)
                                 model: [qsTr("None")].concat(_ptPane.motorTables.map(function(t) { return t.name }))
                             }
-                            Button {
+                            CustomButton {
                                 objectName: "motorTableLinkButton"
                                 text: qsTr("Link")
-                                flat: true
                                 enabled: _ptPane._vpm && _ptPane._vpm.currentDeviceUid !== ""
                                 onClicked: {
                                     var id = mtCombo.currentIndex > 0 ? _ptPane.motorTables[mtCombo.currentIndex - 1].id : ""
@@ -484,10 +482,9 @@ AnalyzePage {
                             Layout.fillWidth: true
                             TextField { id: takeoffField; objectName: "takeoffField"; Layout.preferredWidth: 60; color: Colors.textPrimary; inputMethodHints: Qt.ImhFormattedNumbersOnly }
                             TextField { id: landField; objectName: "landField"; Layout.preferredWidth: 60; color: Colors.textPrimary; inputMethodHints: Qt.ImhFormattedNumbersOnly }
-                            Button {
+                            CustomButton {
                                 objectName: "fleetSaveButton"
                                 text: qsTr("Save")
-                                flat: true
                                 onClicked: {
                                     // Read both first: each save reloads the page, which
                                     // refills both fields from the stored values.
@@ -508,7 +505,7 @@ AnalyzePage {
                     Layout.fillWidth: true
                     Layout.fillHeight: true
                     color: Colors.surface
-                    radius: 8
+                    radius: Config.radiusMedium
                     border.color: Colors.divider
                     border.width: 1
 
@@ -530,14 +527,14 @@ AnalyzePage {
                     Flickable {
                         visible: !!(_ptPane._vpm && _ptPane._vpm.motorTableId !== "")
                         anchors.fill: parent
-                        anchors.margins: 12
+                        anchors.margins: Config.spacingLarge
                         contentHeight: _mtFlightsCol.implicitHeight
                         clip: true
 
                         ColumnLayout {
                             id: _mtFlightsCol
                             width: parent.width
-                            spacing: 8
+                            spacing: Config.spacingMedium
 
                             Text {
                                 text: qsTr("Motor table flights")
@@ -590,7 +587,7 @@ AnalyzePage {
                                     readonly property var f: modelData
                                     Layout.fillWidth: true
                                     implicitHeight: _mtRowCol.implicitHeight + 12
-                                    radius: 6
+                                    radius: Config.radiusMedium
                                     color: Colors.bgPrimary
                                     border.color: Colors.divider
                                     border.width: 1
@@ -600,7 +597,7 @@ AnalyzePage {
                                         anchors.left: parent.left
                                         anchors.right: parent.right
                                         anchors.top: parent.top
-                                        anchors.margins: 6
+                                        anchors.margins: Config.spacingSmall
                                         spacing: 3
 
                                         Text {
@@ -636,7 +633,7 @@ AnalyzePage {
                                         }
                                         RowLayout {
                                             Layout.fillWidth: true
-                                            spacing: 6
+                                            spacing: Config.spacingSmall
                                             Text { text: qsTr("Charger (mAh)"); font.pixelSize: fs(11); color: Colors.textMuted }
                                             TextField {
                                                 id: _mtCharger
@@ -647,16 +644,15 @@ AnalyzePage {
                                                 color: Colors.textPrimary
                                                 inputMethodHints: Qt.ImhDigitsOnly
                                             }
-                                            Button {
+                                            CustomButton {
                                                 objectName: "mtFlightSave_" + f.id
                                                 text: qsTr("Save")
-                                                flat: true
                                                 onClicked: if (!_ptPane._vpm.setMotorTableFlightCharger(f.id, Number(_mtCharger.text)))
                                                                _ptPane.message = _ptPane._vpm.motorTableChargerError
                                                                                  || qsTr("Charger number not saved: 1–200000 mAh.")
                                             }
                                             Item { Layout.fillWidth: true }
-                                            Button {
+                                            CustomButton {
                                                 objectName: "mtFlightDismiss_" + f.id
                                                 text: qsTr("Dismiss")
                                                 enabled: f.state !== "dismissed"
@@ -683,12 +679,12 @@ AnalyzePage {
 
             ColumnLayout {
                 anchors.fill: parent
-                spacing: 6
+                spacing: Config.spacingSmall
 
                 // Inline display-name edit
                 RowLayout {
                     Layout.fillWidth: true
-                    spacing: 6
+                    spacing: Config.spacingSmall
 
                     TextField {
                         id: nameField
@@ -697,10 +693,10 @@ AnalyzePage {
                         maximumLength: 64
                         color: Colors.textPrimary
                         placeholderText: qsTr("Display name")
-                        background: Rectangle { color: Colors.surfaceLight; radius: 4; border.color: Colors.divider }
+                        background: Rectangle { color: Colors.surfaceLight; radius: Config.radiusSmall; border.color: Colors.divider }
                     }
 
-                    Button {
+                    CustomButton {
                         text: qsTr("Save")
                         // Display names persist via Database (owner); reload refreshes the rows.
                         onClicked: {
@@ -711,7 +707,6 @@ AnalyzePage {
                                 VehicleListModel.reload()
                             }
                         }
-                        flat: true
                     }
                 }
 
@@ -723,11 +718,11 @@ AnalyzePage {
                     Layout.preferredHeight: 32
                     visible: v.fingerprintSource === "SYSID_TYPE_FALLBACK"
                     color: Colors.warningDim
-                    radius: 4
+                    radius: Config.radiusSmall
 
                     Label {
                         anchors.fill: parent
-                        anchors.margins: 6
+                        anchors.margins: Config.spacingSmall
                         text: qsTr("⚠ Weak identification — no hardware UID reported. Records identified by connection details only.")
                         font.pixelSize: fs(10)
                         color: Colors.warning
@@ -739,14 +734,14 @@ AnalyzePage {
                 GridLayout {
                     Layout.fillWidth: true
                     columns: 2
-                    columnSpacing: 12
-                    rowSpacing: 4
+                    columnSpacing: Config.spacingLarge
+                    rowSpacing: Config.spacingSmall
 
                     Repeater {
                         model: root._detailRows(v)
                         delegate: RowLayout {
                             Layout.fillWidth: true
-                            spacing: 12
+                            spacing: Config.spacingLarge
 
                             Text {
                                 text: modelData.label

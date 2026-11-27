@@ -1,7 +1,7 @@
 // Component: FlyViewCustomLayer
 // Purpose: Custom Fly View overlay for the Enterprise GCS plugin.
 //   - Left-side quick-action column: BatteryStatusChip + FlyQuickActions
-//     (Checklist / Takeoff / Land / RTL / Pause / Flight time / FC status / Events)
+//     (Checklist / Takeoff / Land / RTL / Pause / Flight time / FC status / Mission / Events)
 //   - Telemetry strip: bottom, spanning full width
 //   - Compass widget: top-right, overlaid on the map half
 //   - Preflight status badge: top-right of map half
@@ -108,6 +108,213 @@ Item {
     }
 
     // ═══════════════════════════════════════════════════════════════════
+    //  TERRAIN BANNER — top-center, red, while the mission on the copter
+    //  comes closer to the ground than the margin somewhere
+    //  (VehicleProfileManager.terrainWarning: set by each mission
+    //  estimate, before take-off and in flight). Tapping hides it until
+    //  the warning's text changes (another mission, other altitudes).
+    //  Advice only: nothing here holds the arm.
+    // ═══════════════════════════════════════════════════════════════════
+    Rectangle {
+        id:                 terrainBanner
+        objectName:         "terrainBanner"
+        readonly property string _text: typeof VehicleProfileManager !== "undefined" && VehicleProfileManager
+                                        ? VehicleProfileManager.terrainWarning : ""
+        property string _dismissedText: ""
+        x:                  (parent.width - width) / 2
+        y:                  ScreenTools.defaultFontPixelHeight * 0.6
+        // The first line says what is wrong (large); the rest say how many
+        // other parts of the route and what to do.
+        readonly property int _nl: _text.indexOf("\n")
+        readonly property string _headline: _nl < 0 ? _text : _text.substring(0, _nl)
+        readonly property string _details: _nl < 0 ? "" : _text.substring(_nl + 1)
+        readonly property real _maxTextWidth: Math.min(parent.width - ScreenTools.defaultFontPixelWidth * 7,
+                                                       ScreenTools.defaultFontPixelWidth * 110)
+        width:              Math.min(terrainColumn.width + ScreenTools.defaultFontPixelWidth * 3,
+                                     parent.width - ScreenTools.defaultFontPixelWidth * 4)
+        height:             terrainColumn.height + ScreenTools.defaultFontPixelHeight * 1.0
+        radius:             ScreenTools.defaultFontPixelWidth
+        color:              Qt.rgba(Colors.errorFill.r, Colors.errorFill.g, Colors.errorFill.b, 0.96)
+        visible:            !!_activeVehicle && _text.length > 0 && _text !== _dismissedText
+        z:                  QGroundControl.zOrderWidgets + 3
+
+        Column {
+            id:                 terrainColumn
+            anchors.centerIn:   parent
+            width:              Math.min(Math.max(terrainText.implicitWidth, terrainDetails.implicitWidth),
+                                         terrainBanner._maxTextWidth)
+            spacing:            ScreenTools.defaultFontPixelHeight * 0.3
+
+            Text {
+                id:                 terrainText
+                width:              parent.width
+                text:               terrainBanner._headline
+                wrapMode:           Text.WordWrap
+                textFormat:         Text.PlainText
+                font.pointSize:     ScreenTools.mediumFontPointSize
+                font.bold:          true
+                color:              Colors.textInverse
+            }
+            Text {
+                id:                 terrainDetails
+                width:              parent.width
+                visible:            text.length > 0
+                text:               terrainBanner._details
+                wrapMode:           Text.WordWrap
+                textFormat:         Text.PlainText
+                lineHeight:         1.15
+                font.pointSize:     ScreenTools.defaultFontPointSize
+                color:              Colors.textInverse
+            }
+            Text {
+                width:              parent.width
+                text:               qsTr("Tap this box to hide it.")
+                font.pointSize:     ScreenTools.smallFontPointSize
+                font.italic:        true
+                color:              Colors.textInverse
+            }
+        }
+        MouseArea {
+            anchors.fill:   parent
+            onClicked:      terrainBanner._dismissedText = terrainBanner._text
+        }
+    }
+
+    // ═══════════════════════════════════════════════════════════════════
+    //  FLIGHT ALERT BANNER — top-center, red, under the terrain banner:
+    //  what went wrong in flight (VehicleProfileManager.flightAlert): a
+    //  crash the copter reported, or standing still in a mission and why
+    //  (FlightAlert.h). It stays until tapped, also after the alert clears
+    //  (then marked "cleared at ..."); every alert is also kept in the
+    //  Events panel. Advice only.
+    // ═══════════════════════════════════════════════════════════════════
+    Rectangle {
+        id:                 flightAlertBanner
+        objectName:         "flightAlertBanner"
+        readonly property string _live: typeof VehicleProfileManager !== "undefined" && VehicleProfileManager
+                                        ? VehicleProfileManager.flightAlert : ""
+        // The last alert, kept after it clears until tapped.
+        property string _shown: ""
+        property string _clearedAt: ""
+        on_LiveChanged: {
+            if (_live.length > 0) { _shown = _live; _clearedAt = "" }
+            else if (_shown.length > 0 && _clearedAt.length === 0)
+                _clearedAt = Qt.formatDateTime(new Date(), "hh:mm:ss")
+        }
+        readonly property string _text: _shown.length === 0 ? ""
+                                        : _clearedAt.length > 0 ? _withNote(_shown, qsTr(" (cleared at %1; tap to hide)").arg(_clearedAt))
+                                        : _shown
+        // The note goes on the first line, after what happened.
+        function _withNote(t, note) {
+            const i = t.indexOf("\n")
+            return i < 0 ? t + note : t.substring(0, i) + note + t.substring(i)
+        }
+        property string _dismissedText: ""
+        x:                  (parent.width - width) / 2
+        y:                  terrainBanner.visible ? terrainBanner.y + terrainBanner.height + ScreenTools.defaultFontPixelHeight * 0.4
+                                                  : ScreenTools.defaultFontPixelHeight * 0.6
+        // The first line says what happened (large); then the facts (where,
+        // battery, ground, location); then the "WHAT TO DO:" steps, set apart.
+        readonly property string _adviceTitle: "WHAT TO DO:"
+        readonly property int _adv: _text.indexOf("\n" + _adviceTitle)
+        readonly property string _body: _adv < 0 ? _text : _text.substring(0, _adv)
+        readonly property int _nl: _body.indexOf("\n")
+        readonly property string _headline: _nl < 0 ? _body : _body.substring(0, _nl)
+        readonly property string _details: _nl < 0 ? "" : _body.substring(_nl + 1)
+        readonly property string _advice: _adv < 0 ? "" : _text.substring(_adv + 1 + _adviceTitle.length).trim()
+        // Wide enough to read a line at a glance, never wider than the view.
+        readonly property real _maxTextWidth: Math.min(parent.width - ScreenTools.defaultFontPixelWidth * 7,
+                                                       ScreenTools.defaultFontPixelWidth * 110)
+        width:              Math.min(alertColumn.width + ScreenTools.defaultFontPixelWidth * 3,
+                                     parent.width - ScreenTools.defaultFontPixelWidth * 4)
+        height:             alertColumn.height + ScreenTools.defaultFontPixelHeight * 1.2
+        radius:             ScreenTools.defaultFontPixelWidth
+        color:              Qt.rgba(Colors.errorFill.r, Colors.errorFill.g, Colors.errorFill.b, 0.96)
+        border.color:       Colors.textInverse
+        border.width:       2
+        visible:            _text.length > 0 && _text !== _dismissedText
+        z:                  QGroundControl.zOrderWidgets + 3
+
+        Column {
+            id:                 alertColumn
+            anchors.centerIn:   parent
+            width:              Math.min(Math.max(alertText.implicitWidth, alertDetails.implicitWidth,
+                                                  alertAdvice.implicitWidth),
+                                         flightAlertBanner._maxTextWidth)
+            spacing:            ScreenTools.defaultFontPixelHeight * 0.4
+
+            Text {
+                id:                 alertText
+                objectName:         "flightAlertHeadline"
+                width:              parent.width
+                text:               flightAlertBanner._headline
+                wrapMode:           Text.WordWrap
+                textFormat:         Text.PlainText
+                font.pointSize:     ScreenTools.largeFontPointSize
+                font.bold:          true
+                color:              Colors.textInverse
+            }
+            Text {
+                id:                 alertDetails
+                objectName:         "flightAlertDetails"
+                width:              parent.width
+                visible:            text.length > 0
+                text:               flightAlertBanner._details
+                wrapMode:           Text.WordWrap
+                textFormat:         Text.PlainText
+                lineHeight:         1.15
+                font.pointSize:     ScreenTools.mediumFontPointSize
+                color:              Colors.textInverse
+            }
+            Rectangle {
+                width:              parent.width
+                height:             1
+                visible:            alertAdvice.visible
+                color:              Colors.textInverse
+            }
+            Text {
+                width:              parent.width
+                visible:            alertAdvice.visible
+                text:               flightAlertBanner._adviceTitle
+                font.pointSize:     ScreenTools.mediumFontPointSize
+                font.bold:          true
+                color:              Colors.textInverse
+            }
+            Text {
+                id:                 alertAdvice
+                objectName:         "flightAlertAdvice"
+                width:              parent.width
+                visible:            text.length > 0
+                text:               flightAlertBanner._advice
+                wrapMode:           Text.WordWrap
+                textFormat:         Text.PlainText
+                lineHeight:         1.15
+                font.pointSize:     ScreenTools.mediumFontPointSize
+                font.bold:          true
+                color:              Colors.textInverse
+            }
+            Text {
+                width:              parent.width
+                text:               qsTr("Tap this box to hide it. It is also kept in the Events list.")
+                wrapMode:           Text.WordWrap
+                font.pointSize:     ScreenTools.smallFontPointSize
+                font.italic:        true
+                color:              Colors.textInverse
+            }
+        }
+        MouseArea {
+            anchors.fill:   parent
+            onClicked: {
+                flightAlertBanner._dismissedText = flightAlertBanner._text
+                if (flightAlertBanner._clearedAt.length > 0) {
+                    flightAlertBanner._shown = ""
+                    flightAlertBanner._clearedAt = ""
+                }
+            }
+        }
+    }
+
+    // ═══════════════════════════════════════════════════════════════════
     //  NEW VEHICLE BANNER — top-center, dismissed on tap
     // ═══════════════════════════════════════════════════════════════════
     Rectangle {
@@ -179,11 +386,11 @@ Item {
             Column {
                 id:   column
                 anchors.fill: parent
-                spacing: 8
+                spacing: Config.spacingMedium
 
                 Text {
                     text:          qsTr("Enter a friendly name for this vehicle:")
-                    font.pointSize: ScreenTools.defaultFontPointSize * 0.9
+                    font.pointSize: ScreenTools.smallFontPointSize
                     color:         Colors.textInverse
                     wrapMode:      Text.WordWrap
                     width:         parent.width
@@ -196,7 +403,7 @@ Item {
                     color:             Colors.dialogText
                     background: Rectangle {
                         color:  Colors.surface
-                        radius: 4
+                        radius: Config.radiusSmall
                         border.color: Colors.accentCyan
                         border.width: 1
                     }
@@ -235,7 +442,7 @@ Item {
         width:              fcToastRow.width + ScreenTools.defaultFontPixelWidth * 2
         height:             fcToastRow.height + ScreenTools.defaultFontPixelWidth
         radius:             height / 2
-        color:              Qt.rgba(0.85, 0.15, 0.15, 0.92)
+        color:              Qt.rgba(Colors.errorFill.r, Colors.errorFill.g, Colors.errorFill.b, 0.92)
         border.color:       Colors.error
         border.width:       1
         visible:            false
@@ -299,8 +506,8 @@ Item {
         width:              badgeRow.width + ScreenTools.defaultFontPixelWidth * 1.5
         height:             badgeRow.height + ScreenTools.defaultFontPixelWidth
         radius:             height / 2
-        color:              Qt.rgba(0.05, 0.05, 0.12, 0.90)
-        border.color:       Qt.rgba(0.25, 0.30, 0.50, 0.50)
+        color:              Qt.rgba(Colors.surface.r, Colors.surface.g, Colors.surface.b, 0.90)
+        border.color:       Colors.border
         border.width:       1
         visible:            _activeVehicle && typeof PreflightManager !== 'undefined'
         z:                  QGroundControl.zOrderWidgets + 1
@@ -409,7 +616,7 @@ Item {
                 id:                 chipText
                 anchors.centerIn:   parent
                 text:               missionChip.text
-                font.pixelSize:     ScreenTools.defaultFontPixelHeight * 0.85
+                font.pointSize:     ScreenTools.smallFontPointSize
                 font.bold:          true
                 color:              missionChip._colour
             }
@@ -443,6 +650,8 @@ Item {
                     batteryChip.toggleDetail()
                 } else if (action === "checklist") {
                     _root.openPreflightDialog()
+                } else if (action === "missionEstimate") {
+                    flyMissionEstimateDialog.open()
                 } else if (action === "forceArm") {
                     // Handled internally by FlyQuickActions (immediate arm).
                 } else {
@@ -460,6 +669,14 @@ Item {
         } else {
             _openPanel = which
         }
+    }
+
+    // The preflight "Mission estimate" dialog, opened from the Mission quick
+    // action: the same content as on the checklist page.
+    ChecklistEngine.MissionEstimateDialog {
+        id:                     flyMissionEstimateDialog
+        objectName:             "flyMissionEstimateDialog"
+        parent:                 Overlay.overlay
     }
 
     FcStatusPanel {
@@ -532,7 +749,7 @@ Item {
                 Layout.fillWidth: true
                 wrapMode:       Text.WordWrap
                 color:          Colors.textPrimary
-                font.pixelSize: ScreenTools.defaultFontPixelHeight * 0.8
+                font.pointSize: ScreenTools.smallFontPointSize
                 text: missionPanel._m.stale
                       ? qsTr("STALE · link lost: the last estimate is frozen, not live.")
                       : missionPanel._m.chargeUnknown
@@ -548,7 +765,7 @@ Item {
                 objectName:     "missionPanelTable"
                 Layout.fillWidth: true
                 textFormat:     Text.RichText
-                font.pixelSize: ScreenTools.defaultFontPixelHeight * 0.8
+                font.pointSize: ScreenTools.smallFontPointSize
                 color:          Colors.textPrimary
                 text: {
                     var m = missionPanel._m
@@ -582,7 +799,7 @@ Item {
                 Layout.fillWidth: true
                 visible:        (missionPanel._m.reasons || []).length > 0
                 wrapMode:       Text.WordWrap
-                font.pixelSize: ScreenTools.defaultFontPixelHeight * 0.7
+                font.pointSize: ScreenTools.smallFontPointSize
                 color:          missionPanel._m.returnNow || missionPanel._m.weatherRed ? Colors.error : Colors.textSecondary
                 text:           (missionPanel._m.returnNow ? missionPanel._m.returnNowWhy + "\n" : "")
                                 + (missionPanel._m.reasons || []).join("\n")
@@ -590,11 +807,11 @@ Item {
             Text {
                 Layout.fillWidth: true
                 wrapMode:       Text.WordWrap
-                font.pixelSize: ScreenTools.defaultFontPixelHeight * 0.7
+                font.pointSize: ScreenTools.smallFontPointSize
                 color:          Colors.textSecondary
                 text:           qsTr("Wind in use: %1").arg(missionPanel._m.weatherText || "--")
             }
-            Button {
+            CustomButton {
                 objectName:     "missionPanelDropButton"
                 Layout.fillWidth: true
                 visible:        (missionPanel._pl.payloadAboardKg || 0) > 0
@@ -723,10 +940,10 @@ Item {
             onClosed: if (trainerChip._plugin && !trainerChip._plugin.trainerDetectRunning) trainerChip._plugin.cancelTrainerDetect()
             y: parent.height + 6
             x: (parent.width - width) / 2
-            padding: 12
+            padding: Config.spacingLarge
             background: Rectangle { color: Colors.surface; border.color: Colors.border; radius: Config.radiusSmall }
             ColumnLayout {
-                spacing: 6
+                spacing: Config.spacingSmall
                 Text {
                     text: qsTr("Trainer switch (SH) channel")
                     font.bold: true
@@ -757,15 +974,15 @@ Item {
 
                 // Detect: flick SH while the GCS watches CH5-CH16 for it.
                 RowLayout {
-                    spacing: 8
-                    Button {
+                    spacing: Config.spacingMedium
+                    CustomButton {
                         text: trainerChip._plugin && trainerChip._plugin.trainerDetectRunning
                               ? qsTr("Detecting\u2026 %1 s").arg(trainerChip._plugin.trainerDetectSecondsLeft)
                               : qsTr("Detect")
                         enabled: !!trainerChip._plugin && !trainerChip._plugin.trainerDetectRunning
                         onClicked: trainerChip._plugin.startTrainerDetect()
                     }
-                    Button {
+                    CustomButton {
                         visible: !!trainerChip._plugin && trainerChip._plugin.trainerDetectRunning
                         text: qsTr("Cancel")
                         onClicked: trainerChip._plugin.cancelTrainerDetect()
@@ -784,13 +1001,13 @@ Item {
                 }
                 RowLayout {
                     visible: !!trainerChip._plugin && trainerChip._plugin.trainerDetectFound > 0
-                    spacing: 8
-                    Button {
+                    spacing: Config.spacingMedium
+                    CustomButton {
                         text: qsTr("Use CH%1").arg(trainerChip._plugin ? trainerChip._plugin.trainerDetectFound : 0)
                         highlighted: true
                         onClicked: trainerChip._plugin.acceptTrainerDetect()
                     }
-                    Button {
+                    CustomButton {
                         text: qsTr("Cancel")
                         onClicked: trainerChip._plugin.cancelTrainerDetect()
                     }
@@ -805,7 +1022,7 @@ Item {
         id: trainerToast
         property string text: ""
         property bool student: false
-        anchors { top: trainerChip.bottom; topMargin: 6; horizontalCenter: trainerChip.horizontalCenter }
+        anchors { top: trainerChip.bottom; topMargin: Config.spacingSmall; horizontalCenter: trainerChip.horizontalCenter }
         z: QGroundControl.zOrderWidgets + 4
         width: toastText.implicitWidth + 28
         height: toastText.implicitHeight + 14
@@ -858,7 +1075,7 @@ Item {
             Text {
                 anchors.verticalCenter: parent.verticalCenter
                 text: qsTr("\u2699\uFE0F")
-                font.pixelSize: 18
+                font.pixelSize: Config.fontSizeH3
             }
 
             Text {
@@ -946,7 +1163,7 @@ Item {
             Text {
                 anchors.verticalCenter: parent.verticalCenter
                 text: qsTr("\u2708\uFE0F")
-                font.pixelSize: 18
+                font.pixelSize: Config.fontSizeH3
             }
 
             Text {

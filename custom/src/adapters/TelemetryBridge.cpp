@@ -654,13 +654,6 @@ void TelemetryBridge::_connectBatteryFacts(QObject* batteryModel) {
     }
 }
 
-void TelemetryBridge::_onVehicleConnectedChanged(bool connected) {
-    if (!connected) {
-        _heartbeatReceived = false;
-        emit heartbeatReceivedChanged();
-    }
-}
-
 void TelemetryBridge::_onParameterReadyChanged(bool ready) {
     if (ready && _vehicle) {
         _fwMotorChannel = -1;  // re-detect the fixed-wing motor channel with fresh parameters

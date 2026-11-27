@@ -345,7 +345,7 @@ Page {
                                 Rectangle {
                                     width: 40
                                     height: 40
-                                    radius: 20
+                                    radius: height / 2
                                     color: "transparent"
                                     border.color: Colors.accent
                                     border.width: 2
@@ -611,7 +611,7 @@ Page {
                                                                                         }
                                                                                     }
                                                                                     // Confirm when still failing.
-                                                                                    Button {
+                                                                                    CE.CustomButton {
                                                                                         readonly property bool isPackCheck: chk && chk.checkId === "power.battery.pack"
                                                                                         readonly property bool isPayloadCheck: chk && chk.checkId === "airframe.payload"
                                                                                         readonly property bool isMotorTableCheck: chk && chk.checkId === "power.power_type"
@@ -625,7 +625,6 @@ Page {
                                                                                               : isMissionEstimate ? qsTr("Details")
                                                                                               : isManual ? "Confirm" : "Run"
                                                                                         highlighted: true
-                                                                                        font.pixelSize: Config.fontSizeSmall
                                                                                         Layout.preferredHeight: 26
                                                                                         Layout.preferredWidth: hasDialog ? 64 : 54
                                                                                         onClicked: {
@@ -664,7 +663,7 @@ Page {
                                                                                             anchors.centerIn: parent
                                                                                             text: "PASS"
                                                                                             color: Colors.background
-                                                                                            font.pixelSize: 9
+                                                                                            font.pixelSize: Config.fontSizeSmall
                                                                                             font.bold: true
                                                                                         }
                                                                                     }
@@ -673,7 +672,7 @@ Page {
                                                                                 ColumnLayout {
                                                                                     visible: isGcsFailsafeCheck
                                                                                     Layout.fillWidth: true
-                                                                                    Layout.leftMargin: 18
+                                                                                    Layout.leftMargin: Config.spacingXLarge
                                                                                     spacing: 2
 
                                                                                     Text {
@@ -686,10 +685,9 @@ Page {
                                                                                     RowLayout {
                                                                                         Layout.fillWidth: true
                                                                                         spacing: Config.spacingSmall
-                                                                                        Button {
+                                                                                        CE.CustomButton {
                                                                                             text: chk.policy === "rc_primary" ? qsTr("RC primary ✓") : qsTr("RC primary")
                                                                                             highlighted: chk.policy === "rc_primary"
-                                                                                            font.pixelSize: Config.fontSizeSmall
                                                                                             Layout.preferredHeight: 24
                                                                                             onClicked: chk.setPolicy("rc_primary")
                                                                                         }
@@ -705,10 +703,9 @@ Page {
                                                                                     RowLayout {
                                                                                         Layout.fillWidth: true
                                                                                         spacing: Config.spacingSmall
-                                                                                        Button {
+                                                                                        CE.CustomButton {
                                                                                             text: chk.policy === "telemetry_primary" ? qsTr("Telemetry primary ✓") : qsTr("Telemetry primary")
                                                                                             highlighted: chk.policy === "telemetry_primary"
-                                                                                            font.pixelSize: Config.fontSizeSmall
                                                                                             Layout.preferredHeight: 24
                                                                                             onClicked: chk.setPolicy("telemetry_primary")
                                                                                         }
@@ -818,12 +815,12 @@ Page {
                                 Rectangle {
                                     width: 18
                                     height: 18
-                                    radius: 9
+                                    radius: height / 2
                                     color: _engine.criticalChecks > 0 ? Colors.error : Colors.success
                                     Text {
                                         anchors.centerIn: parent
                                         text: _engine.criticalChecks > 0 ? "✗" : "✓"
-                                        font.pixelSize: 11
+                                        font.pixelSize: Config.fontSizeSmall
                                         font.bold: true
                                         color: Colors.background
                                     }
@@ -843,7 +840,7 @@ Page {
                                 Rectangle {
                                     Layout.preferredHeight: 26
                                     Layout.preferredWidth: modeLbl.implicitWidth + Config.spacingMedium * 2
-                                    radius: 13
+                                    radius: height / 2
                                     color: Colors.accentDim
                                     border.color: Colors.accent
                                     border.width: 1
@@ -876,11 +873,11 @@ Page {
                                     RowLayout {
                                         anchors.fill: parent
                                         anchors.margins: Config.spacingSmall
-                                        spacing: 4
+                                        spacing: Config.spacingSmall
                                         Rectangle {
                                             width: 14
                                             height: 14
-                                            radius: 2
+                                            radius: Config.radiusSmall
                                             color: parent.parent.parent._warnAcknowledged ? Colors.checkWarn : "transparent"
                                             border.color: Colors.checkWarn
                                             border.width: 1
@@ -907,42 +904,15 @@ Page {
                                 }
 
                                 // Next → Gimbal Test button
-                                Rectangle {
+                                CE.CustomButton {
                                     id: _nextBtn
-                                    // Vehicle-type visibility (see root._showNextBtn): offered to
-                                    // fixed-wing, VTOL, multirotor and rovers, plus the unresolved state.
                                     visible: root._showNextBtn
-                                    // The Next button only navigates to the Gimbal test page — it is not
-                                    // an arming action, so it is never blocked by pending/failed checks.
-                                    // Arming remains gated by ArmingGate / criticalChecks.
-                                    readonly property bool _allowed: true
                                     Layout.preferredWidth: 190
                                     height: 32
-                                    radius: Config.radiusMedium
-                                    color: _allowed ? Colors.accent : Colors.surfaceLight
-                                    border.color: _allowed ? Colors.accent : Colors.border
-                                    border.width: 1
-                                    Behavior on color {
-                                        ColorAnimation {
-                                            duration: Config.animNormal
-                                        }
-                                    }
-
-                                    Text {
-                                        anchors.centerIn: parent
-                                        text: "Next: Gimbal Test  →"
-                                        font.pixelSize: Config.fontSizeBody
-                                        font.bold: true
-                                        color: _nextBtn._allowed ? Colors.background : Colors.textDisabled
-                                    }
-
-                                    MouseArea {
-                                        anchors.fill: parent
-                                        cursorShape: _nextBtn._allowed ? Qt.PointingHandCursor : Qt.ArrowCursor
-                                        enabled: _nextBtn._allowed
-                                        onClicked: {
-                                            leftPanel._leftView = "gimbal";
-                                        }
+                                    variant: "primary"
+                                    text: "Next: Gimbal Test  →"
+                                    onClicked: {
+                                        leftPanel._leftView = "gimbal";
                                     }
                                 }
                             }
@@ -955,27 +925,11 @@ Page {
                                 visible: leftPanel._leftView === "gimbal"
 
                                 // Back to checklist
-                                Rectangle {
+                                CE.CustomButton {
                                     Layout.preferredWidth: 190
                                     height: 32
-                                    radius: Config.radiusMedium
-                                    color: Colors.surfaceLight
-                                    border.color: Colors.border
-                                    border.width: 1
-
-                                    Text {
-                                        anchors.centerIn: parent
-                                        text: "←  Back to Checklist "
-                                        font.pixelSize: Config.fontSizeBody
-                                        font.bold: true
-                                        color: Colors.textSecondary
-                                    }
-
-                                    MouseArea {
-                                        anchors.fill: parent
-                                        cursorShape: Qt.PointingHandCursor
-                                        onClicked: leftPanel._leftView = "checklist"
-                                    }
+                                    text: "←  Back to Checklist "
+                                    onClicked: leftPanel._leftView = "checklist"
                                 }
 
                                 Item {
@@ -994,29 +948,14 @@ Page {
                                 }
 
                                 // Next → Hardware Review (advances to step2Component)
-                                Rectangle {
+                                CE.CustomButton {
                                     Layout.preferredWidth: 190
                                     height: 32
-                                    radius: Config.radiusMedium
-                                    color: Colors.accent
-                                    border.color: Colors.accent
-                                    border.width: 1
-
-                                    Text {
-                                        anchors.centerIn: parent
-                                        text: "Next: Review  →"
-                                        font.pixelSize: Config.fontSizeBody
-                                        font.bold: true
-                                        color: Colors.background
-                                    }
-
-                                    MouseArea {
-                                        anchors.fill: parent
-                                        cursorShape: Qt.PointingHandCursor
-                                        onClicked: {
-                                            _currentStep = 2;
-                                            stackView.replace(step2Component);
-                                        }
+                                    variant: "primary"
+                                    text: "Next: Review  →"
+                                    onClicked: {
+                                        _currentStep = 2;
+                                        stackView.replace(step2Component);
                                     }
                                 }
                             }
@@ -1082,7 +1021,7 @@ Page {
                 Layout.alignment: Qt.AlignHCenter
                 Layout.preferredWidth: 72
                 Layout.preferredHeight: 72
-                radius: 36
+                radius: height / 2
                 color: Colors.surface
                 border.color: Colors.error
                 border.width: 2

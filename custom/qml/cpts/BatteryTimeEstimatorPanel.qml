@@ -61,7 +61,7 @@ Rectangle {
             Rectangle {
                 Layout.preferredWidth: 22
                 Layout.preferredHeight: 22
-                radius: 11
+                radius: height / 2
                 color: closeMa.containsMouse ? Colors.surfaceLight : "transparent"
                 border.color: Colors.border
                 border.width: 1
@@ -180,7 +180,7 @@ Rectangle {
         // ── Live decision taps to the FlyView chip ──
         Text {
             Layout.fillWidth: true
-            font.pixelSize: Config.fontSizeSmall - 1
+            font.pixelSize: Config.fontSizeSmall
             font.italic: true
             color: Colors.textDisabled
             wrapMode: Text.WordWrap

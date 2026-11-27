@@ -94,7 +94,7 @@ Rectangle {
 
         // Motor count badge
         Rectangle {
-            width: 36; height: 36; radius: 18
+            width: 36; height: 36; radius: height / 2
             color: root._mc > 0 ? Colors.accentDim : Colors.surfaceLight
             border.color: root._mc > 0 ? Colors.accent : Colors.border
             border.width: 1
@@ -157,33 +157,16 @@ Rectangle {
         }
 
         // Open dialog button — width follows its label so the text can never clip
-        Rectangle {
+        CustomButton {
             id: openBtn
             Layout.preferredHeight: 34
-            Layout.preferredWidth: Math.max(openBtnTxt.implicitWidth + 24, 120)
-            radius: Config.radiusSmall
-            color: root._canOpen ? Colors.accent : Colors.surfaceLight
-            Behavior on color { ColorAnimation { duration: 150 } }
-
-            Text {
-                id: openBtnTxt
-                anchors.centerIn: parent
-                text: qsTr("Open Motor Test")
-                font.pixelSize: Config.fontSizeSmall
-                font.bold: true
-                color: root._canOpen ? Colors.background : Colors.textDisabled
-            }
-            MouseArea {
-                anchors.fill: parent
-                cursorShape: Qt.PointingHandCursor
-                enabled: root._canOpen
-                onClicked: root.requestOpen()
-            }
-            // Disabled-with-reason: the MouseArea is off, so hover is tracked here.
-            HoverHandler { id: openBtnHover }
-            ToolTip.visible: openBtnHover.hovered && root._blockedReason.length > 0
+            Layout.preferredWidth: Math.max(implicitWidth, 120)
+            ToolTip.visible: hovered && root._blockedReason.length > 0
             ToolTip.text: root._blockedReason
             ToolTip.delay: 300
+            text: qsTr("Open Motor Test")
+            enabled: root._canOpen
+            onClicked: root.requestOpen()
         }
     }
 
@@ -264,7 +247,7 @@ Rectangle {
             height: 48
             color: Colors.surfaceLight
             // Square bottom edge so border meets content cleanly
-            radius: 0
+            radius: Config.radiusSmall
 
             // Top-only radius via background clip
             Rectangle {
@@ -304,7 +287,7 @@ Rectangle {
                 }
 
                 Rectangle {
-                    width: 28; height: 28; radius: 4
+                    width: 28; height: 28; radius: Config.radiusSmall
                     color: xHover.containsMouse ? Colors.errorDim : "transparent"
                     border.color: xHover.containsMouse ? Colors.error : "transparent"
                     border.width: 1
@@ -341,13 +324,16 @@ Rectangle {
                           || VehicleProfileManager.vehicleKind === "VTOL_CONVENTIONAL"
                     spacing: Config.spacingMedium
 
-                    Button {
+                    CustomButton {
                         id: manualModeBtn
                         property bool _inManual: {
                             var v = QGroundControl.multiVehicleManager.activeVehicle
                             return v ? v.flightMode === "MANUAL" : false
                         }
                         Layout.preferredHeight: 34
+                        // Amber until the copter is in MANUAL, then green.
+                        baseColor: _inManual ? Colors.successFill : Colors.warningFill
+                        textColor: Colors.textInverse
                         text: _inManual ? qsTr("✓ MANUAL Mode") : qsTr("Switch to MANUAL")
                         enabled: !!QGroundControl.multiVehicleManager.activeVehicle && !_inManual
                         onClicked: {
@@ -358,20 +344,6 @@ Rectangle {
                             if (typeof ControlSurfaceTestController !== "undefined") {
                                 ControlSurfaceTestController.switchToManual()
                             }
-                        }
-                        background: Rectangle {
-                            radius: 6
-                            color: manualModeBtn._inManual ? Colors.statusPassDim : Colors.warning
-                            border.color: manualModeBtn._inManual ? Colors.statePass : Colors.warning
-                            border.width: 1
-                        }
-                        contentItem: Text {
-                            text: manualModeBtn.text
-                            font.pixelSize: Config.fontSizeSmall
-                            font.bold: true
-                            color: manualModeBtn._inManual ? Colors.statePass : Colors.background
-                            horizontalAlignment: Text.AlignHCenter
-                            verticalAlignment: Text.AlignVCenter
                         }
                         ToolTip.text: qsTr("Motor and surface tests require MANUAL flight mode")
                         ToolTip.visible: hovered
@@ -438,21 +410,12 @@ Rectangle {
                             font.pixelSize: Config.fontSizeBody; font.bold: true; color: Colors.error
                             wrapMode: Text.WordWrap
                         }
-                        Rectangle {
+                        CustomButton {
                             Layout.preferredHeight: 34
                             Layout.preferredWidth: 90
-                            radius: Config.radiusSmall
-                            color: Colors.error
-                            Text {
-                                anchors.centerIn: parent
-                                text: qsTr("Disarm")
-                                font.pixelSize: Config.fontSizeSmall; font.bold: true; color: Colors.textPrimary
-                            }
-                            MouseArea {
-                                anchors.fill: parent
-                                cursorShape: Qt.PointingHandCursor
-                                onClicked: HardwareTestController.disarmVehicle()
-                            }
+                            variant: "danger"
+                            text: qsTr("Disarm")
+                            onClicked: HardwareTestController.disarmVehicle()
                         }
                     }
                 }
@@ -526,13 +489,13 @@ Rectangle {
                         background: Rectangle {
                             x: durSlider.leftPadding
                             y: durSlider.topPadding + durSlider.availableHeight / 2 - height / 2
-                            width: durSlider.availableWidth; height: 4; radius: 2; color: Colors.borderLight
-                            Rectangle { width: durSlider.visualPosition * parent.width; height: parent.height; radius: 2; color: Colors.info }
+                            width: durSlider.availableWidth; height: 4; radius: height / 2; color: Colors.borderLight
+                            Rectangle { width: durSlider.visualPosition * parent.width; height: parent.height; radius: height / 2; color: Colors.info }
                         }
                         handle: Rectangle {
                             x: durSlider.leftPadding + durSlider.visualPosition * (durSlider.availableWidth - width)
                             y: durSlider.topPadding + durSlider.availableHeight / 2 - height / 2
-                            width: 16; height: 16; radius: 8
+                            width: 16; height: 16; radius: Config.radiusMedium
                             color: durSlider.pressed ? Colors.info : Colors.textPrimary
                             border.color: Colors.border; border.width: 1
                         }
@@ -582,8 +545,8 @@ Rectangle {
 
                             ColumnLayout {
                                 id: mc
-                                anchors { fill: parent; margins: 8 }
-                                spacing: 6
+                                anchors { fill: parent; margins: Config.spacingMedium }
+                                spacing: Config.spacingSmall
 
                                 // Header row
                                 RowLayout {
@@ -608,7 +571,7 @@ Rectangle {
                                         visible: mcard.st !== HardwareTestControllerRoles.Idle
                                         Layout.preferredHeight: 18
                                         Layout.preferredWidth: chipTxt.implicitWidth + 10
-                                        radius: 9
+                                        radius: height / 2
                                         color: mcard.st === HardwareTestControllerRoles.Testing  ? Colors.testing
                                              : mcard.st === HardwareTestControllerRoles.Pass     ? Colors.success
                                              : mcard.st === HardwareTestControllerRoles.Fail     ? Colors.error
@@ -617,7 +580,7 @@ Rectangle {
                                         Text {
                                             id: chipTxt
                                             anchors.centerIn: parent
-                                            font.pixelSize: 9; font.bold: true; color: Colors.background
+                                            font.pixelSize: Config.fontSizeSmall; font.bold: true; color: Colors.background
                                             text: mcard.st === HardwareTestControllerRoles.Testing  ? "Testing\u2026"
                                                 : mcard.st === HardwareTestControllerRoles.Pass     ? "Pass " + mcard.fb + "\u00b5s"
                                                 : mcard.st === HardwareTestControllerRoles.Fail     ? (mcard.fb === 0 ? "No signal" : "Mismatch")
@@ -629,7 +592,7 @@ Rectangle {
 
                                 // PWM slider row
                                 RowLayout {
-                                    Layout.fillWidth: true; spacing: 4
+                                    Layout.fillWidth: true; spacing: Config.spacingSmall
 
                                     Text { text: "PWM:"; font.pixelSize: Config.fontSizeSmall; color: Colors.textSecondary; Layout.preferredWidth: 36 }
 
@@ -652,13 +615,13 @@ Rectangle {
 
                                         background: Rectangle {
                                             x: pwmSl.leftPadding; y: pwmSl.topPadding + pwmSl.availableHeight / 2 - height / 2
-                                            width: pwmSl.availableWidth; height: 4; radius: 2; color: Colors.borderLight
-                                            Rectangle { width: pwmSl.visualPosition * parent.width; height: parent.height; radius: 2; color: Colors.accent }
+                                            width: pwmSl.availableWidth; height: 4; radius: height / 2; color: Colors.borderLight
+                                            Rectangle { width: pwmSl.visualPosition * parent.width; height: parent.height; radius: height / 2; color: Colors.accent }
                                         }
                                         handle: Rectangle {
                                             x: pwmSl.leftPadding + pwmSl.visualPosition * (pwmSl.availableWidth - width)
                                             y: pwmSl.topPadding + pwmSl.availableHeight / 2 - height / 2
-                                            width: 14; height: 14; radius: 7
+                                            width: 14; height: 14; radius: Config.radiusMedium
                                             color: pwmSl.pressed ? Colors.accent : Colors.textPrimary
                                             border.color: Colors.border; border.width: 1
                                         }
@@ -755,17 +718,15 @@ Rectangle {
                         }
                     }
 
-                    Button {
+                    CustomButton {
                         text: qsTr("Reset")
-                        font.pixelSize: Config.fontSizeSmall
                         Layout.preferredHeight: 30; Layout.preferredWidth: 68
                         onClicked: { HardwareTestController.resetAll(); root.checklistCheck.reset() }
                     }
 
-                    Button {
+                    CustomButton {
                         text: qsTr("Confirm Pass")
                         highlighted: true
-                        font.pixelSize: Config.fontSizeSmall
                         Layout.preferredHeight: 30; Layout.preferredWidth: 100
                         enabled: {
                             for (var i = 1; i <= root._mc; ++i)
@@ -782,7 +743,7 @@ Rectangle {
         footer: Rectangle {
             height: 48
             color: Colors.surfaceLight
-            radius: 0
+            radius: Config.radiusSmall
             visible: root._mc > 0
 
             // Square top edge
@@ -809,26 +770,21 @@ Rectangle {
                 }
                 Item { Layout.fillWidth: true; visible: HardwareTestController.activeMotor <= 0 }
 
-                Rectangle {
+                CustomButton {
                     Layout.preferredHeight: 34; Layout.preferredWidth: 120
-                    radius: Config.radiusSmall; color: Colors.errorDim
-
+                    variant: "danger"
+                    text: "\u2B1B " + qsTr("STOP ALL")
+                    onClicked: root._safeStopAll()
+                    // Pulses while a motor is spinning.
                     SequentialAnimation on opacity {
                         loops: Animation.Infinite; running: HardwareTestController.activeMotor > 0
                         NumberAnimation { from: 1.0; to: 0.6; duration: 500 }
                         NumberAnimation { from: 0.6; to: 1.0; duration: 500 }
                     }
-
-                    Text {
-                        anchors.centerIn: parent; text: "\u2B1B " + qsTr("STOP ALL")
-                        font.pixelSize: Config.fontSizeSmall; font.bold: true; color: Colors.textPrimary
-                    }
-                    MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: root._safeStopAll() }
                 }
 
-                Button {
+                CustomButton {
                     text: qsTr("Close")
-                    font.pixelSize: Config.fontSizeSmall
                     Layout.preferredHeight: 34; Layout.preferredWidth: 72
                     onClicked: motorDialog.close()
                 }

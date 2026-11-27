@@ -22,6 +22,8 @@
 #include "PayloadRelease.h"
 #include "WindFromLean.h"
 #include "TerrainClearance.h"
+#include "FlightAlert.h"
+#include <QPointer>
 #include <QVector>
 #include <limits>
 
@@ -132,6 +134,14 @@ class VehicleProfileManager : public QObject {
     /// predictedSocPct} with the take-off prediction beside the real figures).
     /// Each waypoint also carries lat and lon (for the map labels).
     Q_PROPERTY(QVariantMap missionLive READ missionLive NOTIFY liveDataChanged)
+    /// The mission on the copter comes closer to the ground than
+    /// TerrainClearance::kMarginM somewhere (terrainWarningText); empty when
+    /// it does not, or when that is not known. Set by each mission estimate,
+    /// before take-off and in flight, for the Fly view's banner.
+    Q_PROPERTY(QString terrainWarning READ terrainWarning NOTIFY terrainWarningChanged)
+    /// What went wrong in flight (FlightAlert.h): a crash the copter reported,
+    /// or standing still in a mission and why. Empty when nothing is wrong.
+    Q_PROPERTY(QString flightAlert READ flightAlert NOTIFY flightAlertChanged)
 
 public:
     static VehicleProfileManager *instance();
@@ -193,9 +203,6 @@ public:
     /// Forget the payload entry (vehicle change): weight back to 0, not entered.
     void clearPayloadEntry();
 
-    /// Sets the empty-airframe weight. Accepts "kg" (default) or "lbs" and
-    /// converts to kg before persisting to vehicles.uav_weight_kg.
-    Q_INVOKABLE void setUavWeight(double value, const QString &unit = QStringLiteral("kg"));
     double uavWeightKg() const { return m_uavWeightKg; }
 
     int batterySeriesCells() const { return m_batterySeriesCells; }
@@ -260,6 +267,33 @@ public:
     }
     /// Why the charge is unknown, for the battery chip's tooltip.
     static QString chargeUnknownWhy();
+
+    /// The pack's voltage against its critical voltage, while armed. The
+    /// charge counted from the arm can be far off (a current sensor reading
+    /// 0 A, a pack smaller than set up); the voltage cannot claim charge the
+    /// pack does not have. Below the critical voltage for kLowVoltHoldMs
+    /// (a short sag under full throttle does not count) the pack is taken
+    /// as empty until the next arm: the counted % and the time left are no
+    /// longer shown. volts or critVolts at 0 or below: no reading, no change.
+    struct LowVoltHold { qint64 belowSinceMs = -1; bool empty = false; };
+    static constexpr qint64 kLowVoltHoldMs = 10000;
+    static bool lowVoltStep(LowVoltHold &h, double volts, double critVolts, qint64 nowMs,
+                            qint64 holdMs = kLowVoltHoldMs)
+    {
+        if (h.empty) return true;
+        if (critVolts <= 0.0 || volts <= 0.0) return false;
+        if (volts >= critVolts) { h.belowSinceMs = -1; return false; }
+        if (h.belowSinceMs < 0) h.belowSinceMs = nowMs;
+        h.empty = nowMs - h.belowSinceMs >= holdMs;
+        return h.empty;
+    }
+    /// The critical voltage the check uses: the copter's BATT_CRT_VOLT when
+    /// set (> 0), else 3.0 V a cell for the pack set up; 0 when neither is known.
+    static double critVoltsFor(double battCrtVolt, int cells)
+    {
+        if (battCrtVolt > 0.0) return battCrtVolt;
+        return cells > 0 ? 3.0 * cells : 0.0;
+    }
     /// The in-flight mission estimate while the charge is unknown: it must not
     /// use the controller's % either (100 with a dead sensor), so nothing is
     /// costed and no RETURN NOW can be raised from a charge we cannot know.
@@ -419,8 +453,6 @@ public:
     Q_INVOKABLE bool waiveBatteryPack(const QString &pilot);
     /// Drop the waiver (after a flight, or when the vehicle changes).
     void clearBatteryPackWaiver();
-    Q_INVOKABLE QString loadVehicleHistory(const QString &deviceUid);
-    Q_INVOKABLE QStringList knownVehicles();
 
     Q_INVOKABLE bool deleteVehicle(const QString &deviceUid);
     /// The connected copter's records moved from @p oldKey (its sysid-fallback
@@ -477,6 +509,39 @@ public:
     /// atOrAbovePessimistic, text}.
     Q_INVOKABLE QVariantMap missionAccuracy() const;
     QVariantMap missionLive() const { return m_missionLive; }
+    QString terrainWarning() const { return m_terrainWarning; }
+    QString flightAlert() const { return m_flightAlert.text(); }
+    /// The banner's text for the parts of the route (legs) under the margin,
+    /// in plain words for pilots: a headline line for the lowest one, a line
+    /// for how many others there are, and a "WHAT TO DO:" line. Empty for none.
+    static QString terrainWarningText(const QVector<TerrainClearance::Low> &lows)
+    {
+        if (lows.isEmpty())
+            return QString();
+        const TerrainClearance::Low *worst = &lows.first();
+        for (const TerrainClearance::Low &l : lows)
+            if (l.clearanceM < worst->clearanceM)
+                worst = &l;
+        const QString where = worst->seq >= 0 ? QStringLiteral("on the way to waypoint %1").arg(worst->seq)
+                                              : QStringLiteral("on the way home");
+        QStringList lines;
+        lines << (worst->clearanceM < 0.0
+                      ? QStringLiteral("ROUTE TOO LOW: the drone would hit the ground %1 (%2 m into the hill).")
+                            .arg(where).arg(-worst->clearanceM, 0, 'f', 0)
+                      : QStringLiteral("ROUTE TOO LOW: %1 the drone passes only %2 m above the ground.")
+                            .arg(where).arg(worst->clearanceM, 0, 'f', 0));
+        const int others = int(lows.size()) - 1;
+        const QString margin = QString::number(TerrainClearance::kMarginM, 'f', 0);
+        if (others == 1)
+            lines << QStringLiteral("1 other part of the route also passes closer than %1 m to the ground.").arg(margin);
+        else if (others > 1)
+            lines << QStringLiteral("%1 other parts of the route also pass closer than %2 m to the ground.").arg(others).arg(margin);
+        else
+            lines << QStringLiteral("The drone should stay at least %1 m above the ground.").arg(margin);
+        lines << QStringLiteral("WHAT TO DO: raise the waypoint heights so the route clears the hills. If it is "
+                                "already flying, climb higher now. Tap Mission to see which waypoints.");
+        return lines.join(QLatin1Char('\n'));
+    }
 
     /// Where the in-flight estimate starts: the copter now.
     struct LiveStart {
@@ -630,6 +695,8 @@ signals:
     /// take-off and landing minutes changed.
     void motorTableChanged();
     void liveDataChanged();
+    void terrainWarningChanged();
+    void flightAlertChanged();
     void thrustTableChanged();
     void currentBatteryChanged();
     void payloadWeightChanged();
@@ -801,6 +868,7 @@ private:
     // The flight controller's current, judged from what it reads in flight
     // (fcCurrentCheck); remembered per copter in QSettings.
     FcCurrentCheck m_fcCurrent;
+    LowVoltHold m_lowVolt;
     qint64 m_fcCheckLastMs = 0;
     void setFcCurrentDead(bool dead);
     // A first answer is often "no data yet": QGroundControl's terrain query
@@ -809,6 +877,20 @@ private:
     // check is done before the pilot arms (a cached tile is answered at once).
     static constexpr qint64 kTerrainRetryMs = 5000;
     QString m_terrainLogged;            ///< the last terrain summary logged before take-off
+    QString m_terrainWarning;           ///< terrainWarning()
+    FlightAlert::State m_flightAlert;   ///< flightAlert()
+    QPointer<Vehicle> m_alertVehicle;   ///< the vehicle whose text messages feed it
+    /// What the copter is doing now, for FlightAlert (where it is going, the
+    /// terrain under it, the throttle).
+    FlightAlert::Input flightAlertInput() const;
+    void _updateFlightAlert();
+    void _onFlightAlertText(const QString &text);
+    void setTerrainWarning(const QString &w)
+    {
+        if (w == m_terrainWarning) return;
+        m_terrainWarning = w;
+        emit terrainWarningChanged();
+    }
     void requestTerrain(QVector<TerrainClearance::Leg> legs);
     /// Keeps a profile unless one is kept already; true when it was kept.
     bool keepTerrainProfile(const QString &key, const TerrainClearance::Profile &profile);

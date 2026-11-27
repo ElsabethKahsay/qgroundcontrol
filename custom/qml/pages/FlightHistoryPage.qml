@@ -233,7 +233,7 @@ AnalyzePage {
 
                 RowLayout {
                     anchors { fill: parent; margins: Config.spacingMedium }
-                    spacing: 8
+                    spacing: Config.spacingMedium
 
                     Label {
                         text: qsTr("From")
@@ -345,17 +345,15 @@ AnalyzePage {
                             root.historyModel.setSortBy(sorts[currentIndex])
                     }
 
-                    Button {
+                    CustomButton {
                         text: qsTr("↻")
-                        flat: true
                         ToolTip.text: qsTr("Refresh")
                         ToolTip.visible: hovered
                         onClicked: root.historyModel.reload()
                     }
 
-                    Button {
+                    CustomButton {
                         text: qsTr("⬇ Export CSV")
-                        flat: true
                         onClicked: exportMenu.open()
                     }
 
@@ -430,7 +428,7 @@ AnalyzePage {
 
                         // Result count + pagination
                         Row {
-                            spacing: 16
+                            spacing: Config.spacingLarge
                             Label {
                                 text: root.historyModel.totalCount + " " + qsTr("flights")
                                       + (root.historyModel.totalCount !== root.historyModel.rowCount()
@@ -442,10 +440,9 @@ AnalyzePage {
 
                             Row {
                                 visible: root.historyModel.totalCount > root.historyModel.pageSize
-                                spacing: 4
-                                Button {
+                                spacing: Config.spacingSmall
+                                CustomButton {
                                     text: qsTr("‹")
-                                    flat: true
                                     onClicked: root.historyModel.prevPage()
                                     enabled: root.historyModel.currentPage > 0
                                 }
@@ -455,9 +452,8 @@ AnalyzePage {
                                     color: Colors.textSecondary
                                     font.pixelSize: Config.fontSizeSmall
                                 }
-                                Button {
+                                CustomButton {
                                     text: qsTr("›")
-                                    flat: true
                                     onClicked: root.historyModel.nextPage()
                                     enabled: (root.historyModel.currentPage + 1) * root.historyModel.pageSize
                                               < root.historyModel.totalCount
@@ -479,7 +475,7 @@ AnalyzePage {
                             Layout.fillHeight: true
                             model: root.historyModel
                             clip: true
-                            spacing: 4
+                            spacing: Config.spacingSmall
 
                             delegate: Rectangle {
                                 required property int index
@@ -503,8 +499,8 @@ AnalyzePage {
 
                                 RowLayout {
                                     anchors.fill: parent
-                                    anchors.margins: 12
-                                    spacing: 8
+                                    anchors.margins: Config.spacingLarge
+                                    spacing: Config.spacingMedium
 
                                     // Index number
                                     Text {
@@ -519,7 +515,7 @@ AnalyzePage {
                                     Rectangle {
                                         width: 70
                                         height: 22
-                                        radius: 4
+                                        radius: Config.radiusSmall
                                         color: root.modeBadgeColor(mode)
                                         Text {
                                             anchors.centerIn: parent
@@ -575,8 +571,8 @@ AnalyzePage {
                                         visible: anomalyCount > 0
                                         width: 24
                                         height: 24
-                                        radius: 12
-                                        color: Colors.stateFail
+                                        radius: height / 2
+                                        color: Colors.errorFill
                                         Text {
                                             anchors.centerIn: parent
                                             text: anomalyCount
@@ -617,7 +613,7 @@ AnalyzePage {
 
                         Column {
                             anchors.centerIn: parent
-                            spacing: 12
+                            spacing: Config.spacingLarge
 
                             Text {
                                 text: qsTr("📋")
@@ -626,6 +622,7 @@ AnalyzePage {
                                 color: Colors.textSecondary
                             }
                             Text {
+                                font.pixelSize: Config.fontSizeBody
                                 text: (root.historyModel.filterFromDate.length > 0
                                        || root.historyModel.filterVehicleKey.length > 0)
                                       ? qsTr("No flights match the current filter")
@@ -633,7 +630,7 @@ AnalyzePage {
                                 color: Colors.textSecondary
                                 anchors.horizontalCenter: parent.horizontalCenter
                             }
-                            Button {
+                            CustomButton {
                                 visible: root.historyModel.filterFromDate.length > 0
                                          || root.historyModel.filterVehicleKey.length > 0
                                 text: qsTr("Clear Filters")
@@ -680,7 +677,7 @@ AnalyzePage {
                                 // ── Header ────────────────────────────
                                 Column {
                                     Layout.fillWidth: true
-                                    spacing: 6
+                                    spacing: Config.spacingSmall
                                     Text {
                                         text: qsTr("Flight #%1  ·  %2  ·  %3")
                                                   .arg(root._flight.id).arg(root._flight.vehicle_name || "")
@@ -730,7 +727,7 @@ AnalyzePage {
 
                                     Column {
                                         width: parent.width
-                                        spacing: 6
+                                        spacing: Config.spacingSmall
                                         Repeater {
                                             model: root.categoryStats(root._preChecks)
                                             delegate: Item {
@@ -740,7 +737,7 @@ AnalyzePage {
                                                 implicitHeight: 26
                                                 RowLayout {
                                                     anchors.fill: parent
-                                                    spacing: 12
+                                                    spacing: Config.spacingLarge
                                                     Text {
                                                         text: modelData.category
                                                         font.pixelSize: Config.fontSizeBody
@@ -769,7 +766,7 @@ AnalyzePage {
                                                 color: "transparent"
                                                 RowLayout {
                                                     anchors.fill: parent
-                                                    spacing: 12
+                                                    spacing: Config.spacingLarge
                                                     Text {
                                                         text: modelData.check_id
                                                         font.pixelSize: Config.fontSizeBody
@@ -806,7 +803,7 @@ AnalyzePage {
 
                                     Column {
                                         width: parent.width
-                                        spacing: 6
+                                        spacing: Config.spacingSmall
                                         Repeater {
                                             model: root._events
                                             delegate: Rectangle {
@@ -817,7 +814,7 @@ AnalyzePage {
                                                 color: "transparent"
                                                 RowLayout {
                                                     anchors.fill: parent
-                                                    spacing: 12
+                                                    spacing: Config.spacingLarge
                                                     Text {
                                                         text: root.fmtTime(modelData.timestamp)
                                                         font.pixelSize: Config.fontSizeBody
@@ -855,7 +852,10 @@ AnalyzePage {
                                  }
 
                                 // ── Post-flight checks ────────────────
+                                // Hidden for now. The post-flight results are still
+                                // recorded; set visible to true to show them again.
                                 CollapsibleSection {
+                                    visible: false
                                     headerText: qsTr("POST-FLIGHT CHECKS")
                                     summaryText: root.summaryLine(root._postChecks)
                                     expanded: false
@@ -863,7 +863,7 @@ AnalyzePage {
 
                                     Column {
                                         width: parent.width
-                                        spacing: 6
+                                        spacing: Config.spacingSmall
                                         Repeater {
                                             model: root._postChecks
                                             delegate: Rectangle {
@@ -874,7 +874,7 @@ AnalyzePage {
                                                 color: "transparent"
                                                 RowLayout {
                                                     anchors.fill: parent
-                                                    spacing: 12
+                                                    spacing: Config.spacingLarge
                                                     Text {
                                                         text: modelData.check_id
                                                         font.pixelSize: Config.fontSizeBody
@@ -929,7 +929,7 @@ AnalyzePage {
                                                     anchors.fill: parent
                                                     anchors.leftMargin: Config.spacingMedium
                                                     anchors.rightMargin: Config.spacingMedium
-                                                    spacing: 16
+                                                    spacing: Config.spacingLarge
 
                                                     // Motor label badge
                                                     Rectangle {
@@ -949,7 +949,7 @@ AnalyzePage {
                                                     // Layout for short result + PWM/throttle details
                                                     RowLayout {
                                                         Layout.fillWidth: true
-                                                        spacing: 16
+                                                        spacing: Config.spacingLarge
                                                         visible: modelData.result.length <= 8
 
                                                         // Result badge
@@ -1009,7 +1009,7 @@ AnalyzePage {
 
                                     Column {
                                         width: parent.width
-                                        spacing: 6
+                                        spacing: Config.spacingSmall
                                         Repeater {
                                             model: root._surfaceTests
                                             delegate: Rectangle {
@@ -1020,7 +1020,7 @@ AnalyzePage {
                                                 color: "transparent"
                                                 RowLayout {
                                                     anchors.fill: parent
-                                                    spacing: 12
+                                                    spacing: Config.spacingLarge
                                                     Text {
                                                         text: modelData.surface_id
                                                         font.pixelSize: Config.fontSizeBody
@@ -1057,7 +1057,7 @@ AnalyzePage {
 
                                     Column {
                                         width: parent.width
-                                        spacing: 6
+                                        spacing: Config.spacingSmall
                                         Repeater {
                                             model: root._compliance
                                             delegate: Rectangle {
@@ -1068,7 +1068,7 @@ AnalyzePage {
                                                 color: "transparent"
                                                 RowLayout {
                                                     anchors.fill: parent
-                                                    spacing: 12
+                                                    spacing: Config.spacingLarge
                                                     Text {
                                                         text: root.fmtDate(modelData.checked_at) + " " + root.fmtTime(modelData.checked_at)
                                                         font.pixelSize: Config.fontSizeBody
@@ -1107,7 +1107,7 @@ AnalyzePage {
 
                                     Column {
                                         width: parent.width
-                                        spacing: 6
+                                        spacing: Config.spacingSmall
                                         Repeater {
                                             model: root._handovers
                                             delegate: Rectangle {
@@ -1118,7 +1118,7 @@ AnalyzePage {
                                                 color: "transparent"
                                                 RowLayout {
                                                     anchors.fill: parent
-                                                    spacing: 12
+                                                    spacing: Config.spacingLarge
                                                     Text {
                                                         text: root.fmtTime(modelData.timestamp)
                                                         font.pixelSize: Config.fontSizeBody

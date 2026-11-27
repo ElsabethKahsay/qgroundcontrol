@@ -32,7 +32,7 @@ QtObject {
     // ══════════════════════════════════════════════════════════════════
     readonly property color statusPass:       "#34d399"
     readonly property color statusPassDim:    "#0a2e1a"
-    readonly property color statusFail:       "#fb7185"
+    readonly property color statusFail:       "#F87171"   // red text and borders on the dark surfaces
     readonly property color statusFailDim:    "#2a1018"
     readonly property color statusWarn:       "#fbbf24"
     readonly property color statusWarnDim:    "#2a200a"
@@ -42,6 +42,12 @@ QtObject {
     readonly property color statusInfo:       "#38bdf8"
     readonly property color statusInfoDim:    "#0a2233"
 
+    // ── Filled boxes (banners, toasts, danger buttons): a deep shade of each
+    //    status colour, with light text (textInverse) on it ──
+    readonly property color errorFill:        "#C62828"
+    readonly property color successFill:      "#15803D"
+    readonly property color warningFill:      "#B45309"
+
     // ── Status — legacy names, aliases of the semantic tokens ──
     readonly property color success:      statusPass
     readonly property color successDim:   statusPassDim
@@ -49,7 +55,7 @@ QtObject {
     readonly property color warningDim:   statusWarnDim
     readonly property color error:        statusFail
     readonly property color errorDim:     statusFailDim
-    readonly property color danger:       "#ef4444"   // destructive actions, not a check status
+    readonly property color danger:       errorFill   // destructive actions (a filled red), not a check status
     readonly property color info:         statusInfo
 
     // ── Checklist / gate ──
@@ -72,12 +78,13 @@ QtObject {
     // ── Background surfaces (extended) ──
     readonly property color bgPrimary:    "#1F2937"   // card/section header bg
 
-    // ── Extended accent ──
-    readonly property color accentCyan:   "#00D4FF"   // bright cyan for indicators
-
-    // ── Button teal states ──
-    readonly property color teal:         "#0891B2"   // default state
-    readonly property color tealDark:     "#065F7C"   // pressed state
+    // ── Selected / active: one blue, from the accent ──
+    // A light shade of the accent for borders, tabs and highlighted values on
+    // the dark surfaces (the accent itself is too dark for text there).
+    readonly property color accentCyan:   "#6CB4D4"
+    // A selected button or filter (filled), and pressed.
+    readonly property color teal:         skywinAccent
+    readonly property color tealDark:     Qt.darker(skywinAccent, 1.35)
 
     // ── Extended text ──
     readonly property color textMuted:    "#6B7280"   // tertiary/muted text

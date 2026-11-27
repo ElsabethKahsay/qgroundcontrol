@@ -80,6 +80,11 @@ OVERRIDES = {
     # may differ (since Nov 2026: SERVO1/2/3 = motors 2/3/1), which in the
     # simulator would drive each motor from another's position.
     "SERVO1_FUNCTION": 33, "SERVO2_FUNCTION": 34, "SERVO3_FUNCTION": 35, "SERVO4_FUNCTION": 36,
+    # The real file has no battery failsafe action (0 = warn only), so a
+    # simulated flight ran the pack flat and fell. The simulator returns
+    # home at the low voltage and lands at the critical one.
+    "BATT_FS_LOW_ACT": 2,   # RTL
+    "BATT_FS_CRT_ACT": 1,   # Land
 }
 
 
@@ -124,6 +129,11 @@ def flying_params(path):
         elif option:
             seen[option] = name
     kept.update(OVERRIDES)
+    # The simulated pack holds what the copter is told it holds: left at
+    # the simulator's own size (20 Ah), a 40 Ah pack went flat at half its
+    # count.
+    if kept.get("BATT_CAPACITY", 0) > 0:
+        kept["SIM_BATT_CAP_AH"] = kept["BATT_CAPACITY"] / 1000.0
     return kept, sorted(left)
 
 
