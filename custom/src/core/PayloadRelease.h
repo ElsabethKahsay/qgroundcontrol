@@ -11,8 +11,9 @@
 //
 // - The output is set in Preflight Settings ("Release servo output"; 0 = not
 //   set, nothing is detected). "Released" is above the middle of the
-//   output's range (SERVOn_MIN, SERVOn_MAX from the copter; 1500 µs when they
-//   are not read), or below it when "released when the output is low" is set.
+//   output's range (SERVOn_MIN, SERVOn_MAX from the copter), or below it when
+//   "released when the output is low" is set. Until the copter's range is
+//   read, nothing is detected.
 // - An output must stay in its new position for kHoldMs before it counts, so a
 //   glitch (or a servo test sweeping past) is not a drop.
 // - Only a move from off to on counts, in flight (armed and above the
@@ -32,19 +33,19 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 
 #include <QtGlobal>
 
 namespace PayloadRelease {
 
 constexpr qint64 kHoldMs = 300;        ///< an output position must last this long to count
-constexpr double kDefaultMidUs = 1500.0;
 constexpr int kMaxPayloads = 2;
 
 struct Config {
     int output = 0;                    ///< 1-based servo output (SERVOn); 0 = not set
     bool onWhenLow = false;            ///< released when the output is low
-    double thresholdUs = kDefaultMidUs;
+    double thresholdUs = std::numeric_limits<double>::quiet_NaN();   ///< NaN: range not read, nothing detected
     int payloads = 1;                  ///< 1 or 2
     double totalKg = 0.0;              ///< all payload at take-off
     bool isSet() const { return output > 0; }
@@ -52,12 +53,12 @@ struct Config {
 };
 
 /// The released / not released threshold: the middle of the output's range
-/// (SERVOn_MIN, SERVOn_MAX), or 1500 µs when it is not known.
+/// (SERVOn_MIN, SERVOn_MAX). NaN when the range is not known.
 inline double threshold(double minUs, double maxUs)
 {
     if (std::isfinite(minUs) && std::isfinite(maxUs) && minUs > 0.0 && maxUs > minUs)
         return (minUs + maxUs) / 2.0;
-    return kDefaultMidUs;
+    return std::numeric_limits<double>::quiet_NaN();
 }
 
 

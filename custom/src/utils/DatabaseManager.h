@@ -319,8 +319,6 @@ public:
     /// payloadKg lets the model use the per-session payload regression when available.
     CalibratedPowerModel getCalibratedPowerModel(const QString &deviceUid, double payloadKg,
                                                  int minSessions = 5);
-    /// Harvest (payloadKg, whPerKm) pairs from recent completed sessions.
-    QVector<QPair<double, double>> getPowerCalibrationHistory(const QString &deviceUid, int limit);
 
     // ── Check config (check-level overrides) ──────────────────────────
     Q_INVOKABLE QString getCheckConfig(const QString &checkId, const QString &key,

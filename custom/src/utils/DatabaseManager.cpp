@@ -5121,31 +5121,6 @@ DatabaseManager::CalibratedPowerModel DatabaseManager::getCalibratedPowerModel(
     return result;
 }
 
-/// Harvest (payloadKg, whPerKm) pairs from the most recent completed sessions
-/// so a caller can feed PowerModel::setCalibrationPoints (the in-memory linear
-/// payload model, used as the estimate() fallback until the DB model qualifies).
-QVector<QPair<double, double>> DatabaseManager::getPowerCalibrationHistory(
-    const QString &deviceUid, int limit)
-{
-    QVector<QPair<double, double>> out;
-    if (!m_initialized || deviceUid.isEmpty()) return out;
-    QSqlQuery q(m_db);
-    // Same flights as getCalibratedPowerModel() learns from (see the filter).
-    q.prepare(QStringLiteral(
-              "SELECT payload_weight_kg, energy_consumed_wh, distance_m "
-              "FROM flight_sessions "
-              "WHERE device_uid = ? AND ended_at IS NOT NULL AND %1 "
-              "ORDER BY id DESC LIMIT ?").arg(QLatin1String(kCalibrationFlightFilter)));
-    q.addBindValue(deviceUid);
-    q.addBindValue(limit);
-    if (!execOrWarn(q, "getPowerCalibrationHistory", false)) return out;
-    while (q.next()) {
-        const double whPerKm = q.value(1).toDouble() / (q.value(2).toDouble() / 1000.0);
-        out.append({q.value(0).toDouble(), whPerKm});
-    }
-    return out;
-}
-
 QString DatabaseManager::getCheckConfig(const QString &checkId, const QString &key, int vehicleId)
 {
     assertMainThread();

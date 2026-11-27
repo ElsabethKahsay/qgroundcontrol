@@ -205,7 +205,8 @@ private:
         in.pack.cells = 6;
         in.pack.chemistry = QStringLiteral("LiIon");
         in.pack.capacityAh = 20.0;
-        in.pack.resistanceOhm = 6 * MotorTable::kDefaultCellGroupOhm;
+        in.pack.resistanceOhm = 6 * in.table->cellGroupOhm;
+        in.pack.electronicsA = in.table->electronicsA;
         in.emptyKg = 8.09;
         in.payloadKg = 4.0;
         in.reserveSocPct = 20.0;
@@ -262,7 +263,9 @@ private slots:
         QVERIFY(qAbs(vpm.batteryWh() - 111.0) < 1e-9);
     }
 
-    void testAirframeDecidesTheDefaults()
+    // No per-airframe guesses: until this aircraft has enough recorded
+    // flights there is no time or range, only how many flights are needed.
+    void testNoEstimateBeforeItsOwnFlights()
     {
         QCOMPARE(PowerModel::airframeForKind(QStringLiteral("FIXED_WING")), QStringLiteral("FixedWing"));
         QCOMPARE(PowerModel::airframeForKind(QStringLiteral("MULTIROTOR")), QStringLiteral("MultiRotor"));
@@ -270,19 +273,11 @@ private slots:
         QCOMPARE(PowerModel::airframeForKind(QStringLiteral("UNKNOWN")), QStringLiteral("Unknown"));
 
         PowerModel pm;
-        // No device id: defaults only. 88.8 Wh on a plane (2 Wh/min) lasts
-        // 44.4 min and at 60 km/h covers 44.4 km ...
-        PowerEstimate plane = pm.estimateFromEnergy(QString(), 0.0, 88.8, QStringLiteral("FixedWing"));
-        QVERIFY(qAbs(plane.flightTimeMin - 44.4) < 1e-9);
-        QVERIFY(qAbs(plane.rangeKm - 44.4) < 1e-9);
-        QVERIFY(!plane.isCalibrated);
-        // ... while a multirotor (8 Wh/min, 30 km/h) gets 11.1 min and 5.55 km.
-        PowerEstimate quad = pm.estimateFromEnergy(QString(), 0.0, 88.8, QStringLiteral("MultiRotor"));
-        QVERIFY(qAbs(quad.flightTimeMin - 11.1) < 1e-9);
-        QVERIFY(qAbs(quad.rangeKm - 5.55) < 1e-9);
-        QVERIFY(plane.flightTimeMin > 3.0 * quad.flightTimeMin);
-        // No energy left: no time.
-        QCOMPARE(pm.estimateFromEnergy(QString(), 0.0, 0.0, QStringLiteral("FixedWing")).flightTimeMin, 0.0);
+        const PowerEstimate none = pm.estimateFromEnergy(QString(), 0.0, 88.8, 10.0);
+        QVERIFY(!none.isCalibrated);
+        QCOMPARE(none.flightTimeMin, -1.0);
+        QCOMPARE(none.rangeKm, -1.0);
+        QCOMPARE(none.sourceLabel, QStringLiteral("learning: %1 more flight(s) needed").arg(PowerModel::minCalibrationPoints()));
     }
 
     // ── Interpolation edges ──────────────────────────────────────────────
@@ -1009,27 +1004,31 @@ private slots:
         using namespace MotorTable;
         auto near = [](double a, double b, double tol) { return qAbs(a - b) <= tol; };
 
-        // Current for a power: (I − 1) × (V − I × R) = W.
-        QVERIFY(near(packCurrent(1428.9, 23.0, 0.0), 1428.9 / 23.0 + 1.0, 1e-9));
-        const double i = packCurrent(1428.9, 25.8, 0.025);
-        QVERIFY(near((i - kElectronicsA) * (25.8 - i * 0.025), 1428.9, 1e-6));
+        // Current for a power, with the drone type's electronics e on top:
+        // (I − e) × (V − I × R) = W.
+        const double e = m6215_320kv_22x78_6s().electronicsA;
+        QVERIFY(near(packCurrent(1428.9, 23.0, 0.0, e), 1428.9 / 23.0 + e, 1e-9));
+        QVERIFY(near(packCurrent(1428.9, 23.0, 0.0, 3.0), 1428.9 / 23.0 + 3.0, 1e-9));   // a gimbal and video: more
+        const double i = packCurrent(1428.9, 25.8, 0.025, e);
+        QVERIFY(near((i - e) * (25.8 - i * 0.025), 1428.9, 1e-6));
         QVERIFY(i > 1428.9 / 25.8 + 1.0);                 // the drop under load costs current
-        QCOMPARE(packCurrent(1e6, 25.8, 0.025), -1.0);    // voltage would collapse
-        QCOMPARE(packCurrent(100.0, 0.0, 0.0), -1.0);
+        QCOMPARE(packCurrent(1e6, 25.8, 0.025, e), -1.0);    // voltage would collapse
+        QCOMPARE(packCurrent(100.0, 0.0, 0.0, e), -1.0);
 
         Pack p;
         p.cells = 6;
         p.chemistry = QStringLiteral("LiIon");
         p.capacityAh = 20.0;
         p.resistanceOhm = 0.025;
+        p.electronicsA = e;
         const double w = 4 * 357.2;
-        QVERIFY(near(loadedVolts(p, 50.0, w), 6 * 3.73 - packCurrent(w, 6 * 3.73, 0.025) * 0.025, 1e-9));
+        QVERIFY(near(loadedVolts(p, 50.0, w), 6 * 3.73 - packCurrent(w, 6 * 3.73, 0.025, e) * 0.025, 1e-9));
 
         // The sum against a much finer one done here.
         double fine = 0.0;
         for (double soc = 100.0; soc > 20.0 + 1e-9; soc -= 0.01) {
             const double rest = 6 * PowerTypeModel::restingCellVolts(soc - 0.005, p.chemistry);
-            fine += 20.0 * 0.0001 / packCurrent(w, rest, 0.025);
+            fine += 20.0 * 0.0001 / packCurrent(w, rest, 0.025, e);
         }
         const double h = hoursBetween(p, w, 100.0, 20.0);
         QVERIFY2(near(h, fine, fine * 0.0001), qPrintable(QStringLiteral("%1 h vs %2 h").arg(h, 0, 'f', 7).arg(fine, 0, 'f', 7)));
@@ -1040,8 +1039,8 @@ private slots:
 
         // Average current: between the current at the start and at the reserve.
         const double avg = averageCurrent(p, w, 100.0, 20.0);
-        const double atStart = packCurrent(w, 6 * PowerTypeModel::fullCellVolts(p.chemistry), 0.025);
-        const double atReserve = packCurrent(w, 6 * PowerTypeModel::restingCellVolts(20.0, p.chemistry), 0.025);
+        const double atStart = packCurrent(w, 6 * PowerTypeModel::fullCellVolts(p.chemistry), 0.025, e);
+        const double atReserve = packCurrent(w, 6 * PowerTypeModel::restingCellVolts(20.0, p.chemistry), 0.025, e);
         QVERIFY(near(avg, 16.0 / h, 1e-9));
         QVERIFY(avg > atStart && avg < atReserve);
         // Costing the flight at the starting current would overstate the time
@@ -1545,14 +1544,21 @@ private slots:
         using namespace PayloadRelease;
         QCOMPARE(threshold(1100, 1900), 1500.0);          // SERVO10_MIN / MAX on the 22-inch copter
         QCOMPARE(threshold(1000, 2100), 1550.0);
-        QCOMPARE(threshold(qQNaN(), 1900), 1500.0);
-        QCOMPARE(threshold(1900, 1100), 1500.0);
+        QVERIFY(qIsNaN(threshold(qQNaN(), 1900)));          // the copter's range not read: none
+        QVERIFY(qIsNaN(threshold(1900, 1100)));
 
         Config c;
         c.totalKg = 4.0;
         Detector off;
         QCOMPARE(off.feed(c, 0, 1900, true, true), Seen::Nothing);   // no output set
         c.output = 10;
+        // Range not read yet: a full move and hold is not taken as a drop.
+        Detector unread;
+        unread.feed(c, 0, 1100, true, true);
+        QCOMPARE(unread.feed(c, 1000, 1900, true, true), Seen::Nothing);
+        QCOMPARE(unread.feed(c, 2000, 1900, true, true), Seen::Nothing);
+        QCOMPARE(unread.released(), 0);
+        c.thresholdUs = threshold(1100, 1900);
 
         // One 4 kg payload.
         Detector d;
@@ -1680,25 +1686,31 @@ private slots:
         QCOMPARE(MissionAssess::resultColour(MissionAssess::Tight), QStringLiteral("amber"));
         QCOMPARE(MissionAssess::resultColour(MissionAssess::OneWayOnly), QStringLiteral("red"));
 
-        // Too heavy: spare thrust below 2 at take-off, whatever the charge.
+        // Too heavy: spare thrust below the drone type's margin (2 on the
+        // 22-inch) at take-off, whatever the charge.
+        MissionAssess::Limits typeLim;
+        typeLim.minThrustToWeight = MotorTable::m6215_320kv_22x78_6s().minThrustToWeight;
+        QCOMPARE(typeLim.minThrustToWeight, 2.0);
         MissionCost::Inputs heavy = inputs22();
         heavy.emptyKg = 26.0;
         const MissionCost::Result ch = MissionCost::cost(w, s, hLat, hLon, heavy);
-        const MissionAssess::Assessment ah = MissionAssess::assess(w, ch, nullptr, MissionAssess::Limits(), ctx);
+        const MissionAssess::Assessment ah = MissionAssess::assess(w, ch, nullptr, typeLim, ctx);
         QCOMPARE(ah.result, int(MissionAssess::TooHeavy));
         QVERIFY(ah.reasons.first().startsWith(QStringLiteral("Spare thrust")));
         QVERIFY(ah.reasons.first().contains(QStringLiteral("at take-off")));
         MissionAssess::Context flying = ctx;
         flying.inFlight = true;                                   // worked out from now: says so
-        QVERIFY(MissionAssess::assess(w, ch, nullptr, MissionAssess::Limits(), flying).reasons.first()
+        QVERIFY(MissionAssess::assess(w, ch, nullptr, typeLim, flying).reasons.first()
                     .contains(QStringLiteral(" now, below")));
+        // A drone type without a margin from its maker: not judged on it.
+        QVERIFY(MissionAssess::assess(w, ch, nullptr, MissionAssess::Limits(), ctx).result != int(MissionAssess::TooHeavy));
         // A pack that cannot even give the hover power (its voltage would
         // collapse): no spare thrust at all, too heavy.
         MissionCost::Inputs weak = inputs22();
         weak.pack.resistanceOhm = 2.0;
         const MissionCost::Result cw = MissionCost::cost(w, s, hLat, hLon, weak);
         QCOMPARE(cw.spareAtStart, 0.0);
-        QCOMPARE(MissionAssess::assess(w, cw, nullptr, MissionAssess::Limits(), ctx).result, int(MissionAssess::TooHeavy));
+        QCOMPARE(MissionAssess::assess(w, cw, nullptr, typeLim, ctx).result, int(MissionAssess::TooHeavy));
 
         // Can't assess: says why.
         MissionCost::Inputs noWeight = inputs22();
@@ -2385,24 +2397,29 @@ private slots:
     // The table is for a quad on 6S with a pack size: anything else turns the
     // estimate off; hover above 60 % throttle and missing motor outputs warn.
     // The low/critical battery events fire only once the voltage has stayed
-    // below the threshold for 10 s (ArduPilot's BATT_LOW_TIMER): a take-off
-    // or climb sag no longer raises BATTERY_WARN seconds after the arm. The
-    // threshold is the copter's own BATT_LOW_VOLT / BATT_CRT_VOLT when set.
+    // below the threshold for the copter's BATT_LOW_TIMER: a take-off or
+    // climb sag no longer raises BATTERY_WARN seconds after the arm. The
+    // threshold is the copter's own BATT_LOW_VOLT / BATT_CRT_VOLT; with none
+    // set there is no event (the copter has no such failsafe either).
     void testBatteryAlarmIgnoresShortSags()
     {
         using L = TelemetryEventLogger;
-        QCOMPARE(L::batteryThreshold(true, 19.0, 21.0), 19.0);    // the copter's own
-        QCOMPARE(L::batteryThreshold(false, 0.0, 21.0), 21.0);    // not set: fallback
-        QCOMPARE(L::batteryThreshold(true, 0.0, 21.0), 21.0);     // 0 = disabled: fallback
+        QCOMPARE(L::batteryThreshold(true, 19.0), 19.0);          // the copter's own
+        QCOMPARE(L::batteryThreshold(false, 0.0), 0.0);           // not set: no event
+        QCOMPARE(L::batteryThreshold(true, 0.0), 0.0);            // 0 = disabled: no event
 
-        L::BatteryAlarm a;
-        QVERIFY(!L::batteryAlarmStep(a, 18.5, 19.0, 0));          // sag on the climb...
-        QVERIFY(!L::batteryAlarmStep(a, 18.7, 19.0, 4000));
-        QVERIFY(!L::batteryAlarmStep(a, 20.2, 19.0, 5000));       // ...recovers: no alarm
-        QVERIFY(!L::batteryAlarmStep(a, 18.9, 19.0, 20000));      // below again, the clock restarts
-        QVERIFY(!L::batteryAlarmStep(a, 18.8, 19.0, 29000));
-        QVERIFY(L::batteryAlarmStep(a, 18.8, 19.0, 30000));       // 10 s below: fires
-        QVERIFY(!L::batteryAlarmStep(a, 18.6, 19.0, 45000));      // once only
+        L::BatteryAlarm a;                                        // BATT_LOW_TIMER 10 s
+        QVERIFY(!L::batteryAlarmStep(a, 18.5, 19.0, 0, 10000));   // sag on the climb...
+        QVERIFY(!L::batteryAlarmStep(a, 18.7, 19.0, 4000, 10000));
+        QVERIFY(!L::batteryAlarmStep(a, 20.2, 19.0, 5000, 10000)); // ...recovers: no alarm
+        QVERIFY(!L::batteryAlarmStep(a, 18.9, 19.0, 20000, 10000)); // below again, the clock restarts
+        QVERIFY(!L::batteryAlarmStep(a, 18.8, 19.0, 29000, 10000));
+        QVERIFY(L::batteryAlarmStep(a, 18.8, 19.0, 30000, 10000));  // 10 s below: fires
+        QVERIFY(!L::batteryAlarmStep(a, 18.6, 19.0, 45000, 10000)); // once only
+        L::BatteryAlarm quick;                                    // BATT_LOW_TIMER 5 s
+        QVERIFY(!L::batteryAlarmStep(quick, 18.5, 19.0, 0, 5000));
+        QVERIFY(L::batteryAlarmStep(quick, 18.5, 19.0, 5000, 5000));
+        QVERIFY(!L::batteryAlarmStep(a = L::BatteryAlarm{}, 18.0, 0.0, 0, 10000));      // none set: never
     }
 
     void testMotorTableSetupIssues()

@@ -8,6 +8,7 @@
 
 #include "UnitTest.h"
 #include "WeatherProvider.h"
+#include "PreflightSettingsManager.h"
 #include "mocks/MockTelemetryBridge.h"
 
 // Real responses (aviationweather.gov /api/data/metar,
@@ -272,6 +273,21 @@ void WeatherProviderTest::testRealMetarFormat()
     QCOMPARE(wp->weatherDescription(), QStringLiteral("VFR"));
     QCOMPARE(wp->stationId(), QStringLiteral("KBOS"));
     QVERIFY(wp->weatherSource().startsWith(QStringLiteral("METAR KBOS, observed 08:54Z")));
+    // "Wind OK" is the operator's sustained-wind limit (Preflight Settings),
+    // not a number of its own: 5.1 m/s passes a 6 m/s limit, not a 5 m/s one.
+    QScopedPointer<PreflightSettingsManager> own;            // the plugin makes it in the app
+    if (!PreflightSettingsManager::instance())
+        own.reset(new PreflightSettingsManager);
+    if (PreflightSettingsManager *settings = PreflightSettingsManager::instance()) {
+        const double was = settings->windThresholdSustained();
+        settings->setWindThresholdSustained(6.0);
+        QVERIFY(wp->windOk());
+        settings->setWindThresholdSustained(5.0);
+        QVERIFY(!wp->windOk());
+        settings->setWindThresholdSustained(was);
+    } else {
+        QFAIL("no PreflightSettingsManager");
+    }
 
     wp->handleMetarJson(kMetarHAAB);   // CAVOK, no clouds, no gusts
     QCOMPARE(wp->ceilingFt(), -1);

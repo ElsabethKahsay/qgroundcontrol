@@ -116,7 +116,7 @@ struct Limits {
     double reservePct = 20.0;          ///< item 29
     double lowestPct = 10.0;           ///< item 30 (proposed)
     double comfortMarginPts = 10.0;    ///< Comfortable: this far above the reserve, pessimistic
-    double minThrustToWeight = MotorTable::kMinThrustToWeight;   ///< item 33
+    double minThrustToWeight = 0.0;   ///< item 33: the drone type's design margin; 0 = not checked
     double gustLimitMs = std::nan(""); ///< item 28: red above it (Preflight Settings)
     double battLowV = std::nan("");    ///< BATT_LOW_VOLT
     double battCrtV = std::nan("");    ///< BATT_CRT_VOLT
@@ -220,7 +220,7 @@ inline Assessment assess(const MissionWalk::Result &w, const MissionCost::Result
 
     // The whole mission: the worst that applies.
     const double spare = cost.spareAtStart;
-    if (spare >= 0.0 && spare < lim.minThrustToWeight)
+    if (lim.minThrustToWeight > 0.0 && spare >= 0.0 && spare < lim.minThrustToWeight)
         a.result = TooHeavy;
     else if (runsOutBeforeEnd || cost.landLikelyPct <= 0.5)
         a.result = runsOutBeforeEnd ? CantBeDone : OneWayOnly;

@@ -1,4 +1,5 @@
 #include "WeatherProvider.h"
+#include "PreflightSettingsManager.h"
 
 #include <QDir>
 #include <QEventLoop>
@@ -646,8 +647,11 @@ QString WeatherProvider::ceiling() const
 
 bool WeatherProvider::windOk() const
 {
-    // Unknown wind is not "OK".
-    return std::isfinite(m_windSpeed) && m_windSpeed <= kMaxWindMps;
+    // Within the operator's sustained-wind limit (Preflight Settings).
+    // Unknown wind, or no limit set, is not "OK".
+    const PreflightSettingsManager *settings = PreflightSettingsManager::instance();
+    const double limit = settings ? settings->windThresholdSustained() : 0.0;
+    return std::isfinite(m_windSpeed) && limit > 0.0 && m_windSpeed <= limit;
 }
 
 QString WeatherProvider::lastUpdated() const

@@ -556,18 +556,6 @@ void PreflightPlugin::init()
             QStringLiteral("session-%1").arg(end.flightId), end.deviceUid, QString(), QString(),
             QString::fromUtf8(QJsonDocument(logEntry).toJson(QJsonDocument::Compact)), QString());
 
-        // Energy-model calibration from this vehicle's recorded flights.
-        if (!end.bench && _powerModel) {
-            const QVector<QPair<double, double>> history =
-                DatabaseManager::instance().getPowerCalibrationHistory(end.deviceUid, 50);
-            if (!history.isEmpty()) {
-                QVector<PowerCalibrationPoint> points;
-                points.reserve(history.size());
-                for (const auto &h : history)
-                    points.append(PowerCalibrationPoint{h.first, h.second});
-                _powerModel->setCalibrationPoints(end.deviceUid, points);
-            }
-        }
         // VehicleProfileManager writes this flight's energy on the same
         // disarm; release its flight id only after that has run.
         QTimer::singleShot(0, this, [this, id = end.flightId]() {

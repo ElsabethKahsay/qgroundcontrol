@@ -147,8 +147,6 @@ signals:
 private:
     friend class WeatherProviderTest;
 
-    static constexpr double kMaxWindMps = 10.0;
-
     QString describeCode(int code) const;
     void handleMetarJson(const QByteArray &data);
     void handleTafJson(const QByteArray &data);

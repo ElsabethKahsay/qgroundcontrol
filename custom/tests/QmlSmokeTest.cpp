@@ -308,6 +308,21 @@ public:
 // A GPS reading or an EKF report as if from the mock vehicle (the bridge
 // reads them from Vehicle::mavlinkMessageReceived). The mock's own GPS
 // (good: 3D fix, 8 satellites, HDOP 3, no accuracy) keeps coming once a second.
+// The GCS judges HDOP by the vehicle's own GPS_HDOP_GOOD (1.4 on the mock),
+// so the tests that need the mock's readings good set it to 4.0 first
+// (setMockParam), as an operator would on a copter flying with HDOP 3.
+// Set a parameter on the mock vehicle and wait for the bridge to see it.
+static bool setMockParam(Vehicle *v, TelemetryBridge *bridge, const QString &name, double value)
+{
+    Fact *f = v && v->parameterManager() ? v->parameterManager()->getParameter(v->defaultComponentId(), name) : nullptr;
+    if (!f || !bridge)
+        return false;
+    f->setRawValue(value);
+    for (int i = 0; i < 100 && qAbs(bridge->parameterValue(name) - value) > 1e-3; ++i)
+        QTest::qWait(20);
+    return qAbs(bridge->parameterValue(name) - value) <= 1e-3;
+}
+
 static void emitGpsRaw(Vehicle *v, uint8_t fix, uint8_t sats, uint16_t ephCenti, uint32_t hAccMm)
 {
     mavlink_message_t msg;
@@ -3077,7 +3092,7 @@ void LivePluginBenchTest::testMotorTableLiveEstimate()
     const double sigma = vpm->airDensity().value(QStringLiteral("ratio")).toDouble();
     QVERIFY2(sigma > 0.6 && sigma < 0.85, qPrintable(QString::number(sigma)));   // 710 hPa
     QCOMPARE(live().value(QStringLiteral("densityRatio")).toDouble(), sigma);
-    const double expectA = channels.size() * MotorTable::motorCurrent(table, thr, packV, sigma).amps + MotorTable::kElectronicsA;
+    const double expectA = channels.size() * MotorTable::motorCurrent(table, thr, packV, sigma).amps + table.electronicsA;
     const double nowA = live().value(QStringLiteral("tableCurrentA")).toDouble();
     // Exactly the table's current at the mock's pack voltage and air density.
     QVERIFY2(qAbs(nowA - expectA) < 1e-4 * expectA,
@@ -3354,6 +3369,7 @@ void LivePluginBenchTest::testMotorTableBeforeTakeoff()
     pk.chemistry = vpm->batteryType();
     pk.capacityAh = vpm->capacityAh();
     pk.resistanceOhm = setup.value(QStringLiteral("packOhm")).toDouble();
+    pk.electronicsA = table.electronicsA;                  // the drone type's electronics on top
     QVERIFY(pk.resistanceOhm > 0.0);
     const double socNow = vpm->packRestingSocPct(bridge->batteryVoltage());
     auto hoverAt = [&](double thrustG) {
@@ -3651,7 +3667,11 @@ void LivePluginBenchTest::testGpsJudgedFromTheVehicle()
     VehicleProfileManager *vpm = VehicleProfileManager::instance();
     auto *bridge = _pluginChild<TelemetryBridge>();
     QVERIFY(bridge);
-    for (int i = 0; i < 200 && bridge->gpsSatellites() < 6; ++i)
+    for (int i = 0; i < 100 && !bridge->parametersReady(); ++i)
+        QTest::qWait(50);
+    // The mock's own readings are HDOP 3: good once its GPS_HDOP_GOOD says 4.
+    QVERIFY(setMockParam(_vehicle, bridge, QStringLiteral("GPS_HDOP_GOOD"), 400));
+    for (int i = 0; i < 300 && (bridge->gpsSatellites() < 6 || bridge->gpsPoor()); ++i)
         QTest::qWait(50);
     QVERIFY(bridge->gpsSatellites() >= 6);
     QVERIFY(!bridge->gpsPoor());
@@ -4030,6 +4050,8 @@ void LivePluginBenchTest::testMissionEstimateLive()
     QVERIFY(bridge && gate && mgr);
     for (int i = 0; i < 100 && (!bridge->parametersReady() || vpm->kind() != VehicleKind::Multirotor); ++i)
         QTest::qWait(50);
+    // The mock's own GPS readings (HDOP 3) count as good under GPS_HDOP_GOOD 4.
+    QVERIFY(setMockParam(_vehicle, bridge, QStringLiteral("GPS_HDOP_GOOD"), 400));
     AbstractCheck *item = nullptr;
     for (AbstractCheck *c : mgr->checks())
         if (c && c->id() == QLatin1String("power.mission_estimate"))

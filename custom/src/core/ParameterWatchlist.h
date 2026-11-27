@@ -31,10 +31,22 @@ inline const QVector<ParameterDef> &all()
         {"BATT_AMP_PERVLT", "POW", "Current at full throttle / per volt (A)", 0.0f, 1000.0f, 17.0f},
         {"BATT_CELL_COUNT", "POW", "Battery cell count",              0.0f,   16.0f,   6.0f},
         {"BATT_LOW_VOLT",   "POW", "Battery empty voltage per cell",  0.0f,   5.0f,    3.5f},
+        {"BATT_CRT_VOLT",   "POW", "Battery critical voltage (V)",     0.0f,   100.0f,  0.0f},
+        {"BATT_LOW_TIMER",  "POW", "Low-voltage hold before failsafe (s)", 0.0f, 120.0f, 10.0f},
 
         // ── Navigation & Sensors ──
         {"GPS_GNSSMODE",    "NAV", "GPS GNSS mode",                   0.0f,   6.0f,    0.0f},
         {"GPS_HDOP_GOOD",   "NAV", "GPS HDOP threshold",             0.5f,   5.0f,    2.0f},
+        {"AHRS_GPS_MINSATS","NAV", "Satellites needed to use the GPS", 0.0f,  32.0f,   6.0f},
+        {"EK3_CHECK_SCALE", "NAV", "EKF3 GPS check scale (%)",         0.0f,  1000.0f, 100.0f},
+        // Waypoint radius and cruise speed: ArduCopter 4.7 (m), older
+        // copters (cm), planes and rovers.
+        {"WP_RADIUS_M",     "NAV", "Waypoint radius (m)",              0.0f,  1000.0f, 2.0f},
+        {"WPNAV_RADIUS",    "NAV", "Waypoint radius (cm)",             0.0f,  100000.0f, 200.0f},
+        {"WP_RADIUS",       "NAV", "Waypoint radius, plane/rover (m)", 0.0f,  1000.0f, 90.0f},
+        {"AIRSPEED_CRUISE", "NAV", "Cruise airspeed (m/s)",            0.0f,  100.0f,  15.0f},
+        {"TRIM_ARSPD_CM",   "NAV", "Cruise airspeed (cm/s)",           0.0f,  10000.0f, 1500.0f},
+        {"CRUISE_SPEED",    "NAV", "Rover cruise speed (m/s)",         0.0f,  100.0f,  2.0f},
         {"EKF2_REQ_NSATS",  "NAV", "EKF2 required satellite count",  0.0f,   16.0f,   8.0f},
         {"GPS_MIN_SATS",    "NAV", "ArduPilot min satellites",       0.0f,   16.0f,   6.0f},
         {"EKF2_ENABLE",     "NAV", "EKF2 enable",                     0.0f,   1.0f,    1.0f},

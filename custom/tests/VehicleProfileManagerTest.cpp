@@ -299,27 +299,32 @@ void VehicleProfileManagerTest::testLowVoltageOverrulesTheCount()
 {
     using VPM = VehicleProfileManager;
     VPM::LowVoltHold h;
-    QVERIFY(!VPM::lowVoltStep(h, 17.5, 18.0, 0));          // just went below
-    QVERIFY(!VPM::lowVoltStep(h, 17.0, 18.0, 9000));       // 9 s: still a sag
-    QVERIFY(!VPM::lowVoltStep(h, 18.4, 18.0, 9500));       // recovered: the hold restarts
-    QVERIFY(!VPM::lowVoltStep(h, 17.8, 18.0, 10000));
-    QVERIFY(!VPM::lowVoltStep(h, 17.8, 18.0, 19000));      // 9 s since the restart
-    QVERIFY(VPM::lowVoltStep(h, 17.8, 18.0, 20000));       // 10 s below: empty
-    QVERIFY(VPM::lowVoltStep(h, 19.5, 18.0, 21000));       // stays empty (rest after landing)
+    QVERIFY(!VPM::lowVoltStep(h, 17.5, 18.0, 0, 10000));          // just went below
+    QVERIFY(!VPM::lowVoltStep(h, 17.0, 18.0, 9000, 10000));       // 9 s: still a sag
+    QVERIFY(!VPM::lowVoltStep(h, 18.4, 18.0, 9500, 10000));       // recovered: the hold restarts
+    QVERIFY(!VPM::lowVoltStep(h, 17.8, 18.0, 10000, 10000));
+    QVERIFY(!VPM::lowVoltStep(h, 17.8, 18.0, 19000, 10000));      // 9 s since the restart
+    QVERIFY(VPM::lowVoltStep(h, 17.8, 18.0, 20000, 10000));       // 10 s below: empty
+    QVERIFY(VPM::lowVoltStep(h, 19.5, 18.0, 21000, 10000));       // stays empty (rest after landing)
 
     VPM::LowVoltHold none;
-    QVERIFY(!VPM::lowVoltStep(none, 0.0, 18.0, 0));        // no reading
-    QVERIFY(!VPM::lowVoltStep(none, 0.0, 18.0, 60000));
-    QVERIFY(!VPM::lowVoltStep(none, 2.5, 0.0, 0));         // no critical voltage known
-    QVERIFY(!VPM::lowVoltStep(none, 2.5, 0.0, 60000));
+    QVERIFY(!VPM::lowVoltStep(none, 0.0, 18.0, 0, 10000));        // no reading
+    QVERIFY(!VPM::lowVoltStep(none, 0.0, 18.0, 60000, 10000));
+    QVERIFY(!VPM::lowVoltStep(none, 2.5, 0.0, 0, 10000));         // no critical voltage known
+    QVERIFY(!VPM::lowVoltStep(none, 2.5, 0.0, 60000, 10000));
     VPM::LowVoltHold collapsed;                            // the SITL pack: 2.5 V
-    QVERIFY(!VPM::lowVoltStep(collapsed, 2.52, 18.0, 0));
-    QVERIFY(VPM::lowVoltStep(collapsed, 2.52, 18.0, 10000));
+    QVERIFY(!VPM::lowVoltStep(collapsed, 2.52, 18.0, 0, 10000));
+    QVERIFY(VPM::lowVoltStep(collapsed, 2.52, 18.0, 10000, 10000));
 
-    QCOMPARE(VPM::critVoltsFor(18.0, 6), 18.0);            // BATT_CRT_VOLT set
-    QCOMPARE(VPM::critVoltsFor(0.0, 6), 18.0);             // else 3.0 V a cell
-    QCOMPARE(VPM::critVoltsFor(-1.0, 12), 36.0);
-    QCOMPARE(VPM::critVoltsFor(0.0, 0), 0.0);              // nothing known: off
+    VPM::LowVoltHold quick;                                // BATT_LOW_TIMER 3 s
+    QVERIFY(!VPM::lowVoltStep(quick, 17.5, 18.0, 0, 3000));
+    QVERIFY(VPM::lowVoltStep(quick, 17.5, 18.0, 3000, 3000));
+
+    QCOMPARE(VPM::critVoltsFor(18.0, 6, QStringLiteral("LiIon")), 18.0);   // BATT_CRT_VOLT set
+    // Not set: the pack's own empty voltage (its chemistry at 0 %) a cell.
+    QVERIFY(qAbs(VPM::critVoltsFor(0.0, 6, QStringLiteral("LiIon")) - 6 * 2.90) < 1e-9);
+    QVERIFY(qAbs(VPM::critVoltsFor(-1.0, 12, QStringLiteral("LiPo")) - 12 * 3.27) < 1e-9);
+    QCOMPARE(VPM::critVoltsFor(0.0, 0, QStringLiteral("LiIon")), 0.0);      // nothing known: off
 }
 
 // The Fly view's terrain banner: the lowest leg (below the ground or just
@@ -365,8 +370,13 @@ void VehicleProfileManagerTest::testFlightAlertNotMoving()
     in.socPct = 61;
     in.lat = 9.0123456;
     in.lon = 38.8123456;
+    in.landed = true;                              // its land detector: on the ground
+    in.wpRadiusM = 2.0;                            // WPNAV_RADIUS 200 cm
     in.nowMs = 1000;
     QVERIFY(!step(s, in));                         // stopped: nothing yet
+    in.nowMs = 10000;
+    in.lat += 0.000005;                            // GPS wobble, about 0.6 m: less than the radius
+    QVERIFY(!step(s, in));
     in.nowMs = 20999;
     QVERIFY(!step(s, in));                         // 19.999 s
     QVERIFY(s.text().isEmpty());
@@ -380,10 +390,9 @@ void VehicleProfileManagerTest::testFlightAlertNotMoving()
     QCOMPARE(lines[1], QStringLiteral("Mode: AUTO (flying the mission)."));
     QCOMPARE(lines[2], QStringLiteral("Where: on the way to waypoint 4 (still 230 m away), 50 m above the take-off "
                                       "point, 1.2 km from home."));
-    QCOMPARE(lines[3], QStringLiteral("Battery: 22.4 V (61 %). Motors: barely turning."));
-    QCOMPARE(lines[4], QStringLiteral("Ground: the ground here is as high as the drone. It is sitting on the ground, "
-                                      "most likely on a hill."));
-    QCOMPARE(lines[5], QStringLiteral("Location (to find it): 9.012346, 38.812346"));
+    QCOMPARE(lines[3], QStringLiteral("Battery: 22.4 V (61 %). Motors: 0 % power."));
+    QCOMPARE(lines[4], QStringLiteral("Ground: it is sitting on the ground, 50 m above where it took off."));
+    QCOMPARE(lines[5], QStringLiteral("Location (to find it): 9.012351, 38.812346"));
     QCOMPARE(lines[6], QStringLiteral("WHAT TO DO:"));
     // RTL is what a pilot tries first; on the ground it does nothing.
     QCOMPARE(lines[7], QStringLiteral("• RTL and AUTO will NOT lift it off the ground. The drone thinks it has landed."));
@@ -392,16 +401,24 @@ void VehicleProfileManagerTest::testFlightAlertNotMoving()
     in.distM = 229.0;
     QVERIFY(!step(s, in));                         // said once: the same text
     QCOMPARE(s.text(), t);
-    in.groundSpeedMs = 3.0;                        // moving again: cleared
+    in.nowMs = 42000;
+    in.lat += 0.00003;                             // about 3 m: more than its radius, moving again
     QVERIFY(step(s, in));
     QVERIFY(s.text().isEmpty());
+
+    // Its waypoint radius not loaded yet: not judged.
+    State n;
+    Input unknown = in;
+    unknown.wpRadiusM = qQNaN();
+    unknown.nowMs = 0; step(n, unknown); unknown.nowMs = 60000; step(n, unknown);
+    QVERIFY(n.text().isEmpty());
 
     // Not a problem: hovering at the waypoint, loitering, landed, disarmed,
     // or climbing/sinking in place.
     State h;
     Input at = in;
     at.groundSpeedMs = 0.0;
-    at.distM = 5.0;                                // at the waypoint (a delay there)
+    at.distM = 1.5;                                // within its radius: at the waypoint (a delay there)
     at.nowMs = 0; step(h, at); at.nowMs = 60000; step(h, at);
     QVERIFY(h.text().isEmpty());
     State l;
@@ -413,8 +430,9 @@ void VehicleProfileManagerTest::testFlightAlertNotMoving()
     State c;
     Input climb = loiter;
     climb.mode = QStringLiteral("Auto");
-    climb.climbMs = 1.5;                           // a take-off straight up
-    climb.nowMs = 0; step(c, climb); climb.nowMs = 60000; step(c, climb);
+    climb.landed = false;
+    climb.climbMs = 1.5;                           // a take-off straight up: the height changes
+    climb.nowMs = 0; step(c, climb); climb.altRelM += 90.0; climb.nowMs = 60000; step(c, climb);
     QVERIFY(c.text().isEmpty());
     State d;
     Input off = loiter;
@@ -426,6 +444,7 @@ void VehicleProfileManagerTest::testFlightAlertNotMoving()
     State r;
     Input rtl = off;
     rtl.armed = true;
+    rtl.landed = false;
     rtl.targetSeq = -1;
     rtl.clearanceM = qQNaN();
     rtl.throttlePct = 40.0;
@@ -452,11 +471,13 @@ void VehicleProfileManagerTest::testFlightAlertCrashText()
     using namespace FlightAlert;
     QVERIFY(isCrashText(QStringLiteral("Crash: Disarming")));
     QVERIFY(isCrashText(QStringLiteral("Potential Thrust Loss (3)")));
-    QVERIFY(isCrashText(QStringLiteral("SIM Hit ground at 2.9 m/s")));
+    // The simulator says this at every touchdown (seen after a normal RTL
+    // landing); a real crash there also trips the autopilot's crash check.
+    QVERIFY(!isCrashText(QStringLiteral("SIM Hit ground at 0.501359 m/s")));
+    QVERIFY(!isCrashText(QStringLiteral("SIM Hit ground at 12 m/s")));
     QVERIFY(isCrashText(QStringLiteral("Parachute: Released")));
     QVERIFY(!isCrashText(QStringLiteral("Mission: 4 WP")));
     QVERIFY(!isCrashText(QStringLiteral("Battery 1 is low 18.83V")));
-    QCOMPARE(crashMeaning(QStringLiteral("SIM Hit ground at 2.9 m/s")), QStringLiteral("it hit the ground"));
     QCOMPARE(crashMeaning(QStringLiteral("Crash: Disarming")), QStringLiteral("it hit something or tipped over"));
 
     State s;
@@ -487,7 +508,7 @@ void VehicleProfileManagerTest::testFlightAlertCrashText()
                                       "Mode: AUTO (flying the mission).\n"
                                       "Where: on the way to waypoint 3 (still 120 m away), 30 m above the take-off "
                                       "point, 860 m from home.\n"
-                                      "Battery: 19.1 V (12 %). Motors: at full power.\n"
+                                      "Battery: 19.1 V (12 %). Motors: 100 % power.\n"
                                       "Moving: 4 m/s, coming down at 2.5 m/s.\n"
                                       "Location (to find it): 9.000000, 38.800000\n"
                                       "WHAT TO DO:\n"
@@ -507,10 +528,11 @@ void VehicleProfileManagerTest::testFlightAlertCrashText()
     // On the ground, the advice is to disarm and pick it up.
     State g;
     Input down = in;
-    down.clearanceM = 0.4;
+    down.landed = true;
     step(g, down);
     noteText(g, down, QStringLiteral("Crash: Disarming"));
-    QVERIFY2(g.text().contains(QStringLiteral("\nGround: the ground here is as high as the drone.")), qPrintable(g.text()));
+    QVERIFY2(g.text().contains(QStringLiteral("\nGround: it is sitting on the ground, 30 m above where it took off.")),
+             qPrintable(g.text()));
     QVERIFY2(g.text().endsWith(QStringLiteral("• Save the flight log before the next flight.")), qPrintable(g.text()));
     in.armed = false;
     in.nowMs = 15000;
@@ -774,13 +796,17 @@ void VehicleProfileManagerTest::testGpsTrustJudgesEachReading()
     auto with = [&good](auto change) { GpsTrust::Reading r = good; change(r); return GpsTrust::readingGood(r); };
     QVERIFY(!with([](GpsTrust::Reading &r) { r.fixType = 2; }));
     QVERIFY(with([](GpsTrust::Reading &r) { r.fixType = 6; }));         // RTK: better than 3D
-    QVERIFY(!with([](GpsTrust::Reading &r) { r.satellites = 5; }));
-    QVERIFY(with([](GpsTrust::Reading &r) { r.satellites = 6; }));
-    QVERIFY(!with([](GpsTrust::Reading &r) { r.hdop = 5.01; }));
-    QVERIFY(with([](GpsTrust::Reading &r) { r.hdop = 5.0; }));
+    // The autopilot's limits, as they came with the reading.
+    good.minSatellites = 8;                                          // AHRS_GPS_MINSATS 8
+    good.maxHdop = 2.0;                                              // GPS_HDOP_GOOD 200
+    good.maxHAccM = 7.5;                                             // EK3_CHECK_SCALE 150
+    QVERIFY(!with([](GpsTrust::Reading &r) { r.satellites = 7; }));
+    QVERIFY(with([](GpsTrust::Reading &r) { r.satellites = 8; }));
+    QVERIFY(!with([](GpsTrust::Reading &r) { r.hdop = 2.01; }));
+    QVERIFY(with([](GpsTrust::Reading &r) { r.hdop = 2.0; }));
     QVERIFY(!with([](GpsTrust::Reading &r) { r.hdop = qQNaN(); }));     // not reported
-    QVERIFY(!with([](GpsTrust::Reading &r) { r.hAccM = 8.1; }));        // satellites kept, position wanders
-    QVERIFY(with([](GpsTrust::Reading &r) { r.hAccM = 8.0; }));
+    QVERIFY(!with([](GpsTrust::Reading &r) { r.hAccM = 7.6; }));        // satellites kept, position wanders
+    QVERIFY(with([](GpsTrust::Reading &r) { r.hAccM = 7.5; }));
     QVERIFY(with([](GpsTrust::Reading &r) { r.hAccM = qQNaN(); }));     // older receivers: not judged
     QVERIFY(!with([](GpsTrust::Reading &r) { r.ekfGlitching = true; }));
     QVERIFY(!with([](GpsTrust::Reading &r) { r.missing = true; }));

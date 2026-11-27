@@ -816,6 +816,12 @@ public:
 
     /// Read a parameter value from the local cache, returning defaultValue if absent.
     Q_INVOKABLE float parameterValue(const QString& name, float defaultValue = 0.0f) const;
+    /// How long the voltage must stay low before the autopilot acts on it:
+    /// its BATT_LOW_TIMER (s), or ArduPilot's default 10 s until it loads.
+    qint64 battLowTimerMs() const
+    {
+        return qint64(parameterValue(QStringLiteral("BATT_LOW_TIMER"), 10.0f) * 1000.0f);
+    }
 
     /// True once the parameter cache has been populated from the ParameterManager.
     bool parametersReady() const { return _parametersReady; }
