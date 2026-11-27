@@ -21,6 +21,7 @@
 
 #include <QTest>
 #include <functional>
+#include <algorithm>
 #include <QSignalSpy>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -177,6 +178,101 @@ static QQuickItem *createComponent(const QSharedPointer<QQmlApplicationEngine> &
     QQuickItem *item = qobject_cast<QQuickItem *>(created);
     if (item) item->setParentItem(window->contentItem());
     return item;
+}
+
+// Text that does not fit where it is drawn: wider or taller than its own item
+// without "…" (no elide, no wrap), or painted outside the nearest box around
+// it (a button, or a rectangle with a fill or a border). Text inside a list
+// or a scroll area is only checked against boxes inside that area, since it
+// may be scrolled out of view on purpose.
+static QStringList textOverflows(QQuickItem *item, int depth = 0)
+{
+    QStringList out;
+    if (!item || depth > 120 || !item->isVisible() || item->opacity() <= 0.0)
+        return out;
+    if (item->inherits("QQuickText")) {
+        const QString text = item->property("text").toString();
+        const double w = item->width(), h = item->height();
+        const double cw = item->property("contentWidth").toDouble();
+        const double ch = item->property("contentHeight").toDouble();
+        const bool elides = item->property("elide").toInt() != Qt::ElideNone;   // ElideNone is 3
+        const bool wraps = item->property("wrapMode").toInt() != 0;
+        const QString what = QStringLiteral("\"%1\"").arg(text.left(50).replace(QLatin1Char('\n'), QLatin1Char(' ')));
+        if (!text.trimmed().isEmpty() && w > 0 && h > 0) {
+            if (elides && item->property("truncated").toBool())
+                out << QStringLiteral("(cut off with \u2026) %1").arg(what);   // listed, not a failure
+            if (!elides && cw > w + 1.5)
+                out << QStringLiteral("%1 is %2 px wide in a %3 px space").arg(what).arg(cw, 0, 'f', 0).arg(w, 0, 'f', 0);
+            else if (!elides && ch > h + 1.5 && (wraps || item->property("lineCount").toInt() > 1))
+                out << QStringLiteral("%1 is %2 px tall in a %3 px space").arg(what).arg(ch, 0, 'f', 0).arg(h, 0, 'f', 0);
+            else {
+                // Where the text is painted, by its alignment.
+                const int ha = item->property("effectiveHorizontalAlignment").toInt();
+                const int va = item->property("verticalAlignment").toInt();
+                const double pw = elides ? std::min(cw, w) : cw;
+                const double x0 = (ha & Qt::AlignHCenter) ? (w - pw) / 2 : (ha & Qt::AlignRight) ? w - pw : 0.0;
+                const double y0 = (va & Qt::AlignVCenter) ? (h - ch) / 2 : (va & Qt::AlignBottom) ? h - ch : 0.0;
+                QQuickItem *box = nullptr;
+                for (QQuickItem *a = item->parentItem(); a && a->parentItem(); a = a->parentItem()) {
+                    if (a->parentItem()->inherits("QQuickFlickable"))
+                        break;                                      // scrolled content
+                    if (a->width() <= 0 || a->height() <= 0)
+                        continue;
+                    if (a->inherits("QQuickControl")) { box = a; break; }
+                    if (a->inherits("QQuickRectangle")) {
+                        const QColor c = a->property("color").value<QColor>();
+                        const QObject *border = a->property("border").value<QObject *>();
+                        const double bw = border ? border->property("width").toDouble() : 0.0;
+                        const QColor bc = border ? border->property("color").value<QColor>() : QColor();
+                        if (c.alpha() > 0 || (bw > 0 && bc.alpha() > 0)) { box = a; break; }
+                    }
+                }
+                if (box) {
+                    const QRectF r = item->mapRectToItem(box, QRectF(x0, y0, pw, ch));
+                    const double over = std::max({0.0 - r.left(), r.right() - box->width(),
+                                                  0.0 - r.top(), r.bottom() - box->height()});
+                    if (over > 1.5)
+                        out << QStringLiteral("%1 sticks out of its %2 box by %3 px").arg(what)
+                                   .arg(QString::fromLatin1(box->metaObject()->className()).remove(QStringLiteral("QQuick")))
+                                   .arg(over, 0, 'f', 0);
+                }
+            }
+        }
+    }
+    // A button sticking out of the box (a rectangle with a fill or a border)
+    // it sits in, e.g. pushed below a card that does not grow with it.
+    if (item->inherits("QQuickAbstractButton") && item->width() > 0 && item->height() > 0) {
+        for (QQuickItem *a = item->parentItem(); a && a->parentItem(); a = a->parentItem()) {
+            if (a->parentItem()->inherits("QQuickFlickable"))
+                break;
+            if (a->width() <= 0 || a->height() <= 0)
+                continue;
+            if (a->inherits("QQuickPopupItem")) {                   // the edge of a dialog
+                const QRectF r = item->mapRectToItem(a, QRectF(0, 0, item->width(), item->height()));
+                const double over = std::max({0.0 - r.left(), r.right() - a->width(), 0.0 - r.top(), r.bottom() - a->height()});
+                if (over > 1.5)
+                    out << QStringLiteral("button \"%1\" is outside its dialog by %2 px")
+                               .arg(item->property("text").toString().left(40)).arg(over, 0, 'f', 0);
+                break;
+            }
+            if (!a->inherits("QQuickRectangle"))
+                continue;
+            const QColor c = a->property("color").value<QColor>();
+            const QObject *border = a->property("border").value<QObject *>();
+            const double bw = border ? border->property("width").toDouble() : 0.0;
+            if (c.alpha() == 0 && bw <= 0)
+                continue;
+            const QRectF r = item->mapRectToItem(a, QRectF(0, 0, item->width(), item->height()));
+            const double over = std::max({0.0 - r.left(), r.right() - a->width(), 0.0 - r.top(), r.bottom() - a->height()});
+            if (over > 1.5)
+                out << QStringLiteral("button \"%1\" sticks out of its box by %2 px")
+                           .arg(item->property("text").toString().left(40)).arg(over, 0, 'f', 0);
+            break;
+        }
+    }
+    for (QQuickItem *child : item->childItems())
+        out << textOverflows(child, depth + 1);
+    return out;
 }
 
 // Set SKYWIN_SCREEN_GRAB=<folder> to save pictures of the screens the live
@@ -768,6 +864,7 @@ private slots:
     void testDisarmIsNeverForced();
     void testGuidedActionsOffExceptRtlAndLand();
     void testTelemetryStripTargetIsLive();
+    void testMissionEstimateActionAfterFcStatus();
 
 private:
     QSharedPointer<QQmlApplicationEngine> _engine;
@@ -832,6 +929,70 @@ void FlyQuickActionsSmokeTest::_loadComponent()
              QStringLiteral("FlyQuickActions-custom-rtl2"));
     QVERIFY2(!findItemByText(_root.data(), QStringLiteral("Return")),
              "custom bar must not ship its own Return button (single RTL lives in the stock FlyViewToolStrip)");
+}
+
+// The Mission button comes right after FC status and asks the Fly view for
+// the mission estimate (FlyViewCustomLayer opens the preflight dialog).
+void FlyQuickActionsSmokeTest::testMissionEstimateActionAfterFcStatus()
+{
+    _loadComponent();
+    QQmlProperty(_root.data(), "hasVehicle").write(true);
+    pumpQml(10);
+
+    QQuickItem *fc = findItemByText(_root.data(), QStringLiteral("FC status"));
+    QQuickItem *mission = findItemByText(_root.data(), QStringLiteral("Mission"));
+    QVERIFY2(fc && mission, "the FC status and Mission buttons are both on the bar");
+    const QPointF fcAt = fc->mapToScene(QPointF(0, 0));
+    const QPointF missionAt = mission->mapToScene(QPointF(0, 0));
+    QVERIFY2(missionAt.y() > fcAt.y(), "Mission is below FC status");
+
+    // The next button down from FC status is Mission: no other label between.
+    QQuickItem *btn = _root->findChild<QQuickItem *>(QStringLiteral("missionEstimateAction"));
+    QVERIFY(btn);
+    QCOMPARE(QQmlProperty(btn, "action").read().toString(), QStringLiteral("missionEstimate"));
+    for (const QString &other : {QStringLiteral("Checklist"), QStringLiteral("Flight time"), QStringLiteral("Disarm")}) {
+        QQuickItem *o = findItemByText(_root.data(), other);
+        QVERIFY(o);
+        const double y = o->mapToScene(QPointF(0, 0)).y();
+        QVERIFY2(!(y > fcAt.y() && y < missionAt.y()), qPrintable(other + QStringLiteral(" sits between FC status and Mission")));
+    }
+
+    QSignalSpy triggered(_root.data(), SIGNAL(actionTriggered(QString)));
+    const QPointF centre = btn->mapToScene(QPointF(btn->width() / 2, btn->height() / 2));
+    QTest::mouseClick(_window.data(), Qt::LeftButton, Qt::NoModifier, centre.toPoint());
+    pumpQml(10);
+    QCOMPARE(triggered.count(), 1);
+    QCOMPARE(triggered.at(0).at(0).toString(), QStringLiteral("missionEstimate"));
+
+    // The Fly view opens it as ChecklistEngine.MissionEstimateDialog through a
+    // plain "import cpts 1.0" (FlyViewCustomLayer.qml): that reference builds.
+    QQmlComponent probe(_engine.data());
+    probe.setData("import QtQuick\nimport QtQuick.Controls\nimport cpts 1.0\n"
+                  "Item { ChecklistEngine.MissionEstimateDialog { objectName: \"flyMissionEstimateDialog\" } }",
+                  QUrl(QStringLiteral("qrc:/qml/probe/FlyMissionProbe.qml")));
+    QScopedPointer<QObject> made(probe.create());
+    QVERIFY2(made, qPrintable(probe.errorString()));
+    QVERIFY(made->findChild<QObject *>(QStringLiteral("flyMissionEstimateDialog")));
+
+    // Events comes right after Mission, and opens with no copter connected
+    // (its history outlives a lost link).
+    QQuickItem *events = findItemByText(_root.data(), QStringLiteral("Events"));
+    QVERIFY2(events, "the Events button is on the bar");
+    const double eventsY = events->mapToScene(QPointF(0, 0)).y();
+    QVERIFY2(eventsY > missionAt.y(), "Events is below Mission");
+    QQuickItem *disarm = findItemByText(_root.data(), QStringLiteral("Disarm"));
+    QVERIFY(disarm);
+    QVERIFY2(disarm->mapToScene(QPointF(0, 0)).y() > eventsY, "nothing else between Mission and Events");
+    QQmlProperty(_root.data(), "hasVehicle").write(false);
+    pumpQml(10);
+    QQuickItem *eventsBtn = _root->findChild<QQuickItem *>(QStringLiteral("eventsAction"));
+    QVERIFY(eventsBtn);
+    triggered.clear();
+    const QPointF eventsCentre = eventsBtn->mapToScene(QPointF(eventsBtn->width() / 2, eventsBtn->height() / 2));
+    QTest::mouseClick(_window.data(), Qt::LeftButton, Qt::NoModifier, eventsCentre.toPoint());
+    pumpQml(10);
+    QCOMPARE(triggered.count(), 1);
+    QCOMPARE(triggered.at(0).at(0).toString(), QStringLiteral("events"));
 }
 
 void FlyQuickActionsSmokeTest::testLoadsCustomComponent()
@@ -1230,6 +1391,9 @@ private slots:
     void testTrainerDefaultIsShLowInstructor();
     void testWeatherPanelShowsSite();
     void testSettingsShowPayloadRelease();
+    void testStockBatteryIndicatorShownByDefault();
+    void testEventLogKeepsGcsAlerts();
+    void testTextFitsItsBox();
 
 private:
     QSharedPointer<QQmlApplicationEngine> _engine;
@@ -1328,6 +1492,306 @@ void ChecklistPagesSmokeTest::testSettingsShowPayloadRelease()
     for (const char *t : {"Payload release", "Release servo output (0 = not set)", "Released when the output is low",
                           "Payload pieces (1, or 2 dropped one by one)", "Planned drop at mission item (0 = carried home)"})
         QVERIFY2(texts.contains(QLatin1String(t)), qPrintable(QLatin1String(t) + QStringLiteral(" | ") + texts.join(QStringLiteral(" | "))));
+}
+
+// The Events panel keeps the GCS's own alerts (terrain, flight) with the
+// copter's messages: when each comes on and when it clears, and a lost link
+// adds a line instead of clearing the history.
+void ChecklistPagesSmokeTest::testEventLogKeepsGcsAlerts()
+{
+    _load(QStringLiteral("custom/qml/cpts/EventLogPanel.qml"));
+    QQuickItem *panel = _root.data();
+    QCOMPARE(panel->property("eventCount").toInt(), 0);
+    const QString t = QStringLiteral("TERRAIN: the leg to item 4 is 11 m below the ground (needs 20 m).");
+    QCOMPARE(callQmlFunction(panel, QStringLiteral("noteGcsAlert"), {QStringLiteral("terrain warning"), t, QString()}).toString(), t);
+    QCOMPARE(panel->property("eventCount").toInt(), 1);
+    QCOMPARE(callQmlFunction(panel, QStringLiteral("eventText"), {0}).toString(), QStringLiteral("GCS: ") + t);
+    // The same text again: not logged twice.
+    callQmlFunction(panel, QStringLiteral("noteGcsAlert"), {QStringLiteral("terrain warning"), t, t});
+    QCOMPARE(panel->property("eventCount").toInt(), 1);
+    // Cleared: said.
+    callQmlFunction(panel, QStringLiteral("noteGcsAlert"), {QStringLiteral("terrain warning"), QString(), t});
+    QCOMPARE(panel->property("eventCount").toInt(), 2);
+    QCOMPARE(callQmlFunction(panel, QStringLiteral("eventText"), {0}).toString(), QStringLiteral("GCS: terrain warning cleared"));
+    // A lost link keeps the history.
+    QObject dummyVehicle;
+    panel->setProperty("vehicle", QVariant::fromValue(&dummyVehicle));
+    panel->setProperty("vehicle", QVariant::fromValue(static_cast<QObject *>(nullptr)));
+    QVERIFY2(panel->property("eventCount").toInt() >= 3, qPrintable(QString::number(panel->property("eventCount").toInt())));
+    QCOMPARE(callQmlFunction(panel, QStringLiteral("eventText"), {0}).toString(), QStringLiteral("— vehicle disconnected —"));
+
+    // What is stored is also drawn: the list has room in the panel and shows
+    // the rows, one under the other (seen: "27 messages" over an empty box).
+    pumpQml(20);
+    QQuickItem *list = panel->findChild<QQuickItem *>(QStringLiteral("eventList"));
+    QVERIFY(list);
+    QVERIFY2(list->height() > panel->height() / 3, qPrintable(QStringLiteral("list height %1 in a %2 panel")
+                                                                   .arg(list->height()).arg(panel->height())));
+    auto shownInList = [&](const QString &text) {
+        QQuickItem *item = findItemByText(list, text);
+        if (!item || !item->isVisible())
+            return false;
+        const QPointF at = item->mapToItem(list, QPointF(0, 0));
+        return at.y() >= 0 && at.y() + item->height() <= list->height() + 1;
+    };
+    QVERIFY2(shownInList(QStringLiteral("— vehicle disconnected —")), "the newest row is drawn in the list");
+    QVERIFY2(shownInList(QStringLiteral("GCS: ") + t), "the terrain alert row is drawn in the list");
+    QQuickItem *newest = findItemByText(list, QStringLiteral("— vehicle disconnected —"));
+    QQuickItem *older = findItemByText(list, QStringLiteral("GCS: terrain warning cleared"));
+    QVERIFY(newest && older);
+    QVERIFY2(older->mapToItem(list, QPointF(0, 0)).y() >= newest->mapToItem(list, QPointF(0, newest->height())).y(),
+             "rows do not overlap");
+    // The Error filter shows the alert (an error), not the cleared note.
+    callQmlFunction(panel, QStringLiteral("_setFilter"), {QStringLiteral("error")});
+    pumpQml(20);
+    QVERIFY2(shownInList(QStringLiteral("GCS: ") + t), "the alert is drawn under Errors");
+    QVERIFY(!findItemByText(list, QStringLiteral("GCS: terrain warning cleared")));
+}
+
+// Every screen and panel, at a common laptop size: no text spills out of its
+// button or box, or past its own space without "…" (texts were made larger
+// for reading; this keeps them inside what they are drawn in). A file that
+// needs the running app to load is listed as not checked, not failed.
+void ChecklistPagesSmokeTest::testTextFitsItsBox()
+{
+    _load(QStringLiteral("custom/qml/pages/PreflightSettings.qml"));   // engine + plugin
+    QVERIFY(_engine);
+    QDir srcDir(QCoreApplication::applicationDirPath());
+    for (int i = 0; i < 4 && !QFileInfo::exists(srcDir.filePath(QStringLiteral("custom/qml/cpts"))); ++i)
+        srcDir.cdUp();
+    const QString qmlDir = srcDir.filePath(QStringLiteral("custom/qml"));
+    QStringList files;
+    for (const QString &sub : {QStringLiteral("pages"), QStringLiteral("cpts"), QStringLiteral("analyze"), QStringLiteral("mission")}) {
+        QDirIterator it(QDir(qmlDir).filePath(sub), QStringList{QStringLiteral("*.qml")}, QDir::Files);
+        while (it.hasNext()) files << it.next();
+    }
+    files.sort();
+    const QString only = qEnvironmentVariable("SKYWIN_FIT_ONLY");     // one file, when fixing
+
+    QSharedPointer<QQuickWindow> window(createWindow(_engine, 1280, 800));
+    QStringList problems, notChecked;
+    int checked = 0;
+    for (const QString &file : files) {
+        const QString name = QDir(qmlDir).relativeFilePath(file);
+        // ChecklistEngine holds the dialogs (opened below); ActionCheckCard
+        // needs the check it shows.
+        if (name == QLatin1String("cpts/ChecklistEngine.qml") || name == QLatin1String("cpts/ActionCheckCard.qml"))
+            continue;
+        if (name.startsWith(QLatin1Char('_')) || QFileInfo(file).fileName().startsWith(QLatin1Char('_'))
+            || (!only.isEmpty() && !name.contains(only)))
+            continue;
+        QQmlComponent component(_engine.data(), QUrl::fromLocalFile(file));
+        if (component.status() != QQmlComponent::Ready)          // pages that need the app's resources
+            component.loadUrl(QUrl(QStringLiteral("qrc:/qml/") + name));
+        if (component.status() != QQmlComponent::Ready) {
+            notChecked << name + QStringLiteral(" (") + component.errorString().section(QLatin1Char('\n'), 0, 0).section(QLatin1Char('/'), -1) + QLatin1Char(')');
+            continue;
+        }
+        QObject *created = component.create();
+        if (!created) { notChecked << name; continue; }
+        QQuickItem *top = qobject_cast<QQuickItem *>(created);
+        if (top) {
+            top->setParentItem(window->contentItem());
+            if (top->width() <= 0) top->setWidth(window->width());
+            if (top->height() <= 0) top->setHeight(window->height());
+        } else if (created->inherits("QQuickPopup")) {
+            created->setProperty("parent", QVariant::fromValue(window->contentItem()));
+            QMetaObject::invokeMethod(created, "open");
+            pumpQml(150);
+            QQuickItem *content = created->property("contentItem").value<QQuickItem *>();
+            top = content ? content->parentItem() : nullptr;
+        }
+        pumpQml(150);
+        if (top) {
+            ++checked;
+            grabScreen(window.data(), QStringLiteral("fit_") + QString(name).replace(QLatin1Char('/'), QLatin1Char('_')));
+            for (const QString &p : textOverflows(top))
+                problems << name + QStringLiteral(": ") + p;
+        } else {
+            notChecked << name;
+        }
+        if (created->inherits("QQuickPopup")) QMetaObject::invokeMethod(created, "close");
+        if (QQuickItem *ci = qobject_cast<QQuickItem *>(created)) ci->setParentItem(nullptr);
+        delete created;
+        pumpQml(20);
+    }
+    // The preflight dialogs live inside ChecklistEngine (inline components):
+    // open each one the way the pages do.
+    for (const QString &dlg : {QStringLiteral("PayloadDialog"), QStringLiteral("MotorTableDialog"),
+                               QStringLiteral("MissionEstimateDialog"), QStringLiteral("BatteryPackDialog")}) {
+        if (!only.isEmpty() && !dlg.contains(only))
+            continue;
+        QQmlComponent probe(_engine.data());
+        probe.setData(QStringLiteral("import QtQuick\nimport QtQuick.Controls\nimport cpts 1.0\n"
+                                     "Item { ChecklistEngine.%1 { objectName: \"fitDialog\" } }").arg(dlg).toUtf8(),
+                      QUrl(QStringLiteral("qrc:/qml/probe/FitProbe.qml")));
+        QScopedPointer<QObject> made(probe.create());
+        QObject *d = made ? made->findChild<QObject *>(QStringLiteral("fitDialog")) : nullptr;
+        if (!d) { notChecked << dlg + QStringLiteral(" (") + probe.errorString().section(QLatin1Char('\n'), 0, 0) + QLatin1Char(')'); continue; }
+        if (QQuickItem *host = qobject_cast<QQuickItem *>(made.data())) host->setParentItem(window->contentItem());
+        d->setProperty("parent", QVariant::fromValue(window->contentItem()));
+        QMetaObject::invokeMethod(d, "open");
+        pumpQml(200);
+        QQuickItem *content = d->property("contentItem").value<QQuickItem *>();
+        QQuickItem *top = content ? content->parentItem() : nullptr;
+        if (top) {
+            ++checked;
+            grabScreen(window.data(), QStringLiteral("fit_") + dlg);
+            for (const QString &p : textOverflows(top))
+                problems << dlg + QStringLiteral(": ") + p;
+        } else {
+            notChecked << dlg;
+        }
+        QMetaObject::invokeMethod(d, "close");
+        pumpQml(50);
+    }
+    problems.removeDuplicates();
+    QStringList cutOff;
+    for (int i = problems.size() - 1; i >= 0; --i)
+        if (problems.at(i).contains(QStringLiteral(": (cut off with")))
+            cutOff.prepend(problems.takeAt(i));
+    for (const QString &c : cutOff) qInfo().noquote() << "  " << c;
+    qInfo().noquote() << QStringLiteral("text fit: %1 files checked; not loadable alone: %2")
+                             .arg(checked).arg(notChecked.join(QStringLiteral(", ")));
+    for (const QString &p : problems) qInfo().noquote() << "  " << p;
+    QVERIFY2(!only.isEmpty() || checked >= 20, qPrintable(QString::number(checked)));
+    // Every screen loads on its own: one that stops loading is a broken screen.
+    QVERIFY2(notChecked.isEmpty(), qPrintable(notChecked.join(QStringLiteral(", "))));
+    QVERIFY2(problems.isEmpty(), qPrintable(QString::number(problems.size()) + QStringLiteral(" texts do not fit")));
+}
+
+// The Fly-view toolbar row loads the stock battery indicator next to the
+// session chip. It is shown by default; the chip hides it while the setting
+// is off and shows it again when it is back on. Other indicators stay shown.
+void ChecklistPagesSmokeTest::testStockBatteryIndicatorShownByDefault()
+{
+    _load(QStringLiteral("custom/qml/pages/PreflightSettings.qml"));   // engine + window
+    QVERIFY(_engine);
+    PreflightSettingsManager *settings = PreflightSettingsManager::instance();
+    QVERIFY(settings);
+    QVERIFY(settings->showStockBatteryIndicator());
+
+    QDir srcDir(QCoreApplication::applicationDirPath());
+    for (int i = 0; i < 4 && !QFileInfo::exists(srcDir.filePath(QStringLiteral("custom/qml/cpts/SessionStatusChip.qml"))); ++i)
+        srcDir.cdUp();
+    const QUrl base = QUrl::fromLocalFile(srcDir.filePath(QStringLiteral("custom/qml/cpts/_stockBatteryHarness.qml")));
+    QQmlComponent component(_engine.data());
+    component.setData(R"(
+import QtQuick
+Row {
+    Item { objectName: "apmBattery"; property url source: "qrc:/qml/QGroundControl/Toolbar/APMBatteryIndicator.qml" }
+    Item { objectName: "battery";    property url source: "qrc:/qml/QGroundControl/Controls/BatteryIndicator.qml" }
+    Item { objectName: "skywin";     property url source: "qrc:/custom/PreflightToolbarIndicator.qml" }
+    Item { property url source: "qrc:/qml/cpts/SessionStatusChip.qml"; SessionStatusChip { objectName: "chip" } }
+}
+)", base);
+    QVERIFY2(component.status() == QQmlComponent::Ready, qPrintable(component.errorString()));
+    QScopedPointer<QObject> row(component.create());
+    QVERIFY(row);
+    qobject_cast<QQuickItem *>(row.data())->setParentItem(_window->contentItem());
+    pumpQml(200);
+
+    auto shown = [&](const char *name) {
+        QQuickItem *i = row->findChild<QQuickItem *>(QLatin1String(name));
+        return i && i->isVisible();
+    };
+    QVERIFY(shown("apmBattery"));
+    QVERIFY(shown("battery"));
+    QVERIFY(shown("skywin"));
+
+    settings->setShowStockBatteryIndicator(false);
+    pumpQml(100);
+    QVERIFY(!shown("apmBattery"));
+    QVERIFY(!shown("battery"));
+    QVERIFY(shown("skywin"));
+
+    settings->setShowStockBatteryIndicator(true);
+    pumpQml(100);
+    QVERIFY(shown("apmBattery"));
+    QVERIFY(shown("battery"));
+    QVERIFY(shown("skywin"));
+
+    // Connect bar (as in Mission Planner): with no vehicle the button reads
+    // CONNECT. The link list has the saved links, then each serial port;
+    // links QGC made by itself (dynamic) are left out.
+    QQuickItem *chip = row->findChild<QQuickItem *>(QStringLiteral("chip"));
+    QVERIFY(chip);
+    QQuickItem *button = chip->findChild<QQuickItem *>(QStringLiteral("connectButton"));
+    QVERIFY(button);
+    QCOMPARE(button->property("text").toString(), QStringLiteral("CONNECT"));
+    QVERIFY(chip->findChild<QQuickItem *>(QStringLiteral("linkCombo")));
+
+    const QVariantList configs = {
+        QVariantMap{{"name", "Radio 433"}, {"dynamic", false}},
+        QVariantMap{{"name", "UDP auto"},  {"dynamic", true}},
+        QVariantMap{{"name", "SITL TCP"},  {"dynamic", false}},
+    };
+    const QVariantList ports = {QStringLiteral("/dev/ttyACM0"), QStringLiteral("/dev/ttyUSB0")};
+    const QVariantList strings = {QStringLiteral("ttyACM0 (CubeOrange)"), QString()};
+    const QVariantList opts = callQmlFunction(chip, QStringLiteral("buildLinkOptions"),
+                                              {QVariant(configs), QVariant(ports), QVariant(strings)}).toList();
+    QStringList labels, kinds;
+    for (const QVariant &o : opts) {
+        labels << o.toMap().value("label").toString();
+        kinds << o.toMap().value("kind").toString();
+    }
+    QCOMPARE(labels, (QStringList{"Radio 433", "SITL TCP", "ttyACM0 (CubeOrange)", "/dev/ttyUSB0"}));
+    QCOMPARE(kinds, (QStringList{"config", "config", "serial", "serial"}));
+    QCOMPARE(opts.at(2).toMap().value("port").toString(), QStringLiteral("/dev/ttyACM0"));
+
+    // In a toolbar (the indicator row inside a scrolling area) the connect bar
+    // moves to the toolbar's right end, out of the indicator row: the chip
+    // shrinks back and the indicators after it keep their places.
+    QQmlComponent tbComponent(_engine.data());
+    tbComponent.setData(R"(
+import QtQuick
+Item {
+    width: 2400; height: 60
+    Flickable {
+        objectName: "flick"
+        anchors.left: parent.left; anchors.top: parent.top; anchors.bottom: parent.bottom
+        anchors.right: parent.right
+        contentWidth: indicators.width
+        flickableDirection: Flickable.HorizontalFlick
+        Row {
+            id: indicators
+            anchors.top: parent.top; anchors.bottom: parent.bottom
+            Item { objectName: "chipLoader"; property url source: "qrc:/qml/cpts/SessionStatusChip.qml"
+                   width: tbChip.implicitWidth; height: 60
+                   SessionStatusChip { id: tbChip; objectName: "tbChip" } }
+            Item { objectName: "tbBattery"; width: 80; height: 60
+                   property url source: "qrc:/qml/QGroundControl/Toolbar/APMBatteryIndicator.qml" }
+        }
+    }
+}
+)", base);
+    QVERIFY2(tbComponent.status() == QQmlComponent::Ready, qPrintable(tbComponent.errorString()));
+    QScopedPointer<QObject> toolbar(tbComponent.create());
+    QVERIFY(toolbar);
+    QQuickItem *tbRoot = qobject_cast<QQuickItem *>(toolbar.data());
+    tbRoot->setParentItem(_window->contentItem());
+    pumpQml(300);
+    QQuickItem *tbChip = tbRoot->findChild<QQuickItem *>(QStringLiteral("tbChip"));
+    QVERIFY(tbChip);
+    QQuickItem *bar = tbChip->findChild<QQuickItem *>(QStringLiteral("connectBar"));
+    QVERIFY(bar);
+    QCOMPARE(bar->parentItem(), tbRoot);
+    const QRectF barRect = bar->mapRectToItem(tbRoot, QRectF(0, 0, bar->width(), bar->height()));
+    QVERIFY2(barRect.right() > tbRoot->width() - 40, qPrintable(QString::number(barRect.right())));
+    QQuickItem *flick = tbRoot->findChild<QQuickItem *>(QStringLiteral("flick"));
+    QVERIFY(flick && flick->width() < tbRoot->width() - bar->width());
+    // Outside a toolbar (the first harness) the bar is part of the chip; here
+    // it is not, so the chip is narrower by about the bar's width.
+    QVERIFY2(tbChip->implicitWidth() < chip->implicitWidth() - bar->width() * 0.8,
+             qPrintable(QStringLiteral("%1 vs %2, bar %3").arg(tbChip->implicitWidth())
+                            .arg(chip->implicitWidth()).arg(bar->width())));
+    // The battery right after the chip: not pushed out by the bar.
+    QQuickItem *tbBattery = tbRoot->findChild<QQuickItem *>(QStringLiteral("tbBattery"));
+    QVERIFY(tbBattery);
+    QVERIFY(tbBattery->isVisible());
+    QVERIFY2(tbBattery->mapToItem(tbRoot, QPointF(0, 0)).x() < barRect.left(),
+             qPrintable(QString::number(tbBattery->mapToItem(tbRoot, QPointF(0, 0)).x())));
+    tbRoot->setParentItem(nullptr);
 }
 
 void ChecklistPagesSmokeTest::testFlyChecklistShowsBatteryPack()
@@ -2260,6 +2724,9 @@ void LivePluginBenchTest::testPowerLiveInFlyView()
 
     const QString left = strip->property("_leftValue").toString();
     QVERIFY2(left.contains(QStringLiteral("min")) && left.contains(QStringLiteral("km")), qPrintable(left));
+    // The time left is the info box's; the chip says the charge only.
+    const QString chipLabel = chip->property("_label").toString();
+    QVERIFY2(chipLabel.endsWith(QLatin1Char('%')) && !chipLabel.contains(QStringLiteral("min")), qPrintable(chipLabel));
     QVERIFY(!chip->property("_returnNow").toBool());
     QVERIFY(chip->property("_plActive").toBool());
 
@@ -3656,6 +4123,7 @@ void LivePluginBenchTest::testMissionEstimateLive()
         QVariantMap t = vpm->missionEstimate();
         QVERIFY(!t.value(QStringLiteral("terrainChecked")).toBool());
         QVERIFY(!t.value(QStringLiteral("terrainRed")).toBool());
+        QVERIFY(vpm->terrainWarning().isEmpty());
         QVERIFY2(t.value(QStringLiteral("reasons")).toStringList().first().startsWith(
                      QStringLiteral("Terrain along the mission not checked")),
                  qPrintable(t.value(QStringLiteral("reasons")).toStringList().join(QStringLiteral(" | "))));
@@ -3681,6 +4149,10 @@ void LivePluginBenchTest::testMissionEstimateLive()
         const QString first = t.value(QStringLiteral("reasons")).toStringList().first();
         QVERIFY2(first.startsWith(QStringLiteral("Item 3: only 5 m above the ground")), qPrintable(first));
         QCOMPARE(t.value(QStringLiteral("terrain")).toList().size(), 1);
+        // The Fly view's banner (terrainWarning) follows the same check.
+        QVERIFY2(vpm->terrainWarning().startsWith(
+                     QStringLiteral("ROUTE TOO LOW: on the way to waypoint 3 the drone passes only 5 m above the ground.")),
+                 qPrintable(vpm->terrainWarning()));
         QCOMPARE(t.value(QStringLiteral("resultName")).toString(), e.value(QStringLiteral("resultName")).toString());
         item->evaluate();
         QCOMPARE(item->status(), CheckStatus::Failed);
@@ -3698,8 +4170,10 @@ void LivePluginBenchTest::testMissionEstimateLive()
         air.payloadKg = 0.0;
         air.nextSeq = 3;
         QVERIFY(vpm->missionEstimateFrom(&air).value(QStringLiteral("terrainRed")).toBool());
+        QVERIFY(!vpm->terrainWarning().isEmpty());
         air.nextSeq = 4;
         QVERIFY(!vpm->missionEstimateFrom(&air).value(QStringLiteral("terrainRed")).toBool());
+        QVERIFY2(vpm->terrainWarning().isEmpty(), qPrintable(vpm->terrainWarning()));   // the hill is behind
         // An answer coming later for a leg already kept does not replace it.
         TerrainClearance::Profile flat;
         flat.ok = true;

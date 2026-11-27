@@ -134,8 +134,6 @@ public:
     Q_INVOKABLE void fetchMetar(const QString &icaoCode);
     Q_INVOKABLE void fetchTaf(const QString &icaoCode);
     Q_INVOKABLE void fetchNotam(const QString &icaoCode);
-    Q_INVOKABLE void loadNotamGeoJson(const QString &filePath);
-    Q_INVOKABLE void clearCache();
     Q_INVOKABLE void refreshAll(const QString &icaoCode);
     static QString lookupIcao(double latitude, double longitude, QString *errorMessage = nullptr);
 

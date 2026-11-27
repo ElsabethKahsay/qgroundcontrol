@@ -187,8 +187,3 @@ QVariantMap FlightHistoryModel::getFlightDetail(int flightId)
     detail[QStringLiteral("motor_tests")] = asList(db.getMotorTestsForVehicle(vehicleSysId, flightId));
     return detail;
 }
-
-QVariantMap FlightHistoryModel::getFlightData(int flightId)
-{
-    return DatabaseManager::instance().getFlightById(flightId);
-}

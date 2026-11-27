@@ -29,6 +29,9 @@ class PreflightSettingsManager : public QObject {
     Q_PROPERTY(bool videoRequiredForPass READ videoRequiredForPass WRITE setVideoRequiredForPass NOTIFY videoRequiredForPassChanged)
     Q_PROPERTY(bool autoRecordOnArm READ autoRecordOnArm WRITE setAutoRecordOnArm NOTIFY autoRecordOnArmChanged)
     Q_PROPERTY(bool showTelemetryOverlay READ showTelemetryOverlay WRITE setShowTelemetryOverlay NOTIFY showTelemetryOverlayChanged)
+    // The stock QGC battery indicator in the Fly-view toolbar. Shown by
+    // default (the copter's own battery_remaining); the operator can hide it.
+    Q_PROPERTY(bool showStockBatteryIndicator READ showStockBatteryIndicator WRITE setShowStockBatteryIndicator NOTIFY showStockBatteryIndicatorChanged)
     Q_PROPERTY(QString videoStreamUrlOverride READ videoStreamUrlOverride WRITE setVideoStreamUrlOverride NOTIFY videoStreamUrlOverrideChanged)
 
     Q_PROPERTY(bool autoWeatherEnabled READ autoWeatherEnabled WRITE setAutoWeatherEnabled NOTIFY autoWeatherEnabledChanged)
@@ -78,6 +81,9 @@ public:
     bool showTelemetryOverlay() const;
     void setShowTelemetryOverlay(bool v);
 
+    bool showStockBatteryIndicator() const;
+    void setShowStockBatteryIndicator(bool v);
+
     QString videoStreamUrlOverride() const;
     void setVideoStreamUrlOverride(const QString &v);
 
@@ -119,6 +125,7 @@ signals:
     void videoRequiredForPassChanged();
     void autoRecordOnArmChanged();
     void showTelemetryOverlayChanged();
+    void showStockBatteryIndicatorChanged();
     void videoStreamUrlOverrideChanged();
     void autoWeatherEnabledChanged();
     void defaultIcaoChanged();

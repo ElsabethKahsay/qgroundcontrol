@@ -36,10 +36,12 @@ Dialog {
         radius: Config.radiusMedium
     }
 
+    // implicitHeight, not height: the dialog adds the header's implicit
+    // height to its own, so the buttons at the bottom stay inside it.
     header: Rectangle {
         color: Colors.surfaceLight
         radius: Config.radiusMedium
-        height: 48
+        implicitHeight: 48
         width: parent.width
 
         RowLayout {
@@ -69,7 +71,9 @@ Dialog {
         }
     }
 
+    // As wide as the dialog, so the text wraps and the fields stay inside it.
     ColumnLayout {
+        width: parent.width
         spacing: Config.spacingMedium
 
         Text {
@@ -203,9 +207,8 @@ Dialog {
             Layout.fillWidth: true
             spacing: Config.spacingMedium
 
-            Button {
+            CustomButton {
                 text: qsTr("Review Checks")
-                font.pixelSize: Config.fontSizeSmall
                 Layout.preferredHeight: 36
                 Layout.preferredWidth: 120
                 onClicked: {
@@ -216,24 +219,20 @@ Dialog {
 
             Item { Layout.fillWidth: true }
 
-            Button {
+            CustomButton {
                 text: qsTr("Cancel")
-                font.pixelSize: Config.fontSizeSmall
                 Layout.preferredHeight: 36
                 Layout.preferredWidth: 80
                 onClicked: root.reject()
             }
 
-            Button {
+            CustomButton {
                 id: overrideBtn
                 text: qsTr("Acknowledge & Arm")
-                font.pixelSize: Config.fontSizeSmall
-                font.bold: true
-                highlighted: true
+                variant: "danger"        // arming past failed checks
                 Layout.preferredHeight: 36
                 Layout.preferredWidth: 160
                 enabled: pilotNameField.text.trim().length > 0 && reasonField.text.trim().length > 0
-                palette.highlight: Colors.error
 
                 onClicked: {
                     var name = pilotNameField.text.trim()

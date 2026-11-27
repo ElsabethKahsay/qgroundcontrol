@@ -94,6 +94,7 @@ private slots:
     void testRecorderKeepsSpeedsAndModeChanges();
     void testRecordingStoppedIsNotADisarm();
     void testBatteryRefreshWithoutLabel();
+    void testDistanceCounterRestartedAtArm();
     void testIncrementVehicleFlightTimeUsesDeviceUid();
     void testHistoryVehicleKeyDoesNotMergeSysid();
     void testBackupBeforeMigration();
@@ -1749,6 +1750,45 @@ void DatabaseManagerTest::testStatsCountFlightWithUnknownAltitude()
     const QVariantMap history = db.queryFlights(0, QString(), QString(), QString(), 0,
                                                 QString(), QString(), QStringLiteral("date_desc"), 50);
     QCOMPARE(history.value(QStringLiteral("totalCount")).toInt(), 2);
+}
+
+// QGC restarts its flight-distance counter when the vehicle arms, which can be
+// just after the flight's first sample took the previous flight's total. The
+// second flight of a session then recorded 609 - 608 = 1 m for a 609 m flight.
+// A counter that goes down was restarted: the flight counts it from 0.
+void DatabaseManagerTest::testDistanceCounterRestartedAtArm()
+{
+    DatabaseManager &db = DatabaseManager::instance();
+    RecorderFixture f;
+    QVERIFY(f.init());
+    SessionRecorder rec(db);
+    f.wire(rec);
+    rec.connectionOpened(QStringLiteral("UID-R"), QStringLiteral("Flight"),
+                         QStringLiteral("Pilot"), QStringLiteral("1.0"));
+    f.sample = {24.0, 0.0};
+    f.sample.distanceM = 608.0;          // the previous flight's total, at the arm
+    rec.armed(start(QStringLiteral("gcs")));
+    QVERIFY(rec.flightId() > 0);
+    f.sample.distanceM = 40.0;           // restarted at the arm, 10 s later
+    f.clock.advance(10000);
+    rec.writeSummary();
+    f.sample.distanceM = 609.0;          // this flight's own distance at landing
+    f.clock.advance(200000);
+    rec.disarmed();
+    QCOMPARE(row(QStringLiteral("SELECT distance_flown_m FROM flights ORDER BY id DESC LIMIT 1"))
+                 .value(QStringLiteral("distance_flown_m")).toDouble(), 609.0);
+
+    // A counter that keeps counting (no restart): end minus start, as before.
+    f.sample.distanceM = 609.0;
+    rec.armed(start(QStringLiteral("gcs")));
+    f.sample.distanceM = 700.0;
+    f.clock.advance(10000);
+    rec.writeSummary();
+    f.sample.distanceM = 900.0;
+    f.clock.advance(60000);
+    rec.disarmed();
+    QCOMPARE(row(QStringLiteral("SELECT distance_flown_m FROM flights ORDER BY id DESC LIMIT 1"))
+                 .value(QStringLiteral("distance_flown_m")).toDouble(), 291.0);
 }
 
 // After each flight the selected pack's row is refreshed without a label (to

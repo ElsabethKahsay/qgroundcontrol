@@ -319,57 +319,6 @@ QString ExportHelper::formatVehicleProfileRow(const QJsonObject &o)
     return row.join(QLatin1Char(','));
 }
 
-QString ExportHelper::saveVehicleProfileCsv(const QString &baseName)
-{
-    QStringList vehicles = DatabaseManager::instance().listVehicles();
-    if (vehicles.isEmpty()) return {};
-
-    QString csv = QStringLiteral("deviceUid,friendlyName,autopilotType,airframeType,"
-                                 "firstSeen,lastSeen,totalFlightCount,totalFlightHours,identitySource\n");
-    for (const QString &uid : vehicles) {
-        QString v = DatabaseManager::instance().getVehicle(uid);
-        if (v.isEmpty()) continue;
-        QJsonObject o = QJsonDocument::fromJson(v.toUtf8()).object();
-        csv += formatVehicleProfileRow(o) + QStringLiteral("\n");
-    }
-
-    QString path = makePath(baseName, QStringLiteral("_vehicle_profiles.csv"));
-    QFile file(path);
-    if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate)) return {};
-    file.write(csv.toUtf8());
-    file.close();
-    return path;
-}
-
-QString ExportHelper::saveBatteryHistoryCsv(const QString &baseName, const QString &batterySerial)
-{
-    QString cycles = DatabaseManager::instance().getBatteryCycles(batterySerial, 100);
-    if (cycles.isEmpty() || cycles == QStringLiteral("[]")) return {};
-
-    QJsonArray arr = QJsonDocument::fromJson(cycles.toUtf8()).array();
-    QString csv = QStringLiteral("id,flightSessionId,capacityAtFullMah,voltageSagV,"
-                                 "restingVoltageV,cycleCount,recordedAt\n");
-    for (const QJsonValue &v : arr) {
-        QJsonObject o = v.toObject();
-        QStringList row;
-        row << QString::number(o.value(QStringLiteral("id")).toInt())
-            << QString::number(o.value(QStringLiteral("flightSessionId")).toInt())
-            << QString::number(o.value(QStringLiteral("capacityAtFullMah")).toDouble(), 'f', 1)
-            << QString::number(o.value(QStringLiteral("voltageSagV")).toDouble(), 'f', 3)
-            << QString::number(o.value(QStringLiteral("restingVoltageV")).toDouble(), 'f', 3)
-            << QString::number(o.value(QStringLiteral("cycleCount")).toInt())
-            << o.value(QStringLiteral("recordedAt")).toString();
-        csv += row.join(QStringLiteral(",")) + QStringLiteral("\n");
-    }
-
-    QString path = makePath(baseName, QStringLiteral("_battery_%1.csv").arg(batterySerial.simplified().replace(QRegularExpression(QStringLiteral("[^a-zA-Z0-9_-]")), QStringLiteral("_"))));
-    QFile file(path);
-    if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate)) return {};
-    file.write(csv.toUtf8());
-    file.close();
-    return path;
-}
-
 QString ExportHelper::generateHash(const QString &data)
 {
     QByteArray hash = QCryptographicHash::hash(data.toUtf8(), QCryptographicHash::Sha256);

@@ -35,7 +35,7 @@ Item {
 
     implicitWidth: btnCol.implicitWidth
     implicitHeight: btnCol.implicitHeight
-    enabled: hasVehicle
+    // Each button says when it is usable (most need a copter; Events does not).
 
     readonly property var _activeVehicle: QGroundControl.multiVehicleManager.activeVehicle
 
@@ -75,8 +75,8 @@ Item {
         color: {
             if (!isActiveBtn)      return Colors.surface
             if (isDanger) {
-                if (_btnMA.containsMouse) return Qt.rgba(0.85, 0.15, 0.15, 0.90)
-                return Qt.rgba(0.70, 0.10, 0.10, 0.82)
+                if (_btnMA.containsMouse) return Qt.lighter(Colors.errorFill, 1.15)
+                return Qt.rgba(Colors.errorFill.r, Colors.errorFill.g, Colors.errorFill.b, 0.85)
             }
             if (isChecked)         return Colors.teal
             if (_btnMA.containsMouse) return Colors.surfaceLight
@@ -84,7 +84,7 @@ Item {
         }
         border.color: {
             if (!isActiveBtn) return Colors.border
-            if (isDanger)     return Qt.rgba(1.0, 0.35, 0.35, 0.80)
+            if (isDanger)     return Colors.error
             if (isChecked)    return Colors.accentCyan
             if (_btnMA.containsMouse) return Colors.accentCyan
             return Qt.rgba(Colors.accentCyan.r, Colors.accentCyan.g, Colors.accentCyan.b, 0.38)
@@ -139,7 +139,7 @@ Item {
                 Text {
                     id: badgeTxt
                     anchors.centerIn: parent
-                    font.pointSize: ScreenTools.defaultFontPointSize * 0.75
+                    font.pointSize: ScreenTools.smallFontPointSize
                     font.weight:    Font.Bold
                     color:          Colors.dialogText
                     text: {
@@ -204,8 +204,28 @@ Item {
             enabled:  root.hasVehicle
         }
 
-        // FORK PATCH: the Events button is removed from the Fly view.
-        // EventLogPanel stays in FlyViewCustomLayer, unreachable, for later reuse.
+        // 5. Mission estimate: the same dialog as the preflight "Mission
+        // estimate" item (result, landing charge, each waypoint, reasons).
+        QuickButton {
+            objectName: "missionEstimateAction"
+            action:   "missionEstimate"
+            glyph:    "\uD83D\uDDFA\uFE0F"
+            label:    qsTr("Mission")
+            tooltip:  qsTr("Mission estimate: does the mission fit the battery?")
+            enabled:  root.hasVehicle
+        }
+
+        // 6. Events: the copter's messages and the GCS's own alerts (terrain,
+        // crash, stopped), kept across a lost link. Open without a copter too,
+        // so the history can be read after the link is gone.
+        QuickButton {
+            objectName: "eventsAction"
+            action:   "events"
+            glyph:    "\u2630"
+            label:    qsTr("Events")
+            tooltip:  qsTr("Messages and alerts from this session")
+            enabled:  true
+        }
 
         // ── Divider ────────────────────────────────────────────────────
         Rectangle {
@@ -285,8 +305,8 @@ Item {
         width:   modeToastRow.implicitWidth + ScreenTools.defaultFontPixelWidth * 3
         height:  ScreenTools.defaultFontPixelHeight * 2.2
         radius:  height / 2
-        color:   Qt.rgba(0.08, 0.55, 0.35, 0.93)
-        border.color: Qt.rgba(0.2, 1.0, 0.6, 0.55)
+        color:   Qt.rgba(Colors.successFill.r, Colors.successFill.g, Colors.successFill.b, 0.93)
+        border.color: Qt.rgba(Colors.success.r, Colors.success.g, Colors.success.b, 0.55)
         border.width: 1
         // Position below the button column, flush left
         x: 0
@@ -328,10 +348,10 @@ Item {
         width:   commandResultToastRow.implicitWidth + ScreenTools.defaultFontPixelWidth * 3
         height:  ScreenTools.defaultFontPixelHeight * 2.2
         radius:  height / 2
-        color:   root._commandResultConfirmed ? Qt.rgba(0.08, 0.55, 0.35, 0.93)
-                                          : Qt.rgba(0.70, 0.30, 0.10, 0.92)
-        border.color: root._commandResultConfirmed ? Qt.rgba(0.2, 1.0, 0.6, 0.55)
-                                               : Qt.rgba(1.0, 0.7, 0.3, 0.55)
+        color:   root._commandResultConfirmed ? Qt.rgba(Colors.successFill.r, Colors.successFill.g, Colors.successFill.b, 0.93)
+                                          : Qt.rgba(Colors.warningFill.r, Colors.warningFill.g, Colors.warningFill.b, 0.92)
+        border.color: root._commandResultConfirmed ? Qt.rgba(Colors.success.r, Colors.success.g, Colors.success.b, 0.55)
+                                               : Qt.rgba(Colors.warning.r, Colors.warning.g, Colors.warning.b, 0.55)
         border.width: 1
         x: 0
         y: modeToast.y + modeToast.height + ScreenTools.defaultFontPixelHeight * 0.4

@@ -117,6 +117,19 @@ void PreflightSettingsManager::setShowTelemetryOverlay(bool v)
     }
 }
 
+bool PreflightSettingsManager::showStockBatteryIndicator() const
+{
+    return m_settings.value("showStockBatteryIndicator", true).toBool();
+}
+
+void PreflightSettingsManager::setShowStockBatteryIndicator(bool v)
+{
+    if (v != showStockBatteryIndicator()) {
+        m_settings.setValue("showStockBatteryIndicator", v);
+        emit showStockBatteryIndicatorChanged();
+    }
+}
+
 QString PreflightSettingsManager::videoStreamUrlOverride() const
 {
     return m_settings.value("videoStreamUrlOverride", "").toString();

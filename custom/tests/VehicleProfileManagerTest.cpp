@@ -54,6 +54,11 @@ private slots:
     void testDisplaySocUsesGcsCount();
     void testCountedChargeStopsAtEmpty();
     void testChargeUnknownAfterJoin();
+    void testLowVoltageOverrulesTheCount();
+    void testTerrainWarningText();
+    void testFlightAlertNotMoving();
+    void testFlightAlertCrashText();
+    void testGroundAtPosition();
     void testMotorTableChargerPlausibleAgainstPackCapacity();
     void testBatteryReserveBounds();
     void testUsableAhStopsAtTheReserve();
@@ -284,6 +289,258 @@ void VehicleProfileManagerTest::testChargeUnknownAfterJoin()
     QCOMPARE(m.value(QStringLiteral("result")).toInt(), int(MissionAssess::CantAssess));
     QVERIFY(m.value(QStringLiteral("problem")).toString().contains(QStringLiteral("charge unknown (joined in flight)")));
     QVERIFY(!m.value(QStringLiteral("returnNow")).toBool());
+}
+
+// The pack held below its critical voltage is empty whatever was counted
+// (seen in SITL: a 20 Ah simulated pack set up as 40 Ah fell at "34 %, 308 min").
+// A short sag under full throttle does not count; once empty it stays so
+// until the next arm (a fresh hold).
+void VehicleProfileManagerTest::testLowVoltageOverrulesTheCount()
+{
+    using VPM = VehicleProfileManager;
+    VPM::LowVoltHold h;
+    QVERIFY(!VPM::lowVoltStep(h, 17.5, 18.0, 0));          // just went below
+    QVERIFY(!VPM::lowVoltStep(h, 17.0, 18.0, 9000));       // 9 s: still a sag
+    QVERIFY(!VPM::lowVoltStep(h, 18.4, 18.0, 9500));       // recovered: the hold restarts
+    QVERIFY(!VPM::lowVoltStep(h, 17.8, 18.0, 10000));
+    QVERIFY(!VPM::lowVoltStep(h, 17.8, 18.0, 19000));      // 9 s since the restart
+    QVERIFY(VPM::lowVoltStep(h, 17.8, 18.0, 20000));       // 10 s below: empty
+    QVERIFY(VPM::lowVoltStep(h, 19.5, 18.0, 21000));       // stays empty (rest after landing)
+
+    VPM::LowVoltHold none;
+    QVERIFY(!VPM::lowVoltStep(none, 0.0, 18.0, 0));        // no reading
+    QVERIFY(!VPM::lowVoltStep(none, 0.0, 18.0, 60000));
+    QVERIFY(!VPM::lowVoltStep(none, 2.5, 0.0, 0));         // no critical voltage known
+    QVERIFY(!VPM::lowVoltStep(none, 2.5, 0.0, 60000));
+    VPM::LowVoltHold collapsed;                            // the SITL pack: 2.5 V
+    QVERIFY(!VPM::lowVoltStep(collapsed, 2.52, 18.0, 0));
+    QVERIFY(VPM::lowVoltStep(collapsed, 2.52, 18.0, 10000));
+
+    QCOMPARE(VPM::critVoltsFor(18.0, 6), 18.0);            // BATT_CRT_VOLT set
+    QCOMPARE(VPM::critVoltsFor(0.0, 6), 18.0);             // else 3.0 V a cell
+    QCOMPARE(VPM::critVoltsFor(-1.0, 12), 36.0);
+    QCOMPARE(VPM::critVoltsFor(0.0, 0), 0.0);              // nothing known: off
+}
+
+// The Fly view's terrain banner: the lowest leg (below the ground or just
+// above it), how many others; nothing when no leg is too low.
+void VehicleProfileManagerTest::testTerrainWarningText()
+{
+    using VPM = VehicleProfileManager;
+    QVERIFY(VPM::terrainWarningText({}).isEmpty());
+    TerrainClearance::Low a; a.seq = 2; a.clearanceM = 8.0;
+    TerrainClearance::Low b; b.seq = 3; b.clearanceM = -12.0;
+    TerrainClearance::Low home; home.seq = -1; home.clearanceM = 15.0;
+    const QString todo = QStringLiteral("WHAT TO DO: raise the waypoint heights so the route clears the hills. If it is "
+                                        "already flying, climb higher now. Tap Mission to see which waypoints.");
+    QCOMPARE(VPM::terrainWarningText({a}),
+             QStringLiteral("ROUTE TOO LOW: on the way to waypoint 2 the drone passes only 8 m above the ground.\n"
+                            "The drone should stay at least 20 m above the ground.\n") + todo);
+    QCOMPARE(VPM::terrainWarningText({a, b, home}),
+             QStringLiteral("ROUTE TOO LOW: the drone would hit the ground on the way to waypoint 3 (12 m into the hill).\n"
+                            "2 other parts of the route also pass closer than 20 m to the ground.\n") + todo);
+    QCOMPARE(VPM::terrainWarningText({a, b}).split(QLatin1Char('\n')).at(1),
+             QStringLiteral("1 other part of the route also passes closer than 20 m to the ground."));
+    QVERIFY(VPM::terrainWarningText({home}).startsWith(
+        QStringLiteral("ROUTE TOO LOW: on the way home the drone passes only 15 m above the ground.")));
+}
+
+// Standing still in a mission (seen in SITL: a hill under the leg to item 4
+// at the mission's height; the copter sat on it, armed in AUTO, for minutes,
+// and RTL did not lift it off).
+void VehicleProfileManagerTest::testFlightAlertNotMoving()
+{
+    using namespace FlightAlert;
+    State s;
+    Input in;
+    in.armed = true;
+    in.mode = QStringLiteral("Auto");
+    in.altRelM = 50.0;
+    in.targetSeq = 4;
+    in.distM = 230.0;
+    in.clearanceM = -1.0;
+    in.throttlePct = 0.0;
+    in.homeDistM = 1240.0;
+    in.volts = 22.4;
+    in.socPct = 61;
+    in.lat = 9.0123456;
+    in.lon = 38.8123456;
+    in.nowMs = 1000;
+    QVERIFY(!step(s, in));                         // stopped: nothing yet
+    in.nowMs = 20999;
+    QVERIFY(!step(s, in));                         // 19.999 s
+    QVERIFY(s.text().isEmpty());
+    in.nowMs = 21000;
+    QVERIFY(step(s, in));                          // 20 s still
+    const QString t = s.text();
+    const QStringList lines = t.split(QLatin1Char('\n'));
+    QCOMPARE(lines.size(), 11);
+    QCOMPARE(lines[0], QStringLiteral("DRONE STOPPED at %1: it is on the ground and not flying on to waypoint 4")
+                           .arg(QDateTime::fromMSecsSinceEpoch(1000).toString(QStringLiteral("HH:mm:ss"))));
+    QCOMPARE(lines[1], QStringLiteral("Mode: AUTO (flying the mission)."));
+    QCOMPARE(lines[2], QStringLiteral("Where: on the way to waypoint 4 (still 230 m away), 50 m above the take-off "
+                                      "point, 1.2 km from home."));
+    QCOMPARE(lines[3], QStringLiteral("Battery: 22.4 V (61 %). Motors: barely turning."));
+    QCOMPARE(lines[4], QStringLiteral("Ground: the ground here is as high as the drone. It is sitting on the ground, "
+                                      "most likely on a hill."));
+    QCOMPARE(lines[5], QStringLiteral("Location (to find it): 9.012346, 38.812346"));
+    QCOMPARE(lines[6], QStringLiteral("WHAT TO DO:"));
+    // RTL is what a pilot tries first; on the ground it does nothing.
+    QCOMPARE(lines[7], QStringLiteral("• RTL and AUTO will NOT lift it off the ground. The drone thinks it has landed."));
+    QVERIFY2(lines[9].contains(QStringLiteral("switch to LOITER, push the throttle stick up")), qPrintable(lines[9]));
+    in.nowMs = 40000;
+    in.distM = 229.0;
+    QVERIFY(!step(s, in));                         // said once: the same text
+    QCOMPARE(s.text(), t);
+    in.groundSpeedMs = 3.0;                        // moving again: cleared
+    QVERIFY(step(s, in));
+    QVERIFY(s.text().isEmpty());
+
+    // Not a problem: hovering at the waypoint, loitering, landed, disarmed,
+    // or climbing/sinking in place.
+    State h;
+    Input at = in;
+    at.groundSpeedMs = 0.0;
+    at.distM = 5.0;                                // at the waypoint (a delay there)
+    at.nowMs = 0; step(h, at); at.nowMs = 60000; step(h, at);
+    QVERIFY(h.text().isEmpty());
+    State l;
+    Input loiter = at;
+    loiter.distM = 300.0;
+    loiter.mode = QStringLiteral("Loiter");
+    loiter.nowMs = 0; step(l, loiter); loiter.nowMs = 60000; step(l, loiter);
+    QVERIFY(l.text().isEmpty());
+    State c;
+    Input climb = loiter;
+    climb.mode = QStringLiteral("Auto");
+    climb.climbMs = 1.5;                           // a take-off straight up
+    climb.nowMs = 0; step(c, climb); climb.nowMs = 60000; step(c, climb);
+    QVERIFY(c.text().isEmpty());
+    State d;
+    Input off = loiter;
+    off.mode = QStringLiteral("RTL");
+    off.armed = false;
+    off.nowMs = 0; step(d, off); off.nowMs = 60000; step(d, off);
+    QVERIFY(d.text().isEmpty());
+    // RTL counts, to home; in the air the advice is to take over.
+    State r;
+    Input rtl = off;
+    rtl.armed = true;
+    rtl.targetSeq = -1;
+    rtl.clearanceM = qQNaN();
+    rtl.throttlePct = 40.0;
+    rtl.homeDistM = 300.0;
+    rtl.volts = 0.0;                               // not known: left out
+    rtl.lat = qQNaN();
+    rtl.nowMs = 0; step(r, rtl); rtl.nowMs = 25000; step(r, rtl);
+    const QStringList rl = r.text().split(QLatin1Char('\n'));
+    QCOMPARE(rl.size(), 8);
+    QVERIFY2(rl[0].endsWith(QStringLiteral(": it is not getting any closer to home")), qPrintable(rl[0]));
+    QCOMPARE(rl[1], QStringLiteral("Mode: RTL (coming home)."));
+    QCOMPARE(rl[2], QStringLiteral("Where: on the way home (still 300 m away), 50 m above the take-off point."));   // home said once
+    QCOMPARE(rl[3], QStringLiteral("Motors: 40 % power."));
+    QCOMPARE(rl[4], QStringLiteral("WHAT TO DO:"));
+    QCOMPARE(rl[5], QStringLiteral("• Take control with the remote: switch to LOITER."));
+    QVERIFY(!r.text().contains(QStringLiteral("Ground:")));
+    QVERIFY(!r.text().contains(QStringLiteral("Location")));
+}
+
+// A crash the copter reports is said with what it means, where it was, and
+// what to do; kept after it disarms, until the next arm.
+void VehicleProfileManagerTest::testFlightAlertCrashText()
+{
+    using namespace FlightAlert;
+    QVERIFY(isCrashText(QStringLiteral("Crash: Disarming")));
+    QVERIFY(isCrashText(QStringLiteral("Potential Thrust Loss (3)")));
+    QVERIFY(isCrashText(QStringLiteral("SIM Hit ground at 2.9 m/s")));
+    QVERIFY(isCrashText(QStringLiteral("Parachute: Released")));
+    QVERIFY(!isCrashText(QStringLiteral("Mission: 4 WP")));
+    QVERIFY(!isCrashText(QStringLiteral("Battery 1 is low 18.83V")));
+    QCOMPARE(crashMeaning(QStringLiteral("SIM Hit ground at 2.9 m/s")), QStringLiteral("it hit the ground"));
+    QCOMPARE(crashMeaning(QStringLiteral("Crash: Disarming")), QStringLiteral("it hit something or tipped over"));
+
+    State s;
+    Input in;
+    in.armed = true;
+    in.mode = QStringLiteral("Auto");
+    in.altRelM = 29.6;
+    in.targetSeq = 3;
+    in.distM = 120.0;
+    in.groundSpeedMs = 4.0;
+    in.climbMs = -2.5;
+    in.throttlePct = 100.0;
+    in.volts = 19.1;
+    in.socPct = 12;
+    in.homeDistM = 860.0;
+    in.lat = 9.0;
+    in.lon = 38.8;
+    in.nowMs = 0;
+    step(s, in);
+    noteText(s, in, QStringLiteral("Mission: 3 WP"));
+    QVERIFY(s.text().isEmpty());
+    in.nowMs = 3000;
+    noteText(s, in, QStringLiteral("Potential Thrust Loss (4)"));
+    const QString when = QDateTime::fromMSecsSinceEpoch(3000).toString(QStringLiteral("HH:mm:ss"));
+    QCOMPARE(s.text(), QStringLiteral("CRASH at %1: the motors could not hold it up (weak battery, a motor or "
+                                      "propeller problem, or too heavy)\n"
+                                      "The drone said: \"Potential Thrust Loss (4)\".\n"
+                                      "Mode: AUTO (flying the mission).\n"
+                                      "Where: on the way to waypoint 3 (still 120 m away), 30 m above the take-off "
+                                      "point, 860 m from home.\n"
+                                      "Battery: 19.1 V (12 %). Motors: at full power.\n"
+                                      "Moving: 4 m/s, coming down at 2.5 m/s.\n"
+                                      "Location (to find it): 9.000000, 38.800000\n"
+                                      "WHAT TO DO:\n"
+                                      "• Take control with the remote NOW: switch to LOITER or LAND.\n"
+                                      "• If it has come down, disarm it.")
+                           .arg(when));
+    // Later crash messages are added; where and when stay those of the first.
+    Input later = in;
+    later.nowMs = 9000;
+    later.altRelM = 0.0;
+    noteText(s, later, QStringLiteral("Crash: Disarming"));
+    noteText(s, later, QStringLiteral("Crash: Disarming"));       // the same one once
+    QVERIFY2(s.text().contains(QStringLiteral("\nThe drone said: \"Potential Thrust Loss (4)\", then "
+                                              "\"Crash: Disarming\".\n")), qPrintable(s.text()));
+    QVERIFY(s.text().startsWith(QStringLiteral("CRASH at %1: the motors could not hold it up").arg(when)));
+    QVERIFY(s.text().contains(QStringLiteral("30 m above the take-off point")));
+    // On the ground, the advice is to disarm and pick it up.
+    State g;
+    Input down = in;
+    down.clearanceM = 0.4;
+    step(g, down);
+    noteText(g, down, QStringLiteral("Crash: Disarming"));
+    QVERIFY2(g.text().contains(QStringLiteral("\nGround: the ground here is as high as the drone.")), qPrintable(g.text()));
+    QVERIFY2(g.text().endsWith(QStringLiteral("• Save the flight log before the next flight.")), qPrintable(g.text()));
+    in.armed = false;
+    in.nowMs = 15000;
+    step(s, in);
+    QVERIFY(s.text().startsWith(QStringLiteral("CRASH")));        // still there after the disarm
+    in.armed = true;
+    in.nowMs = 600000;
+    step(s, in);
+    QVERIFY(s.text().isEmpty());                                  // the next flight starts clean
+}
+
+// The terrain under a point on a mission leg, from that leg's profile.
+void VehicleProfileManagerTest::testGroundAtPosition()
+{
+    using namespace TerrainClearance;
+    Leg l;
+    l.fromLat = 9.0; l.fromLon = 38.8;
+    l.toLat = 9.0; l.toLon = 38.8 + 0.01;          // about 1.1 km east
+    Profile p;
+    p.ok = true;
+    p.heights = {2600.0, 2620.0, 2640.0, 2660.0, 2680.0, 2700.0};
+    p.spacingM = p.finalSpacingM = l.lengthM() / 5.0;
+    QHash<QString, Profile> profiles{{l.key(), p}};
+    const QVector<Leg> legs{l};
+    QCOMPARE(groundAt(legs, profiles, 9.0, 38.8), 2600.0);
+    QVERIFY(std::fabs(groundAt(legs, profiles, 9.0, 38.805) - 2650.0) < 1.0);       // halfway
+    QVERIFY(std::fabs(groundAt(legs, profiles, 9.0002, 38.805) - 2650.0) < 1.0);    // 22 m off the line
+    QVERIFY(std::isnan(groundAt(legs, profiles, 9.001, 38.805)));                   // 110 m off: not on it
+    QVERIFY(std::isnan(groundAt(legs, profiles, 9.0, 38.79)));                      // before its start
+    QVERIFY(std::isnan(groundAt(legs, {}, 9.0, 38.805)));                           // no terrain
 }
 
 // Battery reserve should be clamped to valid range

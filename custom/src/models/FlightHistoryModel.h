@@ -52,14 +52,9 @@ public:
     Q_INVOKABLE void nextPage();
     Q_INVOKABLE void prevPage();
     Q_INVOKABLE void goToPage(int page);
-    /// Entry point used by the flight history page: sets the vehicle key
-    /// filter and reloads. An empty key shows every vehicle.
-    Q_INVOKABLE void loadForVehicle(const QString &vehicleKey) { setFilterVehicleKey(vehicleKey); }
     /// Full flight record + sub-records (checks, events, tests, compliance)
     /// assembled for the detail panel.
     Q_INVOKABLE QVariantMap getFlightDetail(int flightId);
-    /// Backwards-compatible alias: returns just the flights row.
-    Q_INVOKABLE QVariantMap getFlightData(int flightId);
 
     int totalCount() const { return m_totalCount; }
     int pageSize() const { return m_pageSize; }

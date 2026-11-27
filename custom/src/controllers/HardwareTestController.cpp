@@ -447,42 +447,6 @@ int HardwareTestController::motorFeedback(int motorIndex) const
     return static_cast<int>(_feedbackPwm[channel - 1]);
 }
 
-double HardwareTestController::targetThrottle(int motorIndex) const
-{
-    int idx = motorIndex - 1;
-    if (idx < 0 || idx >= _targetThrottle.size()) return kDefaultThrottlePct;
-    return _targetThrottle[idx];
-}
-
-int HardwareTestController::motorDuration(int motorIndex) const
-{
-    int idx = motorIndex - 1;
-    if (idx < 0 || idx >= _motorDuration.size()) return kDefaultDurationSec;
-    return _motorDuration[idx];
-}
-
-void HardwareTestController::setTargetThrottle(int motorIndex, double pct)
-{
-    int idx = motorIndex - 1;
-    if (idx < 0 || idx >= _targetThrottle.size()) return;
-    double clamped = qBound(0.0, pct, static_cast<double>(kMaxThrottlePct));
-    if (!qFuzzyCompare(_targetThrottle[idx], clamped)) {
-        _targetThrottle[idx] = clamped;
-        emit targetThrottleChanged(motorIndex, clamped);
-    }
-}
-
-void HardwareTestController::setMotorDuration(int motorIndex, int sec)
-{
-    int idx = motorIndex - 1;
-    if (idx < 0 || idx >= _motorDuration.size()) return;
-    int clamped = qBound(1, sec, 10);
-    if (_motorDuration[idx] != clamped) {
-        _motorDuration[idx] = clamped;
-        emit motorDurationChanged(motorIndex, clamped);
-    }
-}
-
 // ── Motor position label ────────────────────────────────────────────────
 
 QString HardwareTestController::_positionForMotor(int motorIndex, int totalCount)
@@ -1500,14 +1464,6 @@ QString HardwareTestController::testBlockedReason() const
     return QString();
 }
 
-void HardwareTestController::resetMotorState(int motorIndex)
-{
-    int idx = motorIndex - 1;
-    if (idx >= 0 && idx < _state.size()) {
-        _setMotorState(idx, Idle);
-    }
-}
-
 void HardwareTestController::resetAll()
 {
     for (int i = 0; i < _state.size(); ++i)
@@ -1603,11 +1559,6 @@ void HardwareTestController::_logTestResult(int motorIndex, int thrPct,
 // loaded from a HardwareTestProfile JSON file.  Each step is followed by
 // a feedback verification check before advancing to the next step.
 
-QVariant HardwareTestController::sequenceCompleted() const
-{
-    return _sequenceCompleted ? QVariant(true) : QVariant();
-}
-
 /// Generates a hardcoded servo sweep sequence for servos 1–4.
 /// Each servo is driven through 1200 → 1500 → 1800 → 1500 → 1200 µs
 /// with 800 ms hold time and 200 ms settle time per position.
@@ -1639,37 +1590,6 @@ void HardwareTestController::runServoSweep()
     _startTest();
 }
 
-/// Loads a HardwareTestProfile from a JSON file and starts the test sequence.
-/// Detects whether all steps are motor tests (to set _isMotorTest flag).
-/// Returns false if the file can't be loaded or fails validation.
-bool HardwareTestController::runProfile(const QString &filePath)
-{
-    if (_running) {
-        qCDebug(hardwareTestLog) << "Cannot load profile while test is running";
-        return false;
-    }
-    QString error;
-    HardwareTestProfile profile = HardwareTestProfile::loadFromJsonFile(filePath, &error);
-    if (!profile.isValid()) {
-        _lastError = QStringLiteral("Failed to load profile: %1").arg(error);
-        emit lastErrorMessageChanged();
-        return false;
-    }
-    _profileName = profile.profileName;
-    _profileSteps = profile.steps;
-    _isMotorTest = false;
-    bool allMotor = true;
-    for (const TestStep &step : _profileSteps) {
-        if (step.testType != QStringLiteral("motor")) {
-            allMotor = false;
-            break;
-        }
-    }
-    _isMotorTest = allMotor;
-    _startTest();
-    return true;
-}
-
 void HardwareTestController::abortSequence()
 {
     if (!_running) return;
@@ -1685,7 +1605,6 @@ void HardwareTestController::_startTest()
         _feedbackPwm[i] = 0;
     _running = true;
     _allPassed = true;
-    _sequenceCompleted = false;
     _currentStep = 0;
     _lastError.clear();
     _progress = 0.0;
@@ -1782,7 +1701,6 @@ void HardwareTestController::_finishTest(bool passed, const QString &error)
 {
     _running = false;
     _allPassed = passed;
-    _sequenceCompleted = true;
     _lastError = error;
     _progress = 1.0;
     emit isRunningChanged();

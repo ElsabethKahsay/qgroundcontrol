@@ -87,9 +87,7 @@ public:
     /// all converge on this single source of truth).  Pass nullptr on disconnect.
     void setVehicle(QObject *vehicle);
 
-    Q_INVOKABLE void onVehicleConnected();
     Q_INVOKABLE void setMode(const QString &mode);
-    Q_INVOKABLE void requestForm();
     Q_INVOKABLE void cancelForm();
     Q_INVOKABLE void startTrainingSession();
     Q_INVOKABLE void startTestingSession();
@@ -97,7 +95,6 @@ public:
     Q_INVOKABLE void startFlightSession(const QString &purpose,
                                         const QString &location,
                                         const QString &notes);
-    Q_INVOKABLE void onPreFlightComplete();
     Q_INVOKABLE void closeSession();
     /// Let the recorder use this form's open row as the recorded flight.
     bool adoptHistoryRow(int flightSessionId);
@@ -107,9 +104,6 @@ public:
     void onDisarmedWithStats(double maxAltitude, double minBatteryV, double maxBatteryV, int modeChanges,
                              double maxGroundSpeedMs = 0.0, double maxVerticalSpeedMs = 0.0,
                              double distanceFlownM = 0.0, double avgBatteryV = 0.0);
-    void onFlightModeChanged(const QString &mode);
-    void onCheckDegraded(const QString &checkId, const QString &newStatus);
-    void onBatteryWarning(double voltageV, bool isCritical);
     void recordCheckResult(const QString &checkId, const QString &category,
                            bool isPostFlight, const QString &status,
                            const QString &message, int confirmedBy = -1);
@@ -132,7 +126,6 @@ signals:
 private:
     void _setState(SessionState s);
     void _setMode(SessionMode m);
-    QDateTime _sessionStartTime() const;
     void _onVehicleArmedChanged(bool armed);
     void _onVehicleDestroyed();
 

@@ -6,6 +6,7 @@ import QtPositioning
 
 import QGroundControl.Controls
 import com.uav.preflight 1.0
+import cpts 1.0
 
 // ── Airspace Compliance System ──────────────────────────────────────────────
 // Persistent knowledge base of known restricted airspace (no-fly zones).
@@ -243,7 +244,7 @@ AnalyzePage {
 
                     Text {
                         text: root._noticeIsError ? "✕" : "⚠"
-                        font.pixelSize: 14
+                        font.pixelSize: Config.fontSizeDialog
                         font.bold: true
                         color: root._noticeIsError ? Colors.error : Colors.warning
                     }
@@ -381,7 +382,7 @@ AnalyzePage {
                                 Text {
                                     id: clearSearchBtn
                                     anchors.right: parent.right
-                                    anchors.rightMargin: 6
+                                    anchors.rightMargin: Config.spacingSmall
                                     anchors.verticalCenter: parent.verticalCenter
                                     text: "✕"
                                     font.pixelSize: 12
@@ -508,7 +509,7 @@ AnalyzePage {
                                 Layout.fillWidth: true
                                 Layout.fillHeight: true
                                 clip: true
-                                spacing: 4
+                                spacing: Config.spacingSmall
 
                                 model: NoFlyZoneModel
 
@@ -555,7 +556,7 @@ AnalyzePage {
                                         Rectangle {
                                             Layout.preferredWidth: 12
                                             Layout.preferredHeight: 12
-                                            radius: 6
+                                            radius: height / 2
                                             color: active ? Colors.success : Colors.textDisabled
                                             Layout.alignment: Qt.AlignHCenter
                                         }
@@ -712,26 +713,10 @@ AnalyzePage {
                                 Layout.fillWidth: true
                             }
 
-                            Rectangle {
+                            CustomButton {
                                 Layout.preferredHeight: 30
-                                Layout.preferredWidth: addHereTxt.implicitWidth + Config.spacingMedium * 2
-                                radius: Config.radiusSmall
-                                color: root._addZoneMode ? Colors.warning : Colors.surfaceLight
-                                border.color: root._addZoneMode ? Colors.warning : Colors.border
-                                border.width: 1
-                                Text {
-                                    id: addHereTxt
-                                    anchors.centerIn: parent
-                                    text: root._addZoneMode ? "Click map to place zone…" : "+ Add zone here"
-                                    font.pixelSize: Config.fontSizeSmall
-                                    font.bold: true
-                                    color: root._addZoneMode ? Colors.background : Colors.textPrimary
-                                }
-                                MouseArea {
-                                    anchors.fill: parent
-                                    cursorShape: Qt.PointingHandCursor
-                                    onClicked: root._addZoneMode = !root._addZoneMode
-                                }
+                                text: root._addZoneMode ? "Click map to place zone…" : "+ Add zone here"
+                                onClicked: root._addZoneMode = !root._addZoneMode
                             }
                         }
 
@@ -786,7 +771,7 @@ AnalyzePage {
                                             id: zoneTagBg
                                             implicitWidth: zoneTagCol.implicitWidth + 14
                                             implicitHeight: zoneTagCol.implicitHeight + 8
-                                            radius: 6
+                                            radius: Config.radiusMedium
                                             color: Qt.rgba(Colors.background.r, Colors.background.g, Colors.background.b, 0.89)
                                             border.color: root.reasonColor(reason)
                                             border.width: 1.5
@@ -796,23 +781,23 @@ AnalyzePage {
                                                 anchors.centerIn: parent
                                                 spacing: 2
                                                 Row {
-                                                    spacing: 4
+                                                    spacing: Config.spacingSmall
                                                     anchors.horizontalCenter: parent.horizontalCenter
                                                     Rectangle {
-                                                        width: 8; height: 8; radius: 4
+                                                        width: 8; height: 8; radius: height / 2
                                                         color: root.reasonColor(reason)
                                                         anchors.verticalCenter: parent.verticalCenter
                                                     }
                                                     Text {
                                                         text: name
-                                                        font.pixelSize: 11
+                                                        font.pixelSize: Config.fontSizeSmall
                                                         font.bold: true
                                                         color: Colors.textPrimary
                                                     }
                                                 }
                                                 Text {
                                                     text: reason + " • " + (radiusM >= 1000 ? (radiusM/1000).toFixed(1) + " km" : radiusM.toFixed(0) + " m")
-                                                    font.pixelSize: 9
+                                                    font.pixelSize: Config.fontSizeSmall
                                                     color: Colors.textSecondary
                                                     anchors.horizontalCenter: parent.horizontalCenter
                                                 }
@@ -964,11 +949,11 @@ AnalyzePage {
                                     Repeater {
                                         model: ["Regulatory", "Obstacle", "Restricted", "Temporary", "Other"]
                                         Row {
-                                            spacing: 4
+                                            spacing: Config.spacingSmall
                                             Rectangle {
                                                 width: 10
                                                 height: 10
-                                                radius: 5
+                                                radius: height / 2
                                                 color: root.reasonColor(modelData)
                                                 anchors.verticalCenter: parent.verticalCenter
                                             }
@@ -1014,7 +999,7 @@ AnalyzePage {
 
                                 Text {
                                     text: NoFlyZoneModel.complianceChecked ? "✓" : "⚠"
-                                    font.pixelSize: 18
+                                    font.pixelSize: Config.fontSizeH3
                                     color: NoFlyZoneModel.complianceChecked ? Colors.success : Colors.warning
                                 }
                                 Text {
@@ -1096,7 +1081,7 @@ AnalyzePage {
                                         Rectangle {
                                             width: 10
                                             height: 10
-                                            radius: 5
+                                            radius: height / 2
                                             color: root.reasonColor("Restricted")
                                             Layout.alignment: Qt.AlignVCenter
                                         }
@@ -1225,11 +1210,12 @@ AnalyzePage {
                             Layout.fillWidth: true
                             Layout.fillHeight: true
                             clip: true
-                            spacing: 4
+                            spacing: Config.spacingSmall
 
                             model: root.filteredComplianceRows()
 
                             delegate: Rectangle {
+                                id: complianceRow
                                 width: complianceList.width
                                 height: 34
                                 radius: Config.radiusSmall
@@ -1275,7 +1261,7 @@ AnalyzePage {
                                         text: modelData.result
                                         font.pixelSize: Config.fontSizeSmall
                                         font.bold: true
-                                        color: delegate.resultColor(modelData.result)
+                                        color: complianceRow.resultColor(modelData.result)
                                         Layout.preferredWidth: 80
                                     }
                                     Text {
@@ -1583,42 +1569,14 @@ AnalyzePage {
                 border.width: 1
             }
 
-            Button {
+            CustomButton {
                 text: qsTr("Cancel")
-                font.pixelSize: Config.fontSizeBody
-                contentItem: Text {
-                    text: "Cancel"
-                    color: Colors.textSecondary
-                    font.pixelSize: Config.fontSizeBody
-                    horizontalAlignment: Text.AlignHCenter
-                    verticalAlignment: Text.AlignVCenter
-                }
-                background: Rectangle {
-                    color: Colors.surfaceLight
-                    radius: Config.radiusSmall
-                    border.color: Colors.border
-                    border.width: 1
-                }
                 onClicked: zoneDialog.close()
             }
-            Button {
+            CustomButton {
+                variant: "primary"
                 text: qsTr("Save")
-                font.pixelSize: Config.fontSizeBody
                 enabled: zoneDialog._valid
-                contentItem: Text {
-                    text: "Save"
-                    color: zoneDialog._valid ? Colors.background : Colors.textDisabled
-                    font.pixelSize: Config.fontSizeBody
-                    font.bold: true
-                    horizontalAlignment: Text.AlignHCenter
-                    verticalAlignment: Text.AlignVCenter
-                }
-                background: Rectangle {
-                    color: zoneDialog._valid ? Colors.accent : Colors.surfaceLight
-                    radius: Config.radiusSmall
-                    border.color: zoneDialog._valid ? Colors.accent : Colors.border
-                    border.width: 1
-                }
                 onClicked: {
                     var ok;
                     if (zoneDialog._isEdit) {
@@ -1702,41 +1660,13 @@ AnalyzePage {
                 border.width: 1
             }
 
-            Button {
+            CustomButton {
                 text: qsTr("Cancel")
-                font.pixelSize: Config.fontSizeBody
-                contentItem: Text {
-                    text: "Cancel"
-                    color: Colors.textSecondary
-                    font.pixelSize: Config.fontSizeBody
-                    horizontalAlignment: Text.AlignHCenter
-                    verticalAlignment: Text.AlignVCenter
-                }
-                background: Rectangle {
-                    color: Colors.surfaceLight
-                    radius: Config.radiusSmall
-                    border.color: Colors.border
-                    border.width: 1
-                }
                 onClicked: deleteConfirmDialog.close()
             }
-            Button {
+            CustomButton {
+                variant: "danger"
                 text: qsTr("Delete")
-                font.pixelSize: Config.fontSizeBody
-                contentItem: Text {
-                    text: "Delete"
-                    color: Colors.background
-                    font.pixelSize: Config.fontSizeBody
-                    font.bold: true
-                    horizontalAlignment: Text.AlignHCenter
-                    verticalAlignment: Text.AlignVCenter
-                }
-                background: Rectangle {
-                    color: Colors.error
-                    radius: Config.radiusSmall
-                    border.color: Colors.error
-                    border.width: 1
-                }
                 onClicked: {
                     if (NoFlyZoneModel.removeZone(deleteConfirmDialog._zoneId)) {
                         root._selectedZoneId = -1;
@@ -1948,42 +1878,14 @@ AnalyzePage {
                 border.width: 1
             }
 
-            Button {
+            CustomButton {
                 text: qsTr("Cancel")
-                font.pixelSize: Config.fontSizeBody
-                contentItem: Text {
-                    text: "Cancel"
-                    color: Colors.textSecondary
-                    font.pixelSize: Config.fontSizeBody
-                    horizontalAlignment: Text.AlignHCenter
-                    verticalAlignment: Text.AlignVCenter
-                }
-                background: Rectangle {
-                    color: Colors.surfaceLight
-                    radius: Config.radiusSmall
-                    border.color: Colors.border
-                    border.width: 1
-                }
                 onClicked: ackDialog.close()
             }
-            Button {
+            CustomButton {
+                variant: "primary"
                 text: qsTr("Acknowledge")
-                font.pixelSize: Config.fontSizeBody
                 enabled: ackReasonField.text.trim().length > 0 && root._zoneCheck !== null
-                contentItem: Text {
-                    text: "Acknowledge"
-                    color: enabled ? Colors.background : Colors.textDisabled
-                    font.pixelSize: Config.fontSizeBody
-                    font.bold: true
-                    horizontalAlignment: Text.AlignHCenter
-                    verticalAlignment: Text.AlignVCenter
-                }
-                background: Rectangle {
-                    color: enabled ? Colors.warning : Colors.surfaceLight
-                    radius: Config.radiusSmall
-                    border.color: enabled ? Colors.warning : Colors.border
-                    border.width: 1
-                }
                 onClicked: {
                     if (root._zoneCheck.acknowledgeZone(ackDialog._zoneId, ackReasonField.text.trim()))
                         ackDialog.close();
@@ -2179,7 +2081,7 @@ AnalyzePage {
             // Override reason (required only if Conflict + proceed)
             ColumnLayout {
                 Layout.fillWidth: true
-                spacing: 4
+                spacing: Config.spacingSmall
                 RowLayout {
                     Layout.fillWidth: true
                     spacing: Config.spacingSmall
@@ -2226,42 +2128,14 @@ AnalyzePage {
                 border.width: 1
             }
 
-            Button {
+            CustomButton {
                 text: qsTr("Cancel")
-                font.pixelSize: Config.fontSizeBody
-                contentItem: Text {
-                    text: "Cancel"
-                    color: Colors.textSecondary
-                    font.pixelSize: Config.fontSizeBody
-                    horizontalAlignment: Text.AlignHCenter
-                    verticalAlignment: Text.AlignVCenter
-                }
-                background: Rectangle {
-                    color: Colors.surfaceLight
-                    radius: Config.radiusSmall
-                    border.color: Colors.border
-                    border.width: 1
-                }
                 onClicked: complianceDialog.close()
             }
-            Button {
+            CustomButton {
+                variant: "primary"
                 text: qsTr("Submit & Mark Checked")
-                font.pixelSize: Config.fontSizeBody
                 enabled: complianceDialog._canSubmit
-                contentItem: Text {
-                    text: "Submit & Mark Checked"
-                    color: complianceDialog._canSubmit ? Colors.background : Colors.textDisabled
-                    font.pixelSize: Config.fontSizeBody
-                    font.bold: true
-                    horizontalAlignment: Text.AlignHCenter
-                    verticalAlignment: Text.AlignVCenter
-                }
-                background: Rectangle {
-                    color: complianceDialog._canSubmit ? Colors.accent : Colors.surfaceLight
-                    radius: Config.radiusSmall
-                    border.color: complianceDialog._canSubmit ? Colors.accent : Colors.border
-                    border.width: 1
-                }
                 onClicked: {
                     var ok = NoFlyZoneModel.submitCompliance(resultCombo.currentText, notesField.text.trim(), overrideField.text.trim());
                     if (ok)

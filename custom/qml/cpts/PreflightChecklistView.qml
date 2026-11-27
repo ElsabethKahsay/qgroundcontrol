@@ -64,8 +64,7 @@ Rectangle {
 
     // ── Vehicle-type aware "Next → Gimbal Test" flow ───────────────────────
     // The Gimbal test page is hosted inline (see gimbalOverlay at the bottom of
-    // this file) rather than pushed on a page stack: Config.navigatePush() is a
-    // no-op in this build because the root window exposes no mainStackView.
+    // this file): the app has no page stack to push it onto.
     property string _leftView: "checklist"   // "checklist" | "gimbal"
 
     // Mirrors GimbalTest.qml: multirotors carry no servos / control surfaces.
@@ -104,7 +103,7 @@ Rectangle {
             Layout.leftMargin: Config.spacingMedium
             Layout.rightMargin: Config.spacingMedium
             Layout.topMargin: Config.spacingSmall
-            radius: 10
+            radius: Config.radiusLarge
             visible: _total > 0
 
             gradient: Gradient {
@@ -116,8 +115,8 @@ Rectangle {
 
             RowLayout {
                 anchors.fill: parent
-                anchors.leftMargin: 16; anchors.rightMargin: 12
-                spacing: 16
+                anchors.leftMargin: Config.spacingLarge; anchors.rightMargin: Config.spacingLarge
+                spacing: Config.spacingLarge
 
                 // Pass count
                 ColumnLayout {
@@ -160,14 +159,14 @@ Rectangle {
 
                 // Circular progress indicator
                 Rectangle {
-                    width: 36; height: 36; radius: 18
+                    width: 36; height: 36; radius: height / 2
                     color: "transparent"
                     border.color: Colors.accent; border.width: 2
 
                     Text {
                         anchors.centerIn: parent
                         text: _pct + "%"
-                        font.pixelSize: 11; font.bold: true; color: Colors.accent
+                        font.pixelSize: Config.fontSizeSmall; font.bold: true; color: Colors.accent
                     }
                 }
             }
@@ -203,10 +202,11 @@ Rectangle {
             Column {
                 id: operatorCol
                 anchors.fill: parent
-                spacing: 8
-                padding: 12
+                spacing: Config.spacingMedium
+                padding: Config.spacingLarge
 
                 Label {
+                    color: Colors.textPrimary
                     text: qsTr("Who is conducting this preflight?")
                     font.pixelSize: Config.fontSizeH3
                     font.bold: true
@@ -214,7 +214,7 @@ Rectangle {
 
                 // Pilot / trainee and instructor names + role + Confirm on a single row
                 Row {
-                    spacing: 8
+                    spacing: Config.spacingMedium
                     TextField {
                         id: operatorFirstField
                         placeholderText: qsTr("First name")
@@ -248,11 +248,10 @@ Rectangle {
                         currentIndex: FlightSession.isTraining ? 1 : 0
                         font.pixelSize: Config.fontSizeBody
                     }
-                    Button {
+                    CustomButton {
                         id: confirmOperatorButton
                         text: qsTr("Confirm")
                         anchors.verticalCenter: parent.verticalCenter
-                        font.pixelSize: Config.fontSizeBody
                         enabled: operatorFirstField.text.trim().length > 0
                             && operatorLastField.text.trim().length > 0
                             && (!FlightSession.isTraining
@@ -288,8 +287,9 @@ Rectangle {
 
                 Row {
                     visible: OperatorManager.operators.length > 0
-                    spacing: 8
+                    spacing: Config.spacingMedium
                     Label {
+                        color: Colors.textSecondary
                         text: qsTr("or returning operator:")
                         font.pixelSize: Config.fontSizeBody
                         anchors.verticalCenter: parent.verticalCenter
@@ -351,7 +351,7 @@ Rectangle {
                         readonly property real contentWidth: scrollCol.width - Config.spacingMedium * 2
 
                         width: scrollCol.width
-                        spacing: 6
+                        spacing: Config.spacingSmall
                         visible: catCount > 0
 
                         // Category header
@@ -406,7 +406,7 @@ Rectangle {
                             Flow {
                                 id: cardFlow
                                 width: gridHost.width
-                                spacing: 6
+                                spacing: Config.spacingSmall
 
                                 Repeater {
                                     model: modelObj
@@ -455,7 +455,10 @@ Rectangle {
                                         property bool expanded: root._expandedChecks[checkId] === true
                                         readonly property int collapsedH: isManual || isAction ? 84 : 64
                                         property string _checkTime: ""
-                                        height: isMotorSpinCheck ? (motorPanelLoader.item ? motorPanelLoader.item.implicitHeight + 10 : collapsedH) : (expanded ? expandedCol.implicitHeight + 10 : collapsedH)
+                                        // Tall enough for what it shows (a wrapped instruction and
+                                        // its button), never shorter than the usual card.
+                                        height: isMotorSpinCheck ? (motorPanelLoader.item ? motorPanelLoader.item.implicitHeight + 10 : collapsedH)
+                                                                 : Math.max(expanded ? 0 : collapsedH, expandedCol.implicitHeight + 10)
                                     ToolTip {
                                         visible: tooltipMa.containsMouse
                                         text: "ID: " + checkId + "\nType: " + _engine.typeNames[type]
@@ -497,13 +500,13 @@ Rectangle {
                                         anchors.top: parent.top
                                         anchors.left: parent.left
                                         anchors.right: parent.right
-                                        anchors.margins: 8
-                                        spacing: 4
+                                        anchors.margins: Config.spacingMedium
+                                        spacing: Config.spacingSmall
 
                                         // Row 1: icon + label + badge + chevron
                                         RowLayout {
                                             Layout.fillWidth: true
-                                            spacing: 6
+                                            spacing: Config.spacingSmall
 
                                             Text {
                                                 text: status === 1 ? "\u2713"
@@ -537,7 +540,7 @@ Rectangle {
                                                     anchors.centerIn: parent
                                                     text: "PASS"
                                                     color: Colors.background
-                                                    font.pixelSize: 11
+                                                    font.pixelSize: Config.fontSizeSmall
                                                     font.bold: true
                                                 }
                                             }
@@ -551,7 +554,7 @@ Rectangle {
                                                     anchors.centerIn: parent
                                                     text: "FAIL"
                                                     color: Colors.background
-                                                    font.pixelSize: 11
+                                                    font.pixelSize: Config.fontSizeSmall
                                                     font.bold: true
                                                 }
                                             }
@@ -565,14 +568,14 @@ Rectangle {
                                                     anchors.centerIn: parent
                                                     text: "WARN"
                                                     color: Colors.background
-                                                    font.pixelSize: 11
+                                                    font.pixelSize: Config.fontSizeSmall
                                                     font.bold: true
                                                 }
                                             }
 
                                             Text {
                                                 text: checkItem.expanded ? "\u25B2" : "\u25BC"
-                                                font.pixelSize: 9
+                                                font.pixelSize: Config.fontSizeSmall
                                                 color: Colors.textSecondary
                                             }
                                         }
@@ -584,16 +587,17 @@ Rectangle {
                                             text: message
                                             font.pixelSize: Config.fontSizeBody
                                             color: Colors.textSecondary
+                                            wrapMode: Text.Wrap
                                             elide: Text.ElideRight
-                                            maximumLineCount: 1
-                                            Layout.leftMargin: 20
+                                            maximumLineCount: 3      // the whole instruction, on up to three lines
+                                            Layout.leftMargin: Config.spacingXLarge
                                         }
 
                                         // GCS-failsafe policy: chosen per airframe and stored
                                         // in check_config; the GCS never writes the FC parameter.
                                         ColumnLayout {
                                             Layout.fillWidth: true
-                                            Layout.leftMargin: 20
+                                            Layout.leftMargin: Config.spacingXLarge
                                             spacing: 3
                                             visible: isGcsFailsafeCheck && checkItem.expanded
 
@@ -606,12 +610,11 @@ Rectangle {
 
                                             RowLayout {
                                                 Layout.fillWidth: true
-                                                spacing: 6
-                                                Button {
+                                                spacing: Config.spacingSmall
+                                                CustomButton {
                                                     text: checkObject && checkObject.policy === "rc_primary"
                                                           ? qsTr("RC primary ✓") : qsTr("RC primary")
                                                     highlighted: checkObject && checkObject.policy === "rc_primary"
-                                                    font.pixelSize: Config.fontSizeSmall
                                                     Layout.preferredHeight: 28
                                                     onClicked: {
                                                         if (checkObject)
@@ -629,12 +632,11 @@ Rectangle {
 
                                             RowLayout {
                                                 Layout.fillWidth: true
-                                                spacing: 6
-                                                Button {
+                                                spacing: Config.spacingSmall
+                                                CustomButton {
                                                     text: checkObject && checkObject.policy === "telemetry_primary"
                                                           ? qsTr("Telemetry primary ✓") : qsTr("Telemetry primary")
                                                     highlighted: checkObject && checkObject.policy === "telemetry_primary"
-                                                    font.pixelSize: Config.fontSizeSmall
                                                     Layout.preferredHeight: 28
                                                     onClicked: {
                                                         if (checkObject)
@@ -660,7 +662,7 @@ Rectangle {
                                             ColumnLayout {
                                                 id: actionRow
                                                 width: parent.width
-                                                spacing: 4
+                                                spacing: Config.spacingSmall
 
                                                 Text {
                                                     Layout.fillWidth: true
@@ -668,50 +670,35 @@ Rectangle {
                                                     text: message
                                                     font.pixelSize: Config.fontSizeBody
                                                     color: Colors.textSecondary
+                                                    wrapMode: Text.Wrap
                                                     elide: Text.ElideRight
-                                                    maximumLineCount: 1
-                                                    Layout.leftMargin: 20
+                                                    maximumLineCount: 3      // the whole instruction, on up to three lines
+                                                    Layout.leftMargin: Config.spacingXLarge
                                                 }
 
-                                                Rectangle {
+                                                CustomButton {
                                                     id: manualBtn
                                                     visible: isManual
                                                     Layout.fillWidth: true
                                                     Layout.preferredHeight: 32
-                                                    Layout.leftMargin: 12
-                                                    Layout.rightMargin: 12
-                                                    radius: Config.radiusSmall
-                                                    color: status === 1 ? Colors.success : Colors.surface
-                                                    border.color: status === 1 ? Colors.success : Colors.border
-                                                    border.width: 1
-
-                                                    Text {
-                                                        anchors.centerIn: parent
-                                                        text: actionButtonText.length > 0 ? actionButtonText : "Mark as Checked"
-                                                        font.pixelSize: Config.fontSizeBody
-                                                        font.bold: status === 1
-                                                        color: status === 1 ? Colors.background : Colors.textPrimary
+                                                    Layout.leftMargin: Config.spacingLarge
+                                                    Layout.rightMargin: Config.spacingLarge
+                                                    text: actionButtonText.length > 0 ? actionButtonText : "Mark as Checked"
+                                                    onClicked: {
+                                                        if (status === 1) return
+                                                        var chk = checkObject
+                                                        if (chk) {
+                                                            chk.confirm("Operator confirmed")
+                                                            checkItem._checkTime = _engine.timestamp()
+                                                        }
                                                     }
-
-                                                    MouseArea {
-                                                        anchors.fill: parent
-                                                        onClicked: {
-                                                            if (status === 1) return
-                                                            var chk = checkObject
-                                                            if (chk) {
-                                                                chk.confirm("Operator confirmed")
-                                                                checkItem._checkTime = _engine.timestamp()
-                                                            }
+                                                    onPressAndHold: {
+                                                        if (status !== 1) return
+                                                        var chk = checkObject
+                                                        if (chk) {
+                                                            chk.reset()
+                                                            checkItem._checkTime = ""
                                                         }
-                                                        onPressAndHold: {
-                                                            if (status !== 1) return
-                                                            var chk = checkObject
-                                                            if (chk) {
-                                                                chk.reset()
-                                                                checkItem._checkTime = ""
-                                                            }
-                                                        }
-                                                        cursorShape: Qt.PointingHandCursor
                                                     }
                                                 }
 
@@ -739,8 +726,8 @@ Rectangle {
                                                     repeatable: isPackCheck || isPayloadCheck || isMotorTableCheck || isMissionEstimate
                                                     running: root._runningChecks[checkId] === true
                                                     Layout.fillWidth: true
-                                                    Layout.leftMargin: 8
-                                                    Layout.rightMargin: 8
+                                                    Layout.leftMargin: Config.spacingMedium
+                                                    Layout.rightMargin: Config.spacingMedium
 
                                                     onActionTriggered: function(cid) {
                                                         if (isPackCheck) {
@@ -784,7 +771,7 @@ Rectangle {
                                             Layout.fillWidth: true
                                             spacing: 3
                                             visible: checkItem.expanded
-                                            Layout.topMargin: 4
+                                            Layout.topMargin: Config.spacingSmall
 
                                             Rectangle {
                                                 Layout.fillWidth: true
@@ -807,11 +794,11 @@ Rectangle {
                                                     x: 6
                                                     y: 4
                                                     width: parent.width - 12
-                                                    spacing: 4
+                                                    spacing: Config.spacingSmall
 
                                                     RowLayout {
                                                         Layout.fillWidth: true
-                                                        spacing: 4
+                                                        spacing: Config.spacingSmall
                                                         visible: currentValueString.length > 0 && currentValueString !== "0"
                                                         Text { text: "Current:"; font.pixelSize: Config.fontSizeSmall; color: Colors.textSecondary }
                                                         Text {
@@ -825,7 +812,7 @@ Rectangle {
                                                     }
                                                     RowLayout {
                                                         Layout.fillWidth: true
-                                                        spacing: 4
+                                                        spacing: Config.spacingSmall
                                                         visible: threshold.length > 0
                                                         Text { text: "Required:"; font.pixelSize: Config.fontSizeSmall; color: Colors.textSecondary }
                                                         Text {
@@ -839,7 +826,7 @@ Rectangle {
                                                     }
                                                     RowLayout {
                                                         Layout.fillWidth: true
-                                                        spacing: 4
+                                                        spacing: Config.spacingSmall
                                                         visible: rationale.length > 0
                                                         Text { text: "Why:"; font.pixelSize: Config.fontSizeSmall; color: Colors.textSecondary }
                                                         Text {
@@ -862,7 +849,7 @@ Rectangle {
                                                                 required property int index
                                                                 required property string modelData
                                                                 Layout.fillWidth: true
-                                                                spacing: 4
+                                                                spacing: Config.spacingSmall
                                                                 Text {
                                                                     text: (index + 1) + "."
                                                                     font.pixelSize: Config.fontSizeSmall
@@ -897,37 +884,21 @@ Rectangle {
                 // never gated on pending/failed checks. Arming stays blocked by
                 // ArmingGate / the ArmGatePanel footer. GimbalTest hides its own
                 // Control Surface sweep for multirotors; Restricted Zones stays.
-                Rectangle {
+                CustomButton {
                     id: nextGimbalBtn
                     width: scrollCol.width - Config.spacingMedium * 2
                     x: Config.spacingMedium
                     height: 40
-                    radius: 8
                     visible: root._showNextBtn
-                    color: Colors.primary
-                    opacity: nextBtnMa.containsMouse ? 0.9 : 1.0
-
-                    Text {
-                        id: nextBtnLbl
-                        anchors.centerIn: parent
-                        text: "Next: Gimbal Test  →"
-                        font.pixelSize: Config.fontSizeBody; font.bold: true; color: Colors.textInverse
-                    }
-
-                    MouseArea {
-                        id: nextBtnMa
-                        anchors.fill: parent
-                        hoverEnabled: true
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: root._leftView = "gimbal"
-                    }
+                    variant: "primary"
+                    text: "Next: Gimbal Test  →"
+                    onClicked: root._leftView = "gimbal"
                 }
             }
         }
                 }
                 // ── Gimbal test overlay (inline; replaces the checklist when active) ────
-                // Hosted inline rather than pushed on a page stack — Config.navigatePush()
-                // is a no-op here (no mainStackView). This mirrors how PreFlightChecklist.qml
+                // Hosted inline: the app has no page stack. This mirrors how PreFlightChecklist.qml
                 // hosts the same page. GimbalTest hides its own Control Surface sweep for
                 // multirotors and keeps the Restricted Zones airspace panel for all vehicles.
                 Rectangle {
@@ -979,31 +950,15 @@ Rectangle {
 
                         // Same look as "Next: Gimbal Test" on the checklist: wide,
                         // centered, primary colour.
-                        Rectangle {
+                        CustomButton {
                             anchors.left: parent.left
                             anchors.right: parent.right
                             anchors.leftMargin: Config.spacingMedium
                             anchors.rightMargin: Config.spacingMedium
                             anchors.verticalCenter: parent.verticalCenter
                             height: 40
-                            radius: 8
-                            color: Colors.primary
-                            opacity: backBtnMa.containsMouse ? 0.9 : 1.0
-
-                            Text {
-                                id: backBtnLbl
-                                anchors.centerIn: parent
-                                text: "←  Back to Checklist"
-                                font.pixelSize: Config.fontSizeBody; font.bold: true; color: Colors.textInverse
-                            }
-
-                            MouseArea {
-                                id: backBtnMa
-                                anchors.fill: parent
-                                hoverEnabled: true
-                                cursorShape: Qt.PointingHandCursor
-                                onClicked: root._leftView = "checklist"
-                            }
+                            text: "←  Back to Checklist"
+                            onClicked: root._leftView = "checklist"
                         }
                     }
                 }

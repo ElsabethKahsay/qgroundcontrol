@@ -153,6 +153,45 @@ struct Result {
     bool complete() const { return homeKnown && legs > 0 && legsKnown == legs; }
 };
 
+/// The terrain's height (above sea level) under @p lat / @p lon, from the
+/// profile of the leg it is on: the nearest leg within @p maxCrossM of the
+/// point, between the leg's ends. NaN when no leg with terrain passes there.
+inline double groundAt(const QVector<Leg> &legs, const QHash<QString, Profile> &profiles, double lat, double lon,
+                       double maxCrossM = 50.0)
+{
+    double best = std::numeric_limits<double>::quiet_NaN();
+    double bestCross = maxCrossM;
+    for (const Leg &l : legs) {
+        const auto it = profiles.constFind(l.key());
+        if (it == profiles.constEnd() || !it->ok || it->heights.size() < 2)
+            continue;
+        // Flat ground east/north metres from the leg's start (legs are short).
+        const double kM = 111320.0;
+        const double c = std::cos(l.fromLat * M_PI / 180.0);
+        const double ex = (l.toLon - l.fromLon) * kM * c, ey = (l.toLat - l.fromLat) * kM;
+        const double px = (lon - l.fromLon) * kM * c, py = (lat - l.fromLat) * kM;
+        const double len = std::hypot(ex, ey);
+        if (len < kMinLegM)
+            continue;
+        const double along = (px * ex + py * ey) / len;
+        const double cross = std::fabs(px * ey - py * ex) / len;
+        if (along < 0.0 || along > len || cross > bestCross)
+            continue;
+        const Profile &p = *it;
+        const int n = int(p.heights.size());
+        const double scale = p.alongM(n - 1) > 0.0 ? p.alongM(n - 1) / len : 1.0;   // profile vs leg length
+        const double d = along * scale;
+        int i = 0;
+        while (i < n - 2 && p.alongM(i + 1) < d)
+            ++i;
+        const double d0 = p.alongM(i), d1 = p.alongM(i + 1);
+        const double f = d1 > d0 ? std::clamp((d - d0) / (d1 - d0), 0.0, 1.0) : 0.0;
+        best = p.heights[i] + f * (p.heights[i + 1] - p.heights[i]);
+        bestCross = cross;
+    }
+    return best;
+}
+
 /// Home's ground height: the first terrain height of a leg that starts at
 /// home (within 1 m), from @p profiles. NaN when none has terrain.
 inline double groundAtHome(const QVector<Leg> &legs, const QHash<QString, Profile> &profiles, double homeLat,

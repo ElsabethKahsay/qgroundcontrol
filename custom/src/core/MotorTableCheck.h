@@ -1,6 +1,6 @@
 // The "Motor table" item in the preflight Power section (copters only). The
 // copter is linked to the maker's motor table for its exact motor and prop
-// (MOTOR_TABLE_PLAN.md; the link is made on Analyze → Vehicles → Motor
+// (BATTERY_AND_TIME_ESTIMATE.md; the link is made on Analyze → Vehicles → Motor
 // table), which the flight-time estimate and the mission estimate come from.
 // Without a table the pilot can waive it for the copter (logged with the
 // pilot's name; kept until a table is linked); the flight-time estimate is

@@ -172,33 +172,17 @@ Item {
                                 }
                             }
 
-                            Rectangle {
-                                width: 52; height: 32
-                                radius: Config.radiusSmall
-                                color: newOpField.text.trim().length > 0 ? Colors.accent : Colors.surfaceLight
-                                border.color: Colors.border
-                                border.width: 1
-
-                                Text {
-                                    anchors.centerIn: parent
-                                    text: qsTr("Add")
-                                    font.pixelSize: Config.fontSizeBody
-                                    font.bold: true
-                                    color: newOpField.text.trim().length > 0 ? Colors.background : Colors.textDisabled
-                                }
-
-                                MouseArea {
-                                    anchors.fill: parent
-                                    cursorShape: Qt.PointingHandCursor
-                                    enabled: newOpField.text.trim().length > 0
-                                    onClicked: {
-                                        var id = OperatorManager.addOperator(newOpField.text.trim(), "Pilot")
-                                        if (id > 0) {
-                                            OperatorManager.selectOperator(id)
-                                            newOpField.text = ""
-                                            var idx = operatorCombo.indexOfValue(id)
-                                            if (idx >= 0) operatorCombo.currentIndex = idx
-                                        }
+                            CustomButton {
+                                width: 72; height: 32
+                                text: qsTr("Add")
+                                enabled: newOpField.text.trim().length > 0
+                                onClicked: {
+                                    var id = OperatorManager.addOperator(newOpField.text.trim(), "Pilot")
+                                    if (id > 0) {
+                                        OperatorManager.selectOperator(id)
+                                        newOpField.text = ""
+                                        var idx = operatorCombo.indexOfValue(id)
+                                        if (idx >= 0) operatorCombo.currentIndex = idx
                                     }
                                 }
                             }
@@ -335,8 +319,11 @@ Item {
             }
 
             // ── RIGHT: Mode tiles ────────────────────────────────────────────
+            // Flight-mode cards: 38 % of the row. Not stretched (its cards
+            // fill it), so the operator panel on the left takes the rest.
             ColumnLayout {
                 Layout.preferredWidth: parent.width * 0.38
+                Layout.fillWidth: false
                 Layout.fillHeight: true
                 spacing: Config.spacingMedium
 
@@ -384,7 +371,7 @@ Item {
                         visible: _mode === 0
                         anchors.top: parent.top; anchors.right: parent.right
                         anchors.margins: Config.spacingSmall
-                        width: 20; height: 20; radius: 10
+                        width: 20; height: 20; radius: height / 2
                         color: Colors.accent
                         Text { anchors.centerIn: parent; text: "✓"; color: Colors.background; font.pixelSize: 11; font.bold: true }
                     }
@@ -402,7 +389,7 @@ Item {
                     Layout.fillWidth: true
                     Layout.preferredHeight: 140
                     radius: Config.radiusLarge
-                    color: _mode === 1 ? Qt.rgba(0.1, 0.7, 0.3, 0.15) : Colors.surface
+                    color: _mode === 1 ? Qt.rgba(Colors.success.r, Colors.success.g, Colors.success.b, 0.15) : Colors.surface
                     border.color: _mode === 1 ? Colors.success : Colors.border
                     border.width: _mode === 1 ? 2 : 1
                     opacity: OperatorManager.hasCurrentOperator ? 1.0 : 0.5
@@ -434,7 +421,7 @@ Item {
                         visible: _mode === 1
                         anchors.top: parent.top; anchors.right: parent.right
                         anchors.margins: Config.spacingSmall
-                        width: 20; height: 20; radius: 10
+                        width: 20; height: 20; radius: height / 2
                         color: Colors.success
                         Text { anchors.centerIn: parent; text: "✓"; color: Colors.background; font.pixelSize: 11; font.bold: true }
                     }
@@ -452,7 +439,7 @@ Item {
                     Layout.fillWidth: true
                     Layout.preferredHeight: 140
                     radius: Config.radiusLarge
-                    color: _mode === 2 ? Qt.rgba(0.0, 0.7, 0.8, 0.15) : Colors.surface
+                    color: _mode === 2 ? Qt.rgba(Colors.accentCyan.r, Colors.accentCyan.g, Colors.accentCyan.b, 0.15) : Colors.surface
                     border.color: _mode === 2 ? Colors.accentCyan : Colors.border
                     border.width: _mode === 2 ? 2 : 1
                     opacity: OperatorManager.hasCurrentOperator ? 1.0 : 0.5
@@ -484,7 +471,7 @@ Item {
                         visible: _mode === 2
                         anchors.top: parent.top; anchors.right: parent.right
                         anchors.margins: Config.spacingSmall
-                        width: 20; height: 20; radius: 10
+                        width: 20; height: 20; radius: height / 2
                         color: Colors.accentCyan
                         Text { anchors.centerIn: parent; text: "✓"; color: Colors.background; font.pixelSize: 11; font.bold: true }
                     }
@@ -535,75 +522,58 @@ Item {
                 Item { Layout.fillHeight: true }
 
                 // ── Proceed button ───────────────────────────────────────────
-                Rectangle {
+                CustomButton {
                     Layout.fillWidth: true
                     height: 44
-                    radius: Config.radiusMedium
-                    color: _canProceed ? Colors.accent : Colors.surfaceLight
-                    border.color: _canProceed ? Colors.accent : Colors.border
-                    border.width: 1
-
-                    Behavior on color { ColorAnimation { duration: Config.animNormal } }
-
-                    Text {
-                        anchors.centerIn: parent
-                        text: qsTr("Start Preflight  →")
-                        font.pixelSize: Config.fontSizeH3
-                        font.bold: true
-                        color: _canProceed ? Colors.background : Colors.textDisabled
-                    }
-
-                    MouseArea {
-                        anchors.fill: parent
-                        cursorShape: _canProceed ? Qt.PointingHandCursor : Qt.ArrowCursor
-                        enabled: _canProceed
-                        onClicked: {
-                            // Log session start to audit trail
-                            if (_testingMode) {
-                                FlightSession.startTestingSession()
-                            } else if (_trainingMode) {
-                                FlightSession.startTrainingSession()
-                                // Record training details in database
-                                var details = {
-                                    mode: "training",
-                                    instructor: instructorField.text.trim(),
-                                    trainee: traineeField.text.trim(),
-                                    rcInstructor: rcInstructorField.text.trim(),
-                                    rcTrainee: rcTraineeField.text.trim(),
-                                    operatorId: OperatorManager.currentOperatorId,
-                                    operatorName: OperatorManager.currentOperatorName,
-                                    timestamp: new Date().toISOString()
-                                }
-                                if (FlightSession.currentFlightId > 0) {
-                                    Database.insertTelemetryEvent(
-                                        FlightSession.currentFlightId,
-                                        "TRAINING_SESSION_START",
-                                        JSON.stringify(details),
-                                        0.0, 0.0, 0, ""
-                                    )
-                                }
-                            } else {
-                                // Operational mode: store pilot data and start session
-                                var opDetails = {
-                                    mode: "operational",
-                                    pilot: pilotField.text.trim(),
-                                    observer: observerField.text.trim(),
-                                    rcLink: rcPilotField.text.trim(),
-                                    operatorId: OperatorManager.currentOperatorId,
-                                    operatorName: OperatorManager.currentOperatorName,
-                                    timestamp: new Date().toISOString()
-                                }
-                                if (FlightSession.currentFlightId > 0) {
-                                    Database.insertTelemetryEvent(
-                                        FlightSession.currentFlightId,
-                                        "PREFLIGHT_SESSION_START",
-                                        JSON.stringify(opDetails),
-                                        0.0, 0.0, 0, ""
-                                    )
-                                }
+                    variant: "primary"
+                    text: qsTr("Start Preflight  →")
+                    enabled: _canProceed
+                    onClicked: {
+                        // Log session start to audit trail
+                        if (_testingMode) {
+                            FlightSession.startTestingSession()
+                        } else if (_trainingMode) {
+                            FlightSession.startTrainingSession()
+                            // Record training details in database
+                            var details = {
+                                mode: "training",
+                                instructor: instructorField.text.trim(),
+                                trainee: traineeField.text.trim(),
+                                rcInstructor: rcInstructorField.text.trim(),
+                                rcTrainee: rcTraineeField.text.trim(),
+                                operatorId: OperatorManager.currentOperatorId,
+                                operatorName: OperatorManager.currentOperatorName,
+                                timestamp: new Date().toISOString()
                             }
-                            root.ready()
+                            if (FlightSession.currentFlightId > 0) {
+                                Database.insertTelemetryEvent(
+                                    FlightSession.currentFlightId,
+                                    "TRAINING_SESSION_START",
+                                    JSON.stringify(details),
+                                    0.0, 0.0, 0, ""
+                                )
+                            }
+                        } else {
+                            // Operational mode: store pilot data and start session
+                            var opDetails = {
+                                mode: "operational",
+                                pilot: pilotField.text.trim(),
+                                observer: observerField.text.trim(),
+                                rcLink: rcPilotField.text.trim(),
+                                operatorId: OperatorManager.currentOperatorId,
+                                operatorName: OperatorManager.currentOperatorName,
+                                timestamp: new Date().toISOString()
+                            }
+                            if (FlightSession.currentFlightId > 0) {
+                                Database.insertTelemetryEvent(
+                                    FlightSession.currentFlightId,
+                                    "PREFLIGHT_SESSION_START",
+                                    JSON.stringify(opDetails),
+                                    0.0, 0.0, 0, ""
+                                )
+                            }
                         }
+                        root.ready()
                     }
                 }
             }

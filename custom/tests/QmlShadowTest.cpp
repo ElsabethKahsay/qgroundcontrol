@@ -138,6 +138,7 @@ private slots:
     void testNoColourLiteralsOutsideSingletons();
     void testNoOldMissionCheckWording();
     void testHistoryVehicleFilterUsesDeviceUid();
+    void testNoUndeclaredDelegateReference();
 };
 
 // Core invariant: whatever custom.qrc declares at a resource path is what the
@@ -219,7 +220,7 @@ void QmlShadowTest::testShadowedOverridesCarryCustomContent()
         }
     }
 
-    QVERIFY2(shadows >= 18, qPrintable(QStringLiteral("expected >=18 shadowed custom.qrc entries, found %1")
+    QVERIFY2(shadows >= 17, qPrintable(QStringLiteral("expected >=17 shadowed custom.qrc entries, found %1")
                                           .arg(shadows)));
     QVERIFY2(identicalCopies.isEmpty(),
              qPrintable(QStringLiteral("custom override is byte-identical to stock (no-op shadow): %1")
@@ -259,11 +260,11 @@ void QmlShadowTest::testNoUndeclaredQmlShadow()
         }
     }
 
-    // 12 distinct custom/qml files share a basename with a stock QML file.  The
-    // shadowed-entry count is higher (18) because custom.qrc registers some of
+    // 11 distinct custom/qml files share a basename with a stock QML file.  The
+    // shadowed-entry count is higher (17) because custom.qrc registers some of
     // them twice and separately mirrors five stock AnalyzeView pages, whose
     // source lives in src/ rather than custom/qml.
-    QVERIFY2(found >= 12, qPrintable(QStringLiteral("expected >=12 shadowing custom QML files, found %1")
+    QVERIFY2(found >= 11, qPrintable(QStringLiteral("expected >=11 shadowing custom QML files, found %1")
                                          .arg(found)));
     QVERIFY2(undeclared.isEmpty(),
              qPrintable(QStringLiteral("undeclared QML shadows (custom copy never loads): %1")
@@ -292,9 +293,6 @@ void QmlShadowTest::testArmControlsCannotOpenGateInOneTap()
             QStringLiteral("onClicked: ArmingGate.mode"),
             QStringLiteral("onClicked: root.requestForceArm()") },
           { QStringLiteral("forceArmConfirm.open()") } },
-        { "custom/qml/cpts/PriorityFixPanel.qml",
-          { QStringLiteral("overrideGate") },
-          {} },
     };
 
     for (const FileCheck &check : checks) {
@@ -364,7 +362,7 @@ void QmlShadowTest::testNoColourLiteralsOutsideSingletons()
                 offenders << QStringLiteral("%1:%2: %3").arg(rel).arg(lineNo).arg(line.trimmed());
         }
     }
-    QVERIFY2(files > 50, qPrintable(QStringLiteral("only %1 QML files found under %2").arg(files).arg(qmlDir)));
+    QVERIFY2(files > 40, qPrintable(QStringLiteral("only %1 QML files found under %2").arg(files).arg(qmlDir)));
     QVERIFY2(offenders.isEmpty(),
              qPrintable(QStringLiteral("colour literals (use a Colors token):\n") + offenders.join(QLatin1Char('\n'))));
 }
@@ -424,6 +422,33 @@ void QmlShadowTest::testHistoryVehicleFilterUsesDeviceUid()
         QVERIFY2(text.contains(needle),
                  qPrintable(QStringLiteral("FlightHistoryPage.qml is missing %1").arg(needle)));
     }
+}
+
+// "delegate" is a property name, not an id: "delegate.f()" inside a delegate
+// resolves to nothing unless some element is given the id delegate. The
+// Airspace page's compliance rows called delegate.resultColor() that way, so
+// every row logged a ReferenceError and lost its result colour.
+void QmlShadowTest::testNoUndeclaredDelegateReference()
+{
+    if (_sourceDir().isEmpty()) {
+        QSKIP("no source tree next to the executable (packaged run); QML lint skipped");
+    }
+    const QRegularExpression use(QStringLiteral("(?<![\\w.])delegate\\.\\w"));
+    const QRegularExpression declared(QStringLiteral("\\bid:\\s*delegate\\b"));
+    QStringList offenders;
+    int files = 0;
+    QDirIterator it(_sourceDir() + QStringLiteral("/custom/qml"), {QStringLiteral("*.qml")},
+                    QDir::Files, QDirIterator::Subdirectories);
+    while (it.hasNext()) {
+        const QString path = it.next();
+        ++files;
+        const QString text = QString::fromUtf8(_readFile(path));
+        if (text.contains(use) && !text.contains(declared))
+            offenders << path;
+    }
+    QVERIFY2(files > 20, qPrintable(QStringLiteral("only %1 QML files found").arg(files)));
+    QVERIFY2(offenders.isEmpty(), qPrintable(QStringLiteral("delegate.* used with no element named delegate:\n")
+                                             + offenders.join(QLatin1Char('\n'))));
 }
 
 UT_REGISTER_TEST(QmlShadowTest)

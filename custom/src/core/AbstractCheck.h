@@ -177,8 +177,6 @@ public:
     bool isAuto() const { return m_type == CheckType::Auto; }
     /// Whether this check belongs to the post-flight phase.
     bool isPostFlight() const { return m_isPostFlight; }
-    /// Mark this check as a post-flight check.
-    void setIsPostFlight(bool v) { m_isPostFlight = v; }
     /// Whether this check is informational only (excluded from counts).
     bool isInformational() const { return m_isInformational; }
     /// Mark this check as informational only (not counted toward progress).
@@ -275,9 +273,6 @@ private:
     QHash<QString, QVariant> m_testOverrides;
     Q_INVOKABLE void setTestValue(const QString &prop, const QVariant &val) {
         m_testOverrides[prop] = val;
-    }
-    Q_INVOKABLE void clearTestOverrides() {
-        m_testOverrides.clear();
     }
 #endif
 };

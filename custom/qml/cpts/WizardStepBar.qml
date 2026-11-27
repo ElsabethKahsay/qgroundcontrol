@@ -69,7 +69,7 @@ Item {
                     // Circle badge
                     Rectangle {
                         Layout.alignment: Qt.AlignHCenter
-                        width: 32; height: 32; radius: 16
+                        width: 32; height: 32; radius: height / 2
                         color: isCompleted ? Colors.accent
                              : isActive    ? Colors.accentDim
                              : "transparent"
@@ -84,7 +84,7 @@ Item {
                         Text {
                             anchors.centerIn: parent
                             text: stepItem.isCompleted ? "\u2713" : modelData.icon
-                            font.pixelSize: 13
+                            font.pixelSize: Config.fontSizeSmall
                             font.bold: stepItem.isCompleted || stepItem.isActive
                             color: stepItem.isCompleted ? Colors.background
                                  : stepItem.isActive    ? Colors.accent

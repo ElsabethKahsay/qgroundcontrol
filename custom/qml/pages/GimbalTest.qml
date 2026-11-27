@@ -317,7 +317,7 @@ Page {
                     ColumnLayout {
                         id: targetCol
                         anchors { fill: parent; margins: Config.spacingMedium }
-                        spacing: 8
+                        spacing: Config.spacingMedium
 
                         Label {
                             text: qsTr("Target Location")
@@ -328,7 +328,7 @@ Page {
 
                         RowLayout {
                             Layout.fillWidth: true
-                            spacing: 8
+                            spacing: Config.spacingMedium
 
                             Label {
                                 text: qsTr("Coordinates:")
@@ -373,9 +373,8 @@ Page {
                                         parseFloat(targetLat.text), parseFloat(targetLon.text))
                                 }
                             }
-                            Button {
+                            CustomButton {
                                 text: qsTr("📍 Use Map Center")
-                                font.pixelSize: Config.fontSizeSmall
                                 onClicked: {
                                     targetLat.text = QGroundControl.flightMapPosition.latitude.toFixed(6)
                                     targetLon.text = QGroundControl.flightMapPosition.longitude.toFixed(6)
@@ -384,10 +383,9 @@ Page {
                                 ToolTip.text: qsTr("Use the current map center as the target location")
                                 ToolTip.visible: hovered
                             }
-                            Button {
+                            CustomButton {
                                 id: targetSubmitBtn
                                 text: qsTr("Submit Target")
-                                font.pixelSize: Config.fontSizeSmall
                                 // Saved on the connected vehicle (and the open flight, if any)
                                 enabled: !!root._vehicle || FlightSession.currentFlightId > 0
                                 onClicked: {
@@ -416,7 +414,7 @@ Page {
 
                         RowLayout {
                             Layout.fillWidth: true
-                            spacing: 12
+                            spacing: Config.spacingLarge
 
                             Label {
                                 id: targetStatus
@@ -522,7 +520,7 @@ Page {
                             Rectangle {
                                 width: 14
                                 height: 14
-                                radius: 7
+                                radius: height / 2
                                 // Dot: amber=calibrating, green=connected, red=none; pulses while not ready
                                 color: (typeof TelemetryProvider !== "undefined" && TelemetryProvider && TelemetryProvider.gimbalCalibrating) ? Colors.warning : ((typeof TelemetryProvider !== "undefined" && TelemetryProvider && TelemetryProvider.gimbalDetected) ? Colors.success : Colors.error)
                                 border.color: Colors.textPrimary
@@ -621,7 +619,7 @@ Page {
 
                                 Text {
                                     text: zoneCard.expanded ? "\u25B2" : "\u25BC"
-                                    font.pixelSize: 12
+                                    font.pixelSize: Config.fontSizeSmall
                                     color: Colors.textSecondary
                                 }
                             }
@@ -641,7 +639,7 @@ Page {
                             Layout.leftMargin: Config.spacingMedium
                             Layout.rightMargin: Config.spacingMedium
                             Layout.bottomMargin: Config.spacingSmall
-                            spacing: 6
+                            spacing: Config.spacingSmall
 
 
                             Text {
@@ -667,7 +665,7 @@ Page {
                                 ColumnLayout {
                                     id: zoneListCol
                                     width: zoneScroll.availableWidth
-                                    spacing: 6
+                                    spacing: Config.spacingSmall
 
                                     Repeater {
                                         model: zoneCard._intersecting
@@ -692,7 +690,7 @@ Page {
                                                 // Checkable tick box — ticking records the acknowledgement
                                                 Rectangle {
                                                     id: zoneTick
-                                                    width: 22; height: 22; radius: 4
+                                                    width: 22; height: 22; radius: Config.radiusSmall
                                                     color: zoneRow.acked ? Colors.success : "transparent"
                                                     border.color: zoneRow.acked ? Colors.success : Colors.border
                                                     border.width: 1
@@ -742,7 +740,7 @@ Page {
                             Text {
                                 Layout.fillWidth: true
                                 text: qsTr("Acknowledgements are stored in the compliance audit log (operator · zone · time · flight). Organizational record only — no geofence is uploaded to the vehicle.")
-                                font.pixelSize: Config.fontSizeSmall - 1
+                                font.pixelSize: Config.fontSizeSmall
                                 color: Colors.textDisabled
                                 wrapMode: Text.WordWrap
                             }
@@ -789,7 +787,7 @@ Page {
                                 Text {
                                     text: (root._uavPitchDeg).toFixed(1) + "\u00B0"
                                     color: Colors.accent
-                                    font.pixelSize: 20
+                                    font.pixelSize: Config.fontSizeH2
                                     font.bold: true
                                     font.family: "monospace"
                                     Layout.alignment: Qt.AlignHCenter
@@ -823,7 +821,7 @@ Page {
                                 Text {
                                     text: (root._uavRollDeg).toFixed(1) + "\u00B0"
                                     color: Colors.accent
-                                    font.pixelSize: 20
+                                    font.pixelSize: Config.fontSizeH2
                                     font.bold: true
                                     font.family: "monospace"
                                     Layout.alignment: Qt.AlignHCenter
@@ -857,7 +855,7 @@ Page {
                                 Text {
                                     text: (root._uavYawDeg).toFixed(1) + "\u00B0"
                                     color: Colors.accent
-                                    font.pixelSize: 20
+                                    font.pixelSize: Config.fontSizeH2
                                     font.bold: true
                                     font.family: "monospace"
                                     Layout.alignment: Qt.AlignHCenter
@@ -899,12 +897,10 @@ Page {
                             Layout.fillWidth: true
                             spacing: Config.spacingSmall
 
-                            Button {
+                            CustomButton {
                                 width: (parent.width - 4 * parent.spacing) / 5
                                 height: 42
                                 text: "\uD83C\uDFAF " + qsTr("Center")
-                                font.pixelSize: Config.fontSizeSmall
-                                font.bold: true
                                 enabled: root._gimbalCmdSupported && !root.axisTestRunning
                                 onClicked: {
                                     // mode 2 = MAVLINK_TARGETING; zero angles center the gimbal
@@ -916,24 +912,20 @@ Page {
                                 model: [ { axis: "pitch", label: qsTr("Pitch test") },
                                          { axis: "roll",  label: qsTr("Roll test") },
                                          { axis: "yaw",   label: qsTr("Yaw test") } ]
-                                delegate: Button {
+                                delegate: CustomButton {
                                     required property var modelData
                                     width: (parent.width - 4 * parent.spacing) / 5
                                     height: 42
                                     text: modelData.label
-                                    font.pixelSize: Config.fontSizeSmall
-                                    font.bold: true
                                     enabled: root._gimbalCmdSupported && !root.axisTestRunning
                                     onClicked: root.runAxisTests([modelData.axis])
                                 }
                             }
-                            Button {
+                            CustomButton {
                                 width: (parent.width - 4 * parent.spacing) / 5
                                 height: 42
                                 text: root.axisTestRunning ? qsTr("Testing…") : qsTr("Test all axes")
                                 highlighted: true
-                                font.pixelSize: Config.fontSizeSmall
-                                font.bold: true
                                 enabled: root._gimbalCmdSupported && !root.axisTestRunning
                                 onClicked: root.runAxisTests(["pitch", "roll", "yaw"])
                             }
@@ -1029,10 +1021,8 @@ Page {
                                 color: root._surfaces.length > 0 ? Colors.textSecondary : Colors.textDisabled
                             }
 
-                            Button {
+                            CustomButton {
                                 text: "Center All"
-                                font.pixelSize: Config.fontSizeSmall
-                                font.bold: true
                                 Layout.preferredHeight: 34
                                 enabled: !root._flying
                                 onClicked: root._safeStopAllSurfaces()
@@ -1075,8 +1065,8 @@ Page {
 
                             RowLayout {
                                 anchors.fill: parent
-                                anchors.margins: 6
-                                spacing: 8
+                                anchors.margins: Config.spacingSmall
+                                spacing: Config.spacingMedium
 
                                 Text {
                                     text: "\u2708 " + (parent.parent._mode.length > 0 ? parent.parent._mode : "mode \u2026")
@@ -1085,37 +1075,18 @@ Page {
                                     color: parent.parent._manual ? Colors.textPrimary : Colors.error
                                 }
 
-                                Rectangle {
+                                CustomButton {
                                     visible: !parent.parent._manual
-                                    implicitWidth: manualBtnText.implicitWidth + 16
-                                    implicitHeight: 22
-                                    radius: 4
-                                    color: manualMa.containsMouse ? Colors.danger : Colors.error
-                                    border.color: Colors.statusFail
-                                    border.width: 1
-
-                                    Text {
-                                        id: manualBtnText
-                                        anchors.centerIn: parent
-                                        text: "⚡ Switch to MANUAL"
-                                        font.pixelSize: Config.fontSizeSmall
-                                        font.bold: true
-                                        color: Colors.textPrimary
-                                    }
-
-                                    MouseArea {
-                                        id: manualMa
-                                        anchors.fill: parent
-                                        hoverEnabled: true
-                                        cursorShape: Qt.PointingHandCursor
-                                        onClicked: {
-                                            if (typeof ControlSurfaceTestController !== "undefined") {
-                                                ControlSurfaceTestController.switchToManual()
-                                            }
-                                            var v = QGroundControl.multiVehicleManager.activeVehicle
-                                            if (v && typeof v.setFlightMode === "function") {
-                                                v.setFlightMode("MANUAL")
-                                            }
+                                    baseColor: Colors.warningFill
+                                    textColor: Colors.textInverse
+                                    text: "⚡ Switch to MANUAL"
+                                    onClicked: {
+                                        if (typeof ControlSurfaceTestController !== "undefined") {
+                                            ControlSurfaceTestController.switchToManual()
+                                        }
+                                        var v = QGroundControl.multiVehicleManager.activeVehicle
+                                        if (v && typeof v.setFlightMode === "function") {
+                                            v.setFlightMode("MANUAL")
                                         }
                                     }
                                 }
@@ -1188,8 +1159,8 @@ Page {
 
                                 ColumnLayout {
                                     id: scol
-                                    anchors { fill: parent; margins: 8 }
-                                    spacing: 6
+                                    anchors { fill: parent; margins: Config.spacingMedium }
+                                    spacing: Config.spacingSmall
 
                                     RowLayout {
                                         Layout.fillWidth: true
@@ -1206,7 +1177,7 @@ Page {
                                         Rectangle {
                                             Layout.preferredHeight: 20
                                             Layout.preferredWidth: chTxt.implicitWidth + 10
-                                            radius: 10
+                                            radius: height / 2
                                             color: Colors.surface
                                             border.color: Colors.border
                                             border.width: 1
@@ -1223,7 +1194,7 @@ Page {
                                             visible: scard.st !== 0
                                             Layout.preferredHeight: 20
                                             Layout.preferredWidth: stTxt.implicitWidth + 10
-                                            radius: 10
+                                            radius: height / 2
                                             color: scard.st === 1 ? Colors.testing
                                                  : scard.st === 2 ? Colors.success
                                                  : scard.st === 3 ? Colors.error
@@ -1231,7 +1202,7 @@ Page {
                                             Text {
                                                 id: stTxt
                                                 anchors.centerIn: parent
-                                                font.pixelSize: 10; font.bold: true; color: Colors.background
+                                                font.pixelSize: Config.fontSizeSmall; font.bold: true; color: Colors.background
                                                 text: scard.st === 1 ? qsTr("Sweeping\u2026")
                                                     : scard.st === 2 ? qsTr("\u2713 Pass")
                                                     : scard.st === 3 ? qsTr("\u2717 Fail / Reversed")
@@ -1239,11 +1210,9 @@ Page {
                                             }
                                         }
 
-                                        Button {
+                                        CustomButton {
                                             text: scard.st === 1 ? "SWEEPING\u2026" : "Sweep"
                                             highlighted: scard.st === 0
-                                            font.pixelSize: Config.fontSizeSmall
-                                            font.bold: true
                                             Layout.preferredHeight: 30
                                             Layout.preferredWidth: 96
                                             // The controller says why a sweep cannot start (no
@@ -1275,7 +1244,7 @@ Page {
                                     RowLayout {
                                         Layout.fillWidth: true
                                         visible: scard.st === 1
-                                        spacing: 8
+                                        spacing: Config.spacingMedium
 
                                         Text {
                                             Layout.fillWidth: true
@@ -1288,19 +1257,15 @@ Page {
                                             wrapMode: Text.WordWrap
                                         }
 
-                                        Button {
+                                        CustomButton {
                                             text: qsTr("\u2713 Yes")
                                             highlighted: true
-                                            font.pixelSize: Config.fontSizeSmall
-                                            font.bold: true
                                             Layout.preferredHeight: 30
                                             onClicked: ControlSurfaceTestController.confirmSurfaceDirection(scard.modelData.id, true)
                                         }
 
-                                        Button {
+                                        CustomButton {
                                             text: qsTr("\u2717 No")
-                                            font.pixelSize: Config.fontSizeSmall
-                                            font.bold: true
                                             Layout.preferredHeight: 30
                                             onClicked: ControlSurfaceTestController.confirmSurfaceDirection(scard.modelData.id, false)
                                         }

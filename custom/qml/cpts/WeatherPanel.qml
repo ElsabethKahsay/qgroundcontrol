@@ -19,13 +19,13 @@ Item {
         Column {
             id: col
             anchors.fill: parent
-            anchors.margins: 12
-            spacing: 8
+            anchors.margins: Config.spacingLarge
+            spacing: Config.spacingMedium
 
             // ── Header ──────────────────────────────────────────────
             RowLayout {
                 width: parent.width
-                spacing: 8
+                spacing: Config.spacingMedium
 
                 Text {
                     text: qsTr("Weather")
@@ -46,10 +46,11 @@ Item {
 
                 CustomButton {
                     text: qsTr("\u21bb")
-                    implicitWidth: 28
-                    implicitHeight: 28
+                    implicitWidth: 32
+                    implicitHeight: 32
+                    leftPadding: Config.spacingSmall           // room for the arrow in a small square button
+                    rightPadding: Config.spacingSmall
                     baseColor: Colors.surface
-                    font.pixelSize: Config.fontSizeBody
                     enabled: !WeatherProvider.loading
                     onClicked: {
                         if (VehicleTelemetry.gpsLatitude !== 0 || VehicleTelemetry.gpsLongitude !== 0)
@@ -64,7 +65,7 @@ Item {
             Text {
                 text: WeatherProvider.lastError
                 font.pixelSize: Config.fontSizeSmall
-                color: Colors.danger
+                color: Colors.error
                 visible: WeatherProvider.lastError.length > 0
                 wrapMode: Text.WordWrap
                 width: parent.width
@@ -74,7 +75,7 @@ Item {
             Row {
                 width: parent.width
                 height: 80
-                spacing: 12
+                spacing: Config.spacingLarge
 
                 // Wind arrow (Canvas)
                 Canvas {
@@ -159,7 +160,7 @@ Item {
                     Text {
                         anchors.centerIn: parent
                         text: Math.round(arrowCanvas.windSpeed) + ""
-                        font.pixelSize: 10
+                        font.pixelSize: Config.fontSizeSmall
                         font.bold: true
                         color: Colors.textPrimary
                     }
@@ -235,7 +236,7 @@ Item {
 
             // ── ICAO entry + METAR fetch ────────────────────────────
             Row {
-                spacing: 6
+                spacing: Config.spacingSmall
                 width: parent.width
 
                 TextField {
@@ -243,8 +244,8 @@ Item {
                     placeholderText: qsTr("ICAO (e.g. KLAX)")
                     font.pixelSize: Config.fontSizeSmall
                     maximumLength: 4
-                    implicitWidth: 100
-                    height: 24
+                    implicitWidth: 140      // room for the hint at the small text size
+                    height: 28
                     background: Rectangle {
                         color: Colors.background
                         radius: Config.radiusSmall
@@ -286,7 +287,7 @@ Item {
 
                     Column {
                         anchors.fill: parent
-                        anchors.margins: 6
+                        anchors.margins: Config.spacingSmall
                         spacing: 2
                         Text {
                             text: (modelData.type || "NOTAM") + "  " + (modelData.id || "")

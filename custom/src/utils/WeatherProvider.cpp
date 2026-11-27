@@ -133,11 +133,6 @@ QString WeatherProvider::describeCode(int code) const
     }
 }
 
-void WeatherProvider::clearCache()
-{
-    m_cache->clear();
-}
-
 // ── Open-Meteo forecast ──────────────────────────────────────────────
 // Fetches current weather conditions (temp, wind, visibility, humidity)
 // from the free Open-Meteo API by lat/lon coordinates.
@@ -629,44 +624,6 @@ void WeatherProvider::handleNotamJson(const QByteArray &data)
 
 // ── Local GeoJSON NOTAM ──────────────────────────────────────────────
 // Loads NOTAMs from a local GeoJSON file for offline use or testing.
-
-void WeatherProvider::loadNotamGeoJson(const QString &filePath)
-{
-    QFile file(filePath);
-    if (!file.open(QIODevice::ReadOnly)) {
-        m_lastError = QStringLiteral("Cannot open GeoJSON file: ") + filePath;
-        return;
-    }
-
-    QByteArray data = file.readAll();
-    file.close();
-
-    QJsonDocument doc = QJsonDocument::fromJson(data);
-    if (!doc.isObject()) {
-        m_lastError = QStringLiteral("Invalid GeoJSON");
-        return;
-    }
-
-    QJsonObject root = doc.object();
-    QJsonArray features = root.value(QStringLiteral("features")).toArray();
-
-    m_notams.clear();
-    for (const QJsonValue &fv : features) {
-        QJsonObject feat = fv.toObject();
-        QJsonObject props = feat.value(QStringLiteral("properties")).toObject();
-        QVariantMap entry;
-        entry[QStringLiteral("id")] = props.value(QStringLiteral("id")).toString();
-        entry[QStringLiteral("type")] = props.value(QStringLiteral("type")).toString();
-        entry[QStringLiteral("text")] = props.value(QStringLiteral("text")).toString();
-        entry[QStringLiteral("start")] = props.value(QStringLiteral("start")).toString();
-        entry[QStringLiteral("end")] = props.value(QStringLiteral("end")).toString();
-        m_notams.append(entry);
-    }
-
-    emit notamsChanged();
-    if (m_notams.isEmpty())
-        m_lastError = QStringLiteral("GeoJSON has no NOTAM features");
-}
 
 QString WeatherProvider::windSummary() const
 {

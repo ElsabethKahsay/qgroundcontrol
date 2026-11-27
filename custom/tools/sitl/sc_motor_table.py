@@ -1,4 +1,4 @@
-"""The motor-table flight-time estimate (MOTOR_TABLE_PLAN.md, step 7) on an
+"""The motor-table flight-time estimate (BATTERY_AND_TIME_ESTIMATE.md) on an
 ArduCopter SITL flight set up like the Skywin 6S quad.
 
 The simulated copter is the drone as far as it is known

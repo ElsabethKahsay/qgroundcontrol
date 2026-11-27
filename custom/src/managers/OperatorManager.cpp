@@ -87,16 +87,6 @@ void OperatorManager::selectByName(const QString& name)
     }
 }
 
-void OperatorManager::clearCurrentOperator()
-{
-    m_currentId = -1;
-    m_currentName.clear();
-    m_currentRole.clear();
-    QSettings settings;
-    settings.remove(QStringLiteral("session/lastOperatorId"));
-    emit currentOperatorChanged();
-}
-
 QVariantMap OperatorManager::getOperatorById(int operatorId)
 {
     for (const QVariant &v : m_operators) {

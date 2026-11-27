@@ -44,7 +44,6 @@ public:
     Q_INVOKABLE int addOperator(const QString& name, const QString& role);
     Q_INVOKABLE void selectOperator(int operatorId);
     Q_INVOKABLE void selectByName(const QString& name);
-    Q_INVOKABLE void clearCurrentOperator();
     Q_INVOKABLE QVariantMap getOperatorById(int operatorId);
 
 signals:

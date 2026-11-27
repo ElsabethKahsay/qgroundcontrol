@@ -89,7 +89,6 @@ public:
     /**
      * @brief Remove all alerts from the list
      */
-    Q_INVOKABLE void clearAllAlerts();
 
     // ── Momentary triggers ─────────────────────────────────────────────
     /**
@@ -103,14 +102,12 @@ public:
      * Momentary triggers fire repeatedly at the specified interval.
      * Used for conditions that need to be monitored continuously.
      */
-    Q_INVOKABLE void registerMomentaryTrigger(const QString &id, int intervalMs, int severity, const QString &category, const QString &message);
     /**
      * @brief Unregister a momentary trigger
      * @param id Unique trigger identifier
      * 
      * Stops the trigger timer and removes the associated alert.
      */
-    Q_INVOKABLE void unregisterMomentaryTrigger(const QString &id);
 
     // ── Property getters ────────────────────────────────────────────────
     /**
@@ -152,15 +149,6 @@ signals:
      */
     void newAlertPosted(const QString &id, int severity, const QString &message);
 
-private slots:
-    /**
-     * @brief Called when a momentary trigger fires
-     * @param id Unique trigger identifier
-     * 
-     * Posts the alert associated with this trigger.
-     */
-    void onMomentaryTriggerFired(const QString &id);
-
 private:
     /**
      * @brief Constructor for AlertManager
@@ -180,16 +168,5 @@ private:
      */
     void updateCounts();
 
-    /**
-     * @brief Structure for momentary trigger information
-     */
-    struct TriggerInfo {
-        QTimer *timer;           ///< Timer that fires periodically
-        int severity;            ///< Severity level for alerts
-        QString category;        ///< Alert category
-        QString message;         ///< Alert message
-    };
-
     QList<AlertItem> m_alerts;                       ///< List of all alerts
-    QMap<QString, TriggerInfo> m_momentaryTriggers; ///< Active momentary triggers
 };

@@ -333,6 +333,13 @@ private:
             m_startMah = m_startSample.mahConsumed = s.mahConsumed;
         if (m_startSample.distanceM < 0 && s.distanceM >= 0)
             m_startSample.distanceM = s.distanceM;
+        // QGC restarts its flight-distance counter when the vehicle arms,
+        // which can be just after the flight's first sample took the previous
+        // flight's total. A counter that went down was restarted: it counts
+        // this flight from 0. (Seen at the first summary, 10 s in, while this
+        // flight's distance is still below the previous flight's total.)
+        if (m_startSample.distanceM > 0 && s.distanceM >= 0 && s.distanceM < m_startSample.distanceM)
+            m_startSample.distanceM = 0.0;
         if (!(m_startSample.voltage > 0) && s.voltage > 0)
             m_startSample.voltage = s.voltage;
     }

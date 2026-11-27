@@ -44,7 +44,7 @@ Rectangle {
         Rectangle {
             Layout.preferredWidth: 28
             Layout.preferredHeight: 28
-            radius: 14
+            radius: height / 2
             color: gateOpen ? Colors.successDim : Colors.errorDim
             border.color: gateOpen ? Colors.success : Colors.error
             border.width: 2
@@ -52,7 +52,7 @@ Rectangle {
             Text {
                 anchors.centerIn: parent
                 text: gateOpen ? "\u2713" : "\u2717"
-                font.pixelSize: 14
+                font.pixelSize: Config.fontSizeDialog
                 font.bold: true
                 color: gateOpen ? Colors.success : Colors.error
             }
@@ -82,7 +82,7 @@ Rectangle {
         Rectangle {
             Layout.preferredWidth: 88
             Layout.preferredHeight: 32
-            radius: 16
+            radius: height / 2
             color: ArmingGate.mode === 0 ? Colors.warningDim
                  : ArmingGate.mode === 1 ? Colors.success
                  : Colors.info
@@ -94,7 +94,7 @@ Rectangle {
                 text: ArmingGate.mode === 0 ? "PASSIVE"
                      : ArmingGate.mode === 1 ? "ACTIVE"
                      : "HYBRID"
-                font.pixelSize: 11
+                font.pixelSize: Config.fontSizeSmall
                 font.bold: true
                 color: ArmingGate.mode === 1 ? Colors.background : Colors.textPrimary
             }
@@ -107,7 +107,7 @@ Rectangle {
         Rectangle {
             Layout.preferredWidth: 96
             Layout.preferredHeight: 32
-            radius: 16
+            radius: height / 2
             color: Colors.warningDim
             visible: FlightSession.isTraining
             border.color: Colors.warning
@@ -116,7 +116,7 @@ Rectangle {
             Text {
                 anchors.centerIn: parent
                 text: qsTr("TRAINING")
-                font.pixelSize: 11
+                font.pixelSize: Config.fontSizeSmall
                 font.bold: true
                 color: Colors.warning
             }
@@ -128,24 +128,13 @@ Rectangle {
 
         // Force Arm button — bench use only: shown in a Testing session
         // while the gate is denying, and always behind forceArmConfirm.
-        Rectangle {
+        CustomButton {
             Layout.preferredHeight: 32
             Layout.preferredWidth: 104
-            radius: 16
-            color: Colors.warning
             visible: FlightSession.isTesting && !gateOpen
-            Text {
-                anchors.centerIn: parent
-                text: qsTr("Force Arm")
-                font.pixelSize: 11
-                font.bold: true
-                color: Colors.background
-            }
-            MouseArea {
-                anchors.fill: parent
-                onClicked: forceArmConfirm.open()
-                cursorShape: Qt.PointingHandCursor
-            }
+            variant: "danger"
+            text: qsTr("Force Arm")
+            onClicked: forceArmConfirm.open()
         }
 
         // Force-arm refusal from the funnel (e.g. vehicle airborne).

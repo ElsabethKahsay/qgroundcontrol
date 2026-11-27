@@ -154,13 +154,6 @@ void FlightSession::_onVehicleDestroyed()
     m_vehicle = nullptr;
 }
 
-void FlightSession::onVehicleConnected()
-{
-    if (m_state == SessionState::Idle) {
-        _setState(SessionState::AwaitingModeSelect);
-    }
-}
-
 void FlightSession::setMode(const QString &mode)
 {
     const QString m = mode.trimmed().toUpper();
@@ -169,13 +162,6 @@ void FlightSession::setMode(const QString &mode)
     else if (m == QStringLiteral("TESTING"))  newMode = SessionMode::Testing;
     else if (m == QStringLiteral("FLIGHT"))   newMode = SessionMode::Flight;
     _setMode(newMode);
-}
-
-void FlightSession::requestForm()
-{
-    if (m_state == SessionState::AwaitingModeSelect) {
-        _setState(SessionState::FormPending);
-    }
 }
 
 void FlightSession::cancelForm()
@@ -342,13 +328,6 @@ void FlightSession::clearTargetLocation(const QDateTime &setBefore)
     m_targetLon = std::numeric_limits<double>::quiet_NaN();
     m_targetSource.clear();
     emit targetLocationChanged();
-}
-
-void FlightSession::onPreFlightComplete()
-{
-    if (m_state != SessionState::PreFlight) return;
-    _setState(SessionState::ReadyToArm);
-    emit armingPermittedChanged();
 }
 
 bool FlightSession::adoptHistoryRow(int flightSessionId)
@@ -524,33 +503,6 @@ void FlightSession::onDisarmedWithStats(double maxAltitude, double minBatteryV, 
     if (avgBatteryV > 0.0) m_avgBatteryV = avgBatteryV;
 }
 
-void FlightSession::onFlightModeChanged(const QString &mode)
-{
-    Q_UNUSED(mode)
-    if (m_flightId <= 0) return;
-    m_modeChanges++;
-    DatabaseManager::instance().insertTelemetryEvent(
-        m_flightId, QStringLiteral("MODE_CHANGE"), mode,
-        0.0, 0.0, 0, mode);
-}
-
-void FlightSession::onCheckDegraded(const QString &checkId, const QString &newStatus)
-{
-    if (m_flightId <= 0) return;
-    DatabaseManager::instance().insertTelemetryEvent(
-        m_flightId, QStringLiteral("CHECK_DEGRADED"), checkId,
-        0.0, 0.0, 0, newStatus);
-}
-
-void FlightSession::onBatteryWarning(double voltageV, bool isCritical)
-{
-    if (m_flightId <= 0) return;
-    QString eventType = isCritical ? QStringLiteral("BATTERY_CRIT") : QStringLiteral("BATTERY_WARN");
-    DatabaseManager::instance().insertTelemetryEvent(
-        m_flightId, eventType, QString(),
-        voltageV, 0.0, 0, QString());
-}
-
 void FlightSession::recordCheckResult(const QString &checkId, const QString &category,
                                        bool isPostFlight, const QString &status,
                                        const QString &message, int confirmedBy)
@@ -573,9 +525,4 @@ void FlightSession::_setMode(SessionMode m)
     if (m_mode == m) return;
     m_mode = m;
     emit modeChanged();
-}
-
-QDateTime FlightSession::_sessionStartTime() const
-{
-    return m_startedAt;
 }

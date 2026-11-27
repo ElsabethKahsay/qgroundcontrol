@@ -83,7 +83,7 @@ Item {
         Rectangle {
             Layout.fillWidth: true
             height: 4
-            radius: 2
+            radius: height / 2
             color: Colors.surfaceLight
 
             Rectangle {
@@ -132,7 +132,7 @@ Item {
                         }
 
                         Rectangle {
-                            width: 20; height: 20; radius: 10
+                            width: 20; height: 20; radius: height / 2
                             color: cameraOk ? Colors.success : "transparent"
                             border.color: cameraOk ? Colors.success : Colors.border
                             border.width: 1
@@ -194,7 +194,7 @@ Item {
                         RowLayout {
                             anchors.centerIn: parent
                             spacing: Config.spacingSmall
-                            Text { text: _recordingInProgress ? "⏺" : "▶"; font.pixelSize: 14; color: _recordingInProgress ? Colors.warning : Colors.textSecondary }
+                            Text { text: _recordingInProgress ? "⏺" : "▶"; font.pixelSize: Config.fontSizeDialog; color: _recordingInProgress ? Colors.warning : Colors.textSecondary }
                             Text {
                                 text: _recordingInProgress
                                       ? qsTr("Recording 5s... Verifying...")
@@ -246,7 +246,7 @@ Item {
                             spacing: Config.spacingSmall
 
                             Rectangle {
-                                width: 18; height: 18; radius: 3
+                                width: 18; height: 18; radius: Config.radiusSmall
                                 color: cameraConfirmed ? Colors.success : "transparent"
                                 border.color: cameraConfirmed ? Colors.success : Colors.border
                                 border.width: 2
@@ -288,7 +288,7 @@ Item {
                             spacing: Config.spacingSmall
 
                             Rectangle {
-                                width: 18; height: 18; radius: 3
+                                width: 18; height: 18; radius: Config.radiusSmall
                                 color: cameraSkipped ? Colors.checkWarn : "transparent"
                                 border.color: Colors.checkWarn
                                 border.width: 2
@@ -353,7 +353,7 @@ Item {
                         }
 
                         Rectangle {
-                            width: 20; height: 20; radius: 10
+                            width: 20; height: 20; radius: height / 2
                             color: gimbalOk ? Colors.success : "transparent"
                             border.color: gimbalOk ? Colors.success : Colors.border
                             border.width: 1
@@ -501,7 +501,7 @@ Item {
                             spacing: Config.spacingSmall
 
                             Rectangle {
-                                width: 18; height: 18; radius: 3
+                                width: 18; height: 18; radius: Config.radiusSmall
                                 color: gimbalConfirmed ? Colors.success : "transparent"
                                 border.color: gimbalConfirmed ? Colors.success : Colors.border
                                 border.width: 2
@@ -543,7 +543,7 @@ Item {
                             spacing: Config.spacingSmall
 
                             Rectangle {
-                                width: 18; height: 18; radius: 3
+                                width: 18; height: 18; radius: Config.radiusSmall
                                 color: gimbalSkipped ? Colors.checkWarn : "transparent"
                                 border.color: Colors.checkWarn
                                 border.width: 2
@@ -583,14 +583,10 @@ Item {
             Layout.fillWidth: true
             spacing: Config.spacingMedium
 
-            Rectangle {
-                width: 120; height: 40
-                radius: Config.radiusSmall
-                color: Colors.surfaceLight
-                border.color: Colors.border; border.width: 1
-
-                Text { anchors.centerIn: parent; text: "← System Checks"; font.pixelSize: Config.fontSizeBody; color: Colors.textSecondary }
-                MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: root.backClicked() }
+            CustomButton {
+                width: 150; height: 40
+                text: "← System Checks"
+                onClicked: root.backClicked()
             }
 
             Item { Layout.fillWidth: true }
@@ -606,32 +602,15 @@ Item {
                     color: _canProceed ? Colors.success : Colors.textSecondary
                 }
 
-                Rectangle {
+                CustomButton {
                     Layout.preferredWidth: 180
                     Layout.preferredHeight: 40
-                    radius: Config.radiusSmall
-                    color: _canProceed ? Colors.accent : Colors.surfaceLight
-                    border.color: _canProceed ? Colors.accent : Colors.border
-                    border.width: 1
-
-                    Behavior on color { ColorAnimation { duration: Config.animNormal } }
-
-                    Text {
-                        anchors.centerIn: parent
-                        text: "Next to Review  →"
-                        font.pixelSize: Config.fontSizeBody
-                        font.bold: true
-                        color: _canProceed ? Colors.background : Colors.textDisabled
-                    }
-
-                    MouseArea {
-                        anchors.fill: parent
-                        cursorShape: _canProceed ? Qt.PointingHandCursor : Qt.ArrowCursor
-                        enabled: _canProceed
-                        onClicked: {
-                            if (_canProceed) {
-                                root.nextClicked()
-                            }
+                    variant: "primary"
+                    text: "Next to Review  →"
+                    enabled: _canProceed
+                    onClicked: {
+                        if (_canProceed) {
+                            root.nextClicked()
                         }
                     }
                 }

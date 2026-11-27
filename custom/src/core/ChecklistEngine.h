@@ -39,7 +39,6 @@ public:
     explicit ChecklistEngine(QObject *parent = nullptr);
 
     void setTelemetryBridge(TelemetryBridge *bridge);
-    TelemetryBridge *telemetryBridge() const { return m_bridge; }
 
     void setModel(ChecklistItemModel *model);
     ChecklistItemModel *model() const { return m_model; }

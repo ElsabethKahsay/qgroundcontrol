@@ -13,8 +13,6 @@
     </qresource>
     <qresource prefix="custom">
         <file alias="PreflightToolbarIndicator.qml">qml/PreflightToolbarIndicator.qml</file>
-        <file alias="ArmedIndicator.qml">qml/ArmedIndicator.qml</file>
-        <file alias="MainToolBarIndicators.qml">qml/MainToolBarIndicators.qml</file>
     </qresource>
     <qresource prefix="/qml/QGroundControl/FlightDisplay">
         <file alias="FlyView.qml">qml/FlyView.qml</file>
@@ -41,22 +39,12 @@
         <file alias="QGCVideoBackground.qml">qml/QGCVideoBackground.qml</file>
     </qresource>
     <qresource prefix="qml/pages">
-        <file alias="Home.qml">qml/pages/Home.qml</file>
-        <file alias="VehicleSelect.qml">qml/pages/VehicleSelect.qml</file>
         <file alias="PreFlightChecklist.qml">qml/pages/PreFlightChecklist.qml</file>
-        <file alias="PayloadCheck.qml">qml/pages/PayloadCheck.qml</file>
-        <file alias="FinalChecks.qml">qml/pages/FinalChecks.qml</file>
-        <file alias="LaunchReady.qml">qml/pages/LaunchReady.qml</file>
         <file alias="GimbalTest.qml">qml/pages/GimbalTest.qml</file>
-        <file alias="MaintenancePage.qml">qml/pages/MaintenancePage.qml</file>
-        <file alias="TemplateEditor.qml">qml/pages/TemplateEditor.qml</file>
-        <file alias="TemplateManager.qml">qml/pages/TemplateManager.qml</file>
-        <file alias="PostFlightSummary.qml">qml/pages/PostFlightSummary.qml</file>
         <file alias="FlightHistoryPage.qml">qml/pages/FlightHistoryPage.qml</file>
         <file alias="AirspacePage.qml">qml/pages/AirspacePage.qml</file>
         <file alias="AirButton.qml">qml/pages/AirButton.qml</file>
         <file alias="PreflightSettings.qml">qml/pages/PreflightSettings.qml</file>
-        <file alias="VehicleManagement.qml">qml/pages/VehicleManagement.qml</file>
     </qresource>
     <qresource prefix="qml/singletons">
         <file alias="Colors.qml">qml/singletons/Colors.qml</file>
@@ -71,11 +59,7 @@
         <file alias="FlyViewTelemetryStrip.qml">qml/cpts/FlyViewTelemetryStrip.qml</file>
         <file alias="PreflightChecklistView.qml">qml/cpts/PreflightChecklistView.qml</file>
         <file alias="ArmGateDialog.qml">qml/cpts/ArmGateDialog.qml</file>
-        <file alias="PropInspector.qml">qml/cpts/PropInspector.qml</file>
         <file alias="ActionCheckCard.qml">qml/cpts/ActionCheckCard.qml</file>
-        <file alias="AlertBanner.qml">qml/cpts/AlertBanner.qml</file>
-        <file alias="AlertPanel.qml">qml/cpts/AlertPanel.qml</file>
-        <file alias="AutoCheckCard.qml">qml/cpts/AutoCheckCard.qml</file>
         <file alias="BatteryTimeEstimatorPanel.qml">qml/cpts/BatteryTimeEstimatorPanel.qml</file>
         <file alias="BatteryStatusChip.qml">qml/cpts/BatteryStatusChip.qml</file>
         <file alias="FlyQuickActions.qml">qml/cpts/FlyQuickActions.qml</file>
@@ -83,28 +67,17 @@
         <file alias="EventLogPanel.qml">qml/cpts/EventLogPanel.qml</file>
         <file alias="ChecklistItem.qml">qml/cpts/ChecklistItem.qml</file>
         <file alias="CollapsibleSection.qml">qml/cpts/CollapsibleSection.qml</file>
-        <file alias="ControlSurfacePanel.qml">qml/cpts/ControlSurfacePanel.qml</file>
         <file alias="StatBox.qml">qml/cpts/StatBox.qml</file>
         <file alias="CustomButton.qml">qml/cpts/CustomButton.qml</file>
-        <file alias="HardwareTestCard.qml">qml/cpts/HardwareTestCard.qml</file>
-        <file alias="ManualCheckCard.qml">qml/cpts/ManualCheckCard.qml</file>
-        <file alias="MotorMonitor.qml">qml/cpts/MotorMonitor.qml</file>
-        <file alias="MotorTestCard.qml">qml/cpts/MotorTestCard.qml</file>
-        <file alias="ServoTestCard.qml">qml/cpts/ServoTestCard.qml</file>
         <file alias="TelemetryBar.qml">qml/cpts/TelemetryBar.qml</file>
-        <file alias="TelemetrySection.qml">qml/cpts/TelemetrySection.qml</file>
-        <file alias="TelItem.qml">qml/cpts/TelItem.qml</file>
-        <file alias="TelemetryInfoBox.qml">qml/cpts/TelemetryInfoBox.qml</file>
         <file alias="VideoPreview.qml">qml/cpts/VideoPreview.qml</file>
         <file alias="WeatherPanel.qml">qml/cpts/WeatherPanel.qml</file>
         <file alias="WeatherInfoPanel.qml">qml/cpts/WeatherInfoPanel.qml</file>
-        <file alias="PriorityFixPanel.qml">qml/cpts/PriorityFixPanel.qml</file>
         <file alias="ArmGatePanel.qml">qml/cpts/ArmGatePanel.qml</file>
         <file alias="MotorCheckPanel.qml">qml/cpts/MotorCheckPanel.qml</file>
         <file alias="ChecklistEngine.qml">qml/cpts/ChecklistEngine.qml</file>
         <file alias="SessionStartDialog.qml">qml/cpts/SessionStartDialog.qml</file>
         <file alias="SessionStatusChip.qml">qml/cpts/SessionStatusChip.qml</file>
-        <file alias="FlightFormDialog.qml">qml/cpts/FlightFormDialog.qml</file>
         <file alias="ArmGateDialogLoader.qml">qml/cpts/ArmGateDialogLoader.qml</file>
         <file alias="WizardStepBar.qml">qml/cpts/WizardStepBar.qml</file>
         <file alias="WizardStep1Operator.qml">qml/cpts/WizardStep1Operator.qml</file>
@@ -118,7 +91,5 @@
         <file alias="logo">res/Images/white_bg_logo.jpg</file>
     </qresource>
     <qresource prefix="qml/mission">
-        <file alias="AddWaypointByBearingDialog.qml">qml/mission/AddWaypointByBearingDialog.qml</file>
-        <file alias="DmsConverter.qml">qml/mission/DmsConverter.qml</file>
     </qresource>
 </RCC>

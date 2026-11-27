@@ -120,7 +120,7 @@ Rectangle {
                         anchors.margins:    2
                         visible:            modelData.title === "Airspace" && NoFlyZoneModel.activeCount > 0
                         text:               NoFlyZoneModel.activeCount
-                        font.pixelSize:     9
+                        font.pixelSize:     Config.fontSizeSmall
                         font.bold:          true
                         color:              Colors.textPrimary
                         padding:            3

@@ -129,15 +129,6 @@ public:
     /// Latest PWM feedback value (µs) received from SERVO_OUTPUT_RAW for this motor output.
     Q_INVOKABLE int motorFeedback(int motorIndex) const;
 
-    /// User-configured throttle percentage for the given motor (1-based index).
-    Q_INVOKABLE double targetThrottle(int motorIndex) const;
-
-    /// User-configured test duration (seconds) for the given motor (1-based index).
-    Q_INVOKABLE int motorDuration(int motorIndex) const;
-
-    Q_INVOKABLE void setTargetThrottle(int motorIndex, double pct);
-    Q_INVOKABLE void setMotorDuration(int motorIndex, int sec);
-
     /// Set the raw PWM value for the given motor (1000–kMultiMaxPwmUs for a
     /// multirotor, 1000–kFwMaxPwmUs for a fixed-wing); used by motor tests.
     Q_INVOKABLE void setMotorPwm(int motorIndex, int pwmUs);
@@ -191,9 +182,6 @@ public:
     Q_INVOKABLE void disarmVehicle();
 
 
-    /// Reset a single motor's state back to Idle (does not send any commands).
-    Q_INVOKABLE void resetMotorState(int motorIndex);
-
     /// Reset all motors to Idle and clear all feedback/cooldown data.
     Q_INVOKABLE void resetAll();
 
@@ -201,9 +189,6 @@ public:
 
     /// Run a built-in servo sweep across servos 1–4 (1200 → 1500 → 1800 → 1500 → 1200 µs).
     Q_INVOKABLE void runServoSweep();
-
-    /// Load and run a hardware test profile from a JSON file on disk.
-    Q_INVOKABLE bool runProfile(const QString &filePath);
 
     /// Abort the currently running profile/sweep sequence.
     Q_INVOKABLE void abortSequence();
@@ -217,8 +202,6 @@ public:
     bool testInProgress() const { return _running || _activeMotor != -1 || _fwTestIndex >= 0; }
     bool allPassed() const { return _allPassed; }
 
-    /// QVariant(true) when the sequence finishes, empty QVariant otherwise.
-    QVariant sequenceCompleted() const;
     QString lastErrorMessage() const { return _lastError; }
     QString testBlockedReason() const;
 
@@ -441,7 +424,6 @@ private:
 
     bool _running = false;        /// True while a profile/sweep sequence is executing
     bool _allPassed = false;      /// Aggregate result of all completed steps in the sequence
-    bool _sequenceCompleted = false; /// Latched true when the sequence finishes (pass or fail)
     int _currentStep = 0;         /// Index of the next step to execute in _profileSteps
     int _totalSteps = 0;          /// Total number of steps (set from _profileSteps.size())
     qreal _progress = 0.0;        /// Fraction of steps completed (0.0 – 1.0)

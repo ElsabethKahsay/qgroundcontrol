@@ -92,53 +92,15 @@ Rectangle {
         spacing: Config.spacingSmall
         visible: linkActive
 
-        Button {
-            // FORK PATCH: hidden. VideoManager.startGimbalTest() does not exist
-            // and Config.navigatePush() has no mainStackView to push onto, so
-            // this button could only throw. The gimbal test lives in the
-            // preflight checklist (PreflightChecklistView -> GimbalTest).
-            visible: false
-            text: qsTr("Test Gimbal")
-            onClicked: {
-                VideoManager.startGimbalTest()
-                if (Window.window && Window.window.mainStackView) {
-                    Config.navigatePush(Qt.resolvedUrl("../pages/GimbalTest.qml"))
-                }
-            }
-            height: 30
-            background: Rectangle {
-                color: Colors.surface
-                radius: Config.radiusSmall
-            }
-            contentItem: Text {
-                text: parent.text
-                color: Colors.textPrimary
-                font.pixelSize: Config.fontSizeSmall
-                horizontalAlignment: Text.AlignHCenter
-                verticalAlignment: Text.AlignVCenter
-            }
-        }
-
-        Button {
-            text: VideoManager.isRecording ? "Stop REC" : "Start REC"
+        CustomButton {
+            text: VideoManager.isRecording ? qsTr("Stop REC") : qsTr("Start REC")
+            variant: VideoManager.isRecording ? "normal" : "danger"   // red = record, as on a camera
             onClicked: {
                 if (VideoManager.isRecording) {
                     VideoManager.stopRecording()
                 } else {
                     VideoManager.startRecording()
                 }
-            }
-            height: 30
-            background: Rectangle {
-                color: VideoManager.isRecording ? Colors.surface : Colors.error
-                radius: Config.radiusSmall
-            }
-            contentItem: Text {
-                text: parent.text
-                color: Colors.textPrimary
-                font.pixelSize: Config.fontSizeSmall
-                horizontalAlignment: Text.AlignHCenter
-                verticalAlignment: Text.AlignVCenter
             }
         }
     }

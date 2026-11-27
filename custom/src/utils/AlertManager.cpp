@@ -29,16 +29,8 @@ AlertManager::AlertManager(QObject *parent) : QAbstractListModel(parent)
 
 /**
  * @brief Destructor for AlertManager
- * 
- * Stops all momentary trigger timers and cleans up timer objects.
  */
-AlertManager::~AlertManager()
-{
-    for (auto &info : m_momentaryTriggers) {
-        info.timer->stop();
-        info.timer->deleteLater();
-    }
-}
+AlertManager::~AlertManager() = default;
 
 /**
  * @brief Returns the number of alerts in the model
@@ -164,14 +156,6 @@ void AlertManager::clearAlert(const QString &id)
 /**
  * @brief Remove all alerts from the list
  */
-void AlertManager::clearAllAlerts()
-{
-    if (m_alerts.isEmpty()) return;
-    beginRemoveRows(QModelIndex(), 0, m_alerts.size() - 1);
-    m_alerts.clear();
-    endRemoveRows();
-    updateCounts();
-}
 
 /**
  * @brief Register a momentary alert trigger
@@ -184,24 +168,6 @@ void AlertManager::clearAllAlerts()
  * Momentary triggers fire repeatedly at the specified interval.
  * Used for conditions that need to be monitored continuously.
  */
-void AlertManager::registerMomentaryTrigger(const QString &id, int intervalMs, int severity, const QString &category, const QString &message)
-{
-    if (m_momentaryTriggers.contains(id)) return;  // Already registered
-
-    // Create and configure timer
-    QTimer *timer = new QTimer(this);
-    timer->setInterval(intervalMs);
-    connect(timer, &QTimer::timeout, this, [this, id]() {
-        onMomentaryTriggerFired(id);
-    });
-
-    // Store trigger info and start timer
-    m_momentaryTriggers.insert(id, {timer, severity, category, message});
-    timer->start();
-    
-    // Fire immediately once
-    onMomentaryTriggerFired(id);
-}
 
 /**
  * @brief Unregister a momentary trigger
@@ -209,30 +175,6 @@ void AlertManager::registerMomentaryTrigger(const QString &id, int intervalMs, i
  * 
  * Stops the trigger timer and removes the associated alert.
  */
-void AlertManager::unregisterMomentaryTrigger(const QString &id)
-{
-    if (m_momentaryTriggers.contains(id)) {
-        auto info = m_momentaryTriggers.take(id);
-        info.timer->stop();
-        info.timer->deleteLater();
-        // Also auto-clear the alert if it exists
-        clearAlert(id);
-    }
-}
-
-/**
- * @brief Called when a momentary trigger fires
- * @param id Unique trigger identifier
- * 
- * Posts the alert associated with this trigger.
- */
-void AlertManager::onMomentaryTriggerFired(const QString &id)
-{
-    if (m_momentaryTriggers.contains(id)) {
-        auto &info = m_momentaryTriggers[id];
-        postAlert(id, info.severity, info.category, info.message);
-    }
-}
 
 /**
  * @brief Returns count of unacknowledged Warning alerts

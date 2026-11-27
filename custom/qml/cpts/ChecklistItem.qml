@@ -69,7 +69,7 @@ Rectangle {
             Rectangle {
                 Layout.preferredWidth: 12
                 Layout.preferredHeight: 12
-                radius: 6
+                radius: height / 2
                 color: root.checked || root.status === "passed" ? Colors.success
                      : root.status === "failed" ? Colors.error
                      : Colors.textSecondary
@@ -128,14 +128,14 @@ Rectangle {
                 onClicked: root.toggled(checked)
             }
 
-            Button {
+            CustomButton {
                 visible: root.momentary && !root.isHardwareTest
                 text: root.operationRunning ? "\u23f3" : "TRIGGER"
                 enabled: !root.operationRunning
                 onClicked: root.trigger()
             }
 
-            Button {
+            CustomButton {
                 visible: root.isHardwareTest
                 text: root.operationRunning ? "\u23f3" : "Run Test"
                 enabled: !root.operationRunning && root.status !== "passed"

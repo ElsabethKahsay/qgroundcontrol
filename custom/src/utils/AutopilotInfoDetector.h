@@ -9,8 +9,7 @@
 //   2. Maps the enum to PX4, ArduPilot, Generic, or Unknown
 //   3. For PX4/ArduPilot, invokes the registered ParamMapLoader callback
 //      to load autopilot-specific parameter mappings
-//   4. For Generic/Unknown, emits genericModeActivated() and falls back
-//      to hardcoded default thresholds (DefaultThresholds struct)
+//   4. For Generic/Unknown, emits genericModeActivated()
 //
 // This allows the preflight checklist to adapt its checks and thresholds
 // based on what autopilot firmware is running on the connected vehicle.
@@ -49,16 +48,6 @@ public:
     void setPx4ParamMapLoader(ParamMapLoader loader) { m_px4Loader = loader; }
     void setArduParamMapLoader(ParamMapLoader loader) { m_arduLoader = loader; }
 
-    // Hardcoded defaults for generic mode
-    struct DefaultThresholds {
-        double minBatteryVoltage = 15.0;
-        double maxBatteryTemp = 45.0;
-        double maxCellDelta = 0.15;
-        int minGpsSatellites = 8;
-        double maxEkfVariance = 1.0;
-    };
-    DefaultThresholds genericThresholds() const { return m_genericThresholds; }
-
 signals:
     void autopilotChanged();
     void autopilotDetected(Autopilot autopilot, const QString &name);
@@ -70,5 +59,4 @@ private:
     Autopilot m_autopilot = Unknown;
     ParamMapLoader m_px4Loader;
     ParamMapLoader m_arduLoader;
-    DefaultThresholds m_genericThresholds;
 };

@@ -2,7 +2,7 @@
 // whole mission, a state for each waypoint, the reasons and how sure it is.
 // Advice only: nothing here holds or delays arming.
 //
-// Whole mission, the worst that applies (custom/MISSION_ESTIMATE_OPEN_ITEMS.md):
+// Whole mission, the worst that applies (custom/BATTERY_AND_TIME_ESTIMATE.md):
 //
 //   Can't assess       the walk or the costing could not be done (says why)
 //   Too heavy          spare thrust below the minimum (2.0) already at the

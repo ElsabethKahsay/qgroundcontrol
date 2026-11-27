@@ -31,8 +31,6 @@ public:
     Q_INVOKABLE QString saveCompliancePdf(const QString &baseName, const QString &content);
     Q_INVOKABLE QString saveComplianceHtml(const QString &baseName, const QString &jsonRecord);
     Q_INVOKABLE QString savePostFlightHtml(const QString &baseName, const QString &htmlContent);
-    Q_INVOKABLE QString saveVehicleProfileCsv(const QString &baseName);
-    Q_INVOKABLE QString saveBatteryHistoryCsv(const QString &baseName, const QString &batterySerial);
     Q_INVOKABLE QString generateHash(const QString &data);
     Q_INVOKABLE QString defaultExportDir() const;
 

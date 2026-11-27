@@ -480,16 +480,6 @@ QString VehicleRegistry::computeUid2Fingerprint(const QString &uid2Key, int mavT
     return QString::fromLatin1(QCryptographicHash::hash(data.toUtf8(), QCryptographicHash::Sha256).toHex());
 }
 
-/// Concatenate UID, autopilot type, and board version, then SHA-256 hash them into a hex string.
-QString VehicleRegistry::generateFingerprint(quint64 uid, int autopilotType, const QString &boardVersion)
-{
-    QByteArray data;
-    data.append(QString::number(uid).toUtf8());
-    data.append(QByteArray::number(autopilotType));
-    data.append(boardVersion.toUtf8());
-    return QString::fromLatin1(QCryptographicHash::hash(data, QCryptographicHash::Sha256).toHex());
-}
-
 /// Map MAV_AUTOPILOT enum value to a short display string.
 QString VehicleRegistry::autopilotTypeString(int autopilotType)
 {

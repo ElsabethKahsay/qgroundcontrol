@@ -9,6 +9,7 @@
 #include "core/BatteryPackCheck.h"
 #include "core/PayloadCheck.h"
 #include "core/MotorTableCheck.h"
+#include "core/MotorTable.h"
 #include "PreflightManager.h"
 #include "VehicleProfileManager.h"
 #include "utils/DatabaseManager.h"
@@ -39,6 +40,7 @@ private slots:
     void testBatteryPackCheckFollowsSelection();
     void testBatteryPackWaiverAllowsArmWithoutEstimate();
     void testPayloadItemNeedsAnEnteredWeight();
+    void testPayloadItemComparesWithTheLimit();
     void testBatteryPackWarnsOnFcCapacityMismatch();
     void testMotorTableItemNeedsLinkOrWaiver();
     void testMotorTableItemWithMotorTable();
@@ -384,6 +386,52 @@ void ArmingGateTest::testPayloadItemNeedsAnEnteredWeight()
     QVERIFY(!vpm.payloadEntered());
     QCOMPARE(vpm.currentPayloadWeightKg(), 0.0);
     QCOMPARE(check.status(), CheckStatus::Pending);
+}
+
+// With the drone type's payload limit: up to the limit green, above it up to
+// the hard limit amber, above that red; never mandatory, so red does not block
+// arming. Without a limit only the weight is shown. The 6S 320 KV quad's table
+// carries the maker's 4.3 kg limit and 4.5 kg hard limit.
+void ArmingGateTest::testPayloadItemComparesWithTheLimit()
+{
+    QVariantMap p{{QStringLiteral("entered"), true}, {QStringLiteral("kg"), 4.3},
+                  {QStringLiteral("maxKg"), 4.3}, {QStringLiteral("hardLimitKg"), 4.5}};
+    PayloadCheck check([&p]() { return p; });
+    QVERIFY(!check.mandatory());
+    QCOMPARE(check.status(), CheckStatus::Passed);
+    QCOMPARE(check.message(), QStringLiteral("4.30 kg payload (limit 4.3 kg)"));
+
+    p[QStringLiteral("kg")] = 4.4;
+    check.evaluate();
+    QCOMPARE(check.status(), CheckStatus::Warning);
+    QCOMPARE(check.message(), QStringLiteral("4.40 kg payload: above the 4.3 kg limit. It will fly, but it "
+                                             "responds more slowly and the flight is shorter."));
+
+    p[QStringLiteral("kg")] = 4.5;                   // the hard limit itself is still a warning
+    check.evaluate();
+    QCOMPARE(check.status(), CheckStatus::Warning);
+
+    p[QStringLiteral("kg")] = 4.8;
+    check.evaluate();
+    QCOMPARE(check.status(), CheckStatus::Failed);
+    QCOMPARE(check.message(), QStringLiteral("4.80 kg payload: too heavy (the limit is 4.3 kg). Take some "
+                                             "weight off before flying."));
+
+    p[QStringLiteral("kg")] = 0.0;
+    check.evaluate();
+    QCOMPARE(check.status(), CheckStatus::Passed);
+    QCOMPARE(check.message(), QStringLiteral("No payload (0 kg)"));
+
+    p.remove(QStringLiteral("maxKg"));               // no table linked: no limit
+    p.remove(QStringLiteral("hardLimitKg"));
+    p[QStringLiteral("kg")] = 6.0;
+    check.evaluate();
+    QCOMPARE(check.status(), CheckStatus::Passed);
+    QCOMPARE(check.message(), QStringLiteral("6.00 kg payload"));
+
+    const MotorTable::Table &t = MotorTable::m6215_320kv_22x78_6s();
+    QCOMPARE(t.maxPayloadKg, 4.3);
+    QCOMPARE(t.payloadHardLimitKg, 4.5);
 }
 
 // The FC's BATT_CAPACITY must match the fitted pack, or its % and battery

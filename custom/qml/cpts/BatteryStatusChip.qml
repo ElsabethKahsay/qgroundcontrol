@@ -64,6 +64,9 @@ Rectangle {
     // charge (and so the % and time left) is unknown — the FC's 100 % is not
     // a real reading. Advice only; nothing here holds the arm.
     readonly property bool _chargeUnknown: !!_pl && _pl.chargeUnknown === true
+    // The pack held below its critical voltage in flight: empty whatever the
+    // counted % says (VehicleProfileManager::lowVoltStep). Shown first.
+    readonly property bool _voltageEmpty: !!_pl && _pl.voltageEmpty === true
     readonly property bool _returnNow: _plActive && _pl.returnNow === true
     // Already returning or landing and the way down uses the reserve (the
     // trip to a target; not a reason to "return": it already is).
@@ -148,8 +151,6 @@ Rectangle {
         function onLiveDataChanged() {}
     }
 
-    readonly property string _stateLabel: !_connected ? "Offline" : (!_fresh ? "Stale" : "Live")
-
     // Detail popover toggling (opened by chip tap or the Flight-time quick action).
     property bool detailOpen: false
     function toggleDetail() { detailOpen = !detailOpen }
@@ -179,17 +180,16 @@ Rectangle {
     readonly property string _label: {
         if (!_connected)            return "— · —"   // no vehicle
         if (!_fresh)                return "STALE"   // stale / no BATTERY_STATUS
+        if (_voltageEmpty)          return "0% · LOW VOLTAGE \u2014 LAND"
         if (_chargeUnknown)         return "? · charge unknown"   // joined in flight, dead sensor
         if (_soc < 0)               return "? · —"   // FC not configured
         if (_packWaived)            return _soc + "% · no est."
         if (_returnNow)             return "RETURN NOW"
         if (_landingOnReserve)      return _soc + "% · ON RESERVE"
-        if (_plActive && !_armed && _pl.cruiseMin >= 0)  return _soc + "% · ~" + Math.round(_pl.cruiseMin) + " min"
-        if (_plActive && _armed && _pl.timeLeftMin >= 0) return _soc + "% · ~" + Math.round(_pl.timeLeftMin) + " min"
-        if (_preEstShown)           return _soc + "% · est ~" + Math.round(_preEst.flightTimeMin) + " min"
-        if (!_gateOk || _timeMin < 0) return _soc + "% · —"
-        if (_timeMin <= 0)          return _soc + "% · RESERVE \u2014 LAND"
-        return _soc + "% · ~" + Math.round(_timeMin) + " min"
+        // The time left is in the Fly view's info box ("Left"); the chip
+        // says the charge, and the reserve when it is reached.
+        if (!_plActive && _gateOk && _atReserve) return _soc + "% · RESERVE \u2014 LAND"
+        return _soc + "%"
     }
     readonly property bool _timeShown: _socKnown && _timeMin >= 0 && !_packWaived
 
@@ -224,7 +224,8 @@ Rectangle {
         if (_atReserve)             return "Battery is at the reserve (" + Math.round((_profile ? _profile.batteryReserve : 0.2) * 100) + " % of the pack): land now"
         return "Estimated flight time at current draw (" + _iSmooth.toFixed(1) + " A smoothed) \u2014 tap for detail"
     }
-    readonly property string _tooltip: _chargeUnknown
+    readonly property string _tooltip: _voltageEmpty ? _pl.voltageEmptyWhy
+        : _chargeUnknown
         ? (_pl.chargeUnknownWhy || "Charge unknown: the GCS joined during the flight and the current sensor reads 0 A")
         : _tooltipBase + (_connected && _fresh && _soc >= 0
            ? " \u2014 % from " + (_socFromCount ? (_armed ? "the charge at arming less what was used"
@@ -234,6 +235,7 @@ Rectangle {
 
     readonly property color _textColor: {
         if (_connected && !_fresh) return Colors.statusStale
+        if (_voltageEmpty)  return Colors.error
         if (_chargeUnknown) return Colors.warning
         if (!_socKnown) return Colors.textDisabled
         if (_atReserve || _returnNow) return Colors.error
@@ -307,7 +309,7 @@ Rectangle {
         Rectangle {
             Layout.preferredWidth: 12
             Layout.preferredHeight: 18
-            radius: 2
+            radius: Config.radiusSmall
             color: Colors.transparent
             border.color: root._textColor
             border.width: 1.5
@@ -339,7 +341,7 @@ Rectangle {
             Text {
                 visible: root._timeShown
                 text: qsTr("Live")
-                font.pixelSize: ScreenTools.defaultFontPixelHeight * 0.6
+                font.pointSize: ScreenTools.smallFontPointSize
                 color: Colors.textSecondary
             }
         }
@@ -537,7 +539,7 @@ Rectangle {
                 font.pixelSize: Config.fontSizeSmall
                 color: Colors.textSecondary
             }
-            Button {
+            CustomButton {
                 objectName: "chipPayloadDropped"
                 Layout.fillWidth: true
                 visible: root._plActive && root._armed && root._pl.payloadAboardKg > 0

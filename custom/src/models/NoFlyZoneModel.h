@@ -99,9 +99,6 @@ public:
                                       const QString &notes,
                                       const QString &overrideReason);
 
-    /// Clears the compliance-checked flag for a new session.
-    Q_INVOKABLE void resetCompliance();
-
     bool complianceChecked() const { return _complianceChecked; }
     QVariantList complianceRecords() const { return m_complianceRecords; }
 

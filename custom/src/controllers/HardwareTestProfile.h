@@ -57,15 +57,6 @@ struct HardwareTestProfile {
      * @return true if steps.size() > 0 and all step PWMs are in valid range
      */
     bool isValid() const;
-
-    /**
-     * @brief loadFromJsonFile - Parse a hardware test profile from JSON on disk
-     * @param filePath Absolute or relative path to profile JSON
-     * @param errorMessage Optional output describing parse failures
-     * @return Populated profile, or empty profile on failure
-     */
-    static HardwareTestProfile loadFromJsonFile(const QString &filePath,
-                                              QString *errorMessage = nullptr);
 };
 
 // HARDWARETESTPROFILE_H

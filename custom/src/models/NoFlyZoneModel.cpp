@@ -288,14 +288,6 @@ bool NoFlyZoneModel::submitCompliance(const QString &result,
     return ok;
 }
 
-void NoFlyZoneModel::resetCompliance()
-{
-    if (_complianceChecked) {
-        _complianceChecked = false;
-        emit complianceCheckedChanged();
-    }
-}
-
 void NoFlyZoneModel::_reloadCompliance()
 {
     m_complianceRecords.clear();

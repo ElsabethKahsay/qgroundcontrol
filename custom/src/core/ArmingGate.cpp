@@ -229,11 +229,6 @@ bool ArmingGate::acknowledgeOverride(const QString &pilotName, const QString &re
     return true;
 }
 
-void ArmingGate::setOverridePolicy(OverridePolicy policy)
-{
-    m_overridePolicy = policy;
-}
-
 // Reset the gate to normal evaluation mode, clearing any active override.
 void ArmingGate::resetGate()
 {
