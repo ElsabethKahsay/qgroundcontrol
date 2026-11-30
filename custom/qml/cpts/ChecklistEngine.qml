@@ -574,18 +574,26 @@ QtObject {
             RowLayout {
                 Layout.fillWidth: true
                 spacing: Config.spacingSmall
+                // The drop item: the plan's own release command when it has
+                // one (shown, not editable); otherwise the waypoint where the
+                // pilot drops by RC, from 0 (none) up to the mission's last one.
+                readonly property bool _dropInPlan: !!meDialog._r.dropInPlan
                 Text {
-                    text: meDialog._r.payloadKg > 0
-                          ? qsTr("Payload %1 kg in %2 piece(s) · RC drop at item")
-                                .arg(Number(meDialog._r.payloadKg).toFixed(1)).arg(meDialog._r.payloadCount || 1)
-                          : qsTr("No payload entered (Payload item) · RC drop at item")
+                    text: (meDialog._r.payloadKg > 0
+                           ? qsTr("Payload %1 kg in %2 piece(s)").arg(Number(meDialog._r.payloadKg).toFixed(1))
+                                 .arg(meDialog._r.payloadCount || 1)
+                           : qsTr("No payload entered (Payload item)"))
+                          + (parent._dropInPlan ? qsTr(" · drop in the plan at item") : qsTr(" · RC drop at item"))
                     font.pixelSize: Config.fontSizeDialog
                     color: Colors.textSecondary
                 }
                 SpinBox {
                     objectName: "meDropItem"
-                    from: 0; to: 999
-                    value: meDialog._settings ? meDialog._settings.payloadDropItem : 0
+                    from: 0
+                    to: Math.max(0, meDialog._r.lastWaypoint || 0)
+                    enabled: !parent._dropInPlan
+                    value: parent._dropInPlan ? (meDialog._r.dropPlanItems || [0])[0]
+                                              : (meDialog._settings ? Math.min(meDialog._settings.payloadDropItem, to) : 0)
                     onValueModified: if (meDialog._settings) { meDialog._settings.payloadDropItem = value; meDialog.refresh() }
                 }
                 Item { Layout.fillWidth: true }
@@ -594,6 +602,16 @@ QtObject {
                 Layout.fillWidth: true
                 wrapMode: Text.WordWrap
                 text: meDialog._r.dropText || ""
+                visible: text.length > 0
+                font.pixelSize: Config.fontSizeSmall
+                color: Colors.textSecondary
+            }
+            // Where the GCS looks to know the payload came off.
+            Text {
+                objectName: "meDropWatch"
+                Layout.fillWidth: true
+                wrapMode: Text.WordWrap
+                text: meDialog._r.dropWatch || ""
                 visible: text.length > 0
                 font.pixelSize: Config.fontSizeSmall
                 color: Colors.textSecondary

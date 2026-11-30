@@ -1560,6 +1560,30 @@ private slots:
         QCOMPARE(unread.released(), 0);
         c.thresholdUs = threshold(1100, 1900);
 
+        // The release output from the plan's servo commands: one output set
+        // in the plan names it (and the PWM it sets); several name none, for
+        // the pilot to choose; an output set in Preflight Settings wins.
+        QCOMPARE(fromPlan({}, 0).output, 0);
+        const FromPlan one = fromPlan({{9, 10, 1900.0}, {14, 10, 1100.0}}, 0);
+        QCOMPARE(one.output, 10);
+        QCOMPARE(one.pwmUs, 1900.0);
+        QCOMPARE(one.seq, 9);
+        const FromPlan several = fromPlan({{5, 9, 1900.0}, {9, 10, 1900.0}}, 0);
+        QCOMPARE(several.output, 0);
+        QCOMPARE(several.outputs, (QVector<int>{9, 10}));
+        const FromPlan chosen = fromPlan({{5, 9, 1100.0}, {9, 10, 1900.0}}, 9);
+        QCOMPARE(chosen.output, 9);
+        QCOMPARE(chosen.pwmUs, 1100.0);
+        QCOMPARE(chosen.seq, 5);
+        const FromPlan notInPlan = fromPlan({{9, 10, 1900.0}}, 11);
+        QCOMPARE(notInPlan.output, 11);
+        QVERIFY(qIsNaN(notInPlan.pwmUs));
+        // The side: the one the plan commands (1100 us is low), else the setting.
+        QVERIFY(releasedWhenLow(1100.0, 1500.0, false));
+        QVERIFY(!releasedWhenLow(1900.0, 1500.0, true));
+        QVERIFY(releasedWhenLow(qQNaN(), 1500.0, true));
+        QVERIFY(!releasedWhenLow(1100.0, qQNaN(), false));
+
         // One 4 kg payload.
         Detector d;
         QCOMPARE(d.feed(c, 0, 1100, false, false), Seen::Nothing);  // off on the ground
@@ -1704,6 +1728,34 @@ private slots:
                     .contains(QStringLiteral(" now, below")));
         // A drone type without a margin from its maker: not judged on it.
         QVERIFY(MissionAssess::assess(w, ch, nullptr, MissionAssess::Limits(), ctx).result != int(MissionAssess::TooHeavy));
+        // Spare thrust fine at the start but below the margin later (the
+        // take-off climb sags the pack): too heavy too.
+        MissionCost::Result climbSag = MissionCost::cost(w, s, hLat, hLon, inputs22());
+        QVERIFY(climbSag.ok);
+        climbSag.spareAtStart = 3.0;
+        climbSag.lowThrust = true;
+        QCOMPARE(MissionAssess::assess(w, climbSag, nullptr, typeLim, ctx).result, int(MissionAssess::TooHeavy));
+        climbSag.lowThrust = false;
+        const int fine = MissionAssess::assess(w, climbSag, nullptr, typeLim, ctx).result;
+        QVERIFY(fine != int(MissionAssess::TooHeavy));
+        // The payload against the drone type's limits (4.3 kg, hard 4.5 kg):
+        // above the hard limit too heavy; above the limit at best Tight.
+        MissionAssess::Limits pay = typeLim;
+        pay.maxPayloadKg = 4.3;
+        pay.payloadHardLimitKg = 4.5;
+        pay.payloadKg = 6.0;
+        const MissionAssess::Assessment overHard = MissionAssess::assess(w, climbSag, nullptr, pay, ctx);
+        QCOMPARE(overHard.result, int(MissionAssess::TooHeavy));
+        QVERIFY2(overHard.reasons.first().startsWith(QStringLiteral("Payload 6.0 kg, above the 4.5 kg")),
+                 qPrintable(overHard.reasons.first()));
+        pay.payloadKg = 4.4;
+        const MissionAssess::Assessment overMax = MissionAssess::assess(w, climbSag, nullptr, pay, ctx);
+        QVERIFY(overMax.result <= int(MissionAssess::Tight) && overMax.result != int(MissionAssess::TooHeavy));
+        QVERIFY(overMax.reasons.first().startsWith(QStringLiteral("Payload 4.4 kg, above the 4.3 kg limit")));
+        pay.payloadKg = 4.3;
+        QCOMPARE(MissionAssess::assess(w, climbSag, nullptr, pay, ctx).result, fine);
+        QCOMPARE(MissionAssess::resultName(MissionAssess::TooLow), QStringLiteral("Too low over the ground"));
+        QCOMPARE(MissionAssess::resultColour(MissionAssess::TooLow), QStringLiteral("red"));
         // A pack that cannot even give the hover power (its voltage would
         // collapse): no spare thrust at all, too heavy.
         MissionCost::Inputs weak = inputs22();

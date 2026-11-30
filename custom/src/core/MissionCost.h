@@ -140,6 +140,7 @@ struct Result {
     /// The pessimistic case goes over the pack's current limit somewhere (a
     /// warning, item 32: the flight is not judged on it).
     bool overCurrent = false;
+    bool lowThrust = false;   ///< spare thrust below the drone type's margin at some step (pessimistic)
     /// Spare thrust at the start of the walk (take-off; in flight, now):
     /// full-throttle thrust at the pack's voltage while hovering at the
     /// weight aboard on the starting charge, ÷ that weight. 0 when the pack
@@ -400,6 +401,7 @@ inline Result cost(const MissionWalk::Result &w, const MissionWalk::Settings &s,
             const double want = in.table ? in.table->minThrustToWeight : 0.0;
             if (want > 0.0 && spare < want) {
                 lowThrust = true;
+                r.lowThrust = true;
                 r.reasons << QStringLiteral("Spare thrust %1 at %2, below %3")
                                  .arg(spare, 0, 'f', 2).arg(stepName(k)).arg(want, 0, 'f', 1);
             }

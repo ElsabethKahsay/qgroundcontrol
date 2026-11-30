@@ -2730,11 +2730,58 @@ PayloadRelease::Config VehicleProfileManager::dropConfig() const
         c.payloads = settings->payloadCount();
     }
     c.totalKg = (m_payloadEntered && m_payloadWeightKg > 0.0) ? m_payloadWeightKg : 0.0;
+    // Where to look: the output set in Preflight Settings, else the one the
+    // mission's servo commands name (PayloadRelease::fromPlan).
+    const PayloadRelease::FromPlan plan = PayloadRelease::fromPlan(planServos(), c.output);
+    if (c.output <= 0)
+        c.output = plan.output;
+    c.planSeq = plan.seq;
+    c.planPwmUs = plan.pwmUs;
     // "Released" is past the middle of the output's range on the copter, the
-    // same value the settings page shows.
+    // same value the settings page shows; on the side the plan commands, when
+    // it commands this output.
     if (c.output > 0)
         c.thresholdUs = releaseThresholdUs(c.output);
+    c.onWhenLow = PayloadRelease::releasedWhenLow(plan.pwmUs, c.thresholdUs, c.onWhenLow);
     return c;
+}
+
+QString VehicleProfileManager::dropWatchText(const PayloadRelease::Config &c) const
+{
+    if (c.output <= 0) {
+        const int set = PreflightSettingsManager::instance() ? PreflightSettingsManager::instance()->payloadDropOutput() : 0;
+        const PayloadRelease::FromPlan plan = PayloadRelease::fromPlan(planServos(), set);
+        if (plan.outputs.size() > 1) {
+            QStringList outs;
+            for (int o : plan.outputs)
+                outs << QString::number(o);
+            return QStringLiteral("The plan sets servo outputs %1: choose the release output in Preflight Settings")
+                .arg(outs.join(QStringLiteral(", ")));
+        }
+        return QStringLiteral("No release output: a drop is known only from the \"Payload dropped\" button");
+    }
+    if (!std::isfinite(c.thresholdUs))
+        return QStringLiteral("Watching servo output %1 once SERVO%1_MIN / MAX are read from the copter").arg(c.output);
+    const QString side = c.onWhenLow ? QStringLiteral("below") : QStringLiteral("above");
+    if (std::isfinite(c.planPwmUs))
+        return QStringLiteral("Watching servo output %1: released %2 %3 us (the plan sets %4 us at item %5)")
+            .arg(c.output).arg(side).arg(c.thresholdUs, 0, 'f', 0).arg(c.planPwmUs, 0, 'f', 0).arg(c.planSeq);
+    return QStringLiteral("Watching servo output %1: released %2 %3 us (Preflight Settings)")
+        .arg(c.output).arg(side).arg(c.thresholdUs, 0, 'f', 0);
+}
+
+QVector<PayloadRelease::PlanServo> VehicleProfileManager::planServos() const
+{
+    QVector<PayloadRelease::PlanServo> out;
+    Vehicle *v = m_telemetry ? m_telemetry->vehicle() : nullptr;
+    if (!v || !v->missionManager())
+        return out;
+    for (const MissionItem *mi : v->missionManager()->missionItems()) {
+        const int cmd = int(mi->command());
+        if (cmd == MissionWalk::DoSetServo || cmd == MissionWalk::DoRepeatServo)
+            out.append({mi->sequenceNumber(), qRound(mi->param1()), mi->param2()});
+    }
+    return out;
 }
 
 double VehicleProfileManager::releaseThresholdUs(int output) const
@@ -3052,22 +3099,45 @@ QVariantMap VehicleProfileManager::missionEstimateFrom(const LiveStart *live)
     // otherwise the item the operator picked for an RC drop (all of it there);
     // otherwise it is carried home (the safe case).
     QString dropText;
-    if (in.payloadKg > 0.0 && w.ok) {
-        int found = 0;
-        // In flight, the payloads already released are not dropped again.
-        const int left = drop.payloads - (live ? m_drop.released() : 0);
+    // The plan's own release commands (on the release output, or a gripper
+    // release), and its last waypoint: the dialog lets the RC drop item be
+    // chosen only when the plan has none, and only up to that waypoint.
+    QVector<const MissionWalk::Event *> planDrops;
+    int lastWaypoint = 0;
+    if (w.ok) {
         for (const MissionWalk::Event &e : w.events) {
             const bool servo = (e.command == MissionWalk::DoSetServo || e.command == MissionWalk::DoRepeatServo)
                                && drop.output > 0 && qRound(e.p1) == drop.output
                                && (drop.onWhenLow ? e.p2 < drop.thresholdUs : e.p2 > drop.thresholdUs);
             const bool gripper = e.command == MissionWalk::DoGripper && qRound(e.p2) == 0;
-            if ((servo || gripper) && found < left) {
-                in.drops.append({e.timeS, drop.eachKg()});
+            if (servo || gripper)
+                planDrops.append(&e);
+        }
+        for (const MissionWalk::Arrival &a : w.arrivals)
+            lastWaypoint = std::max(lastWaypoint, a.seq);
+    }
+    QVariantList planDropItems;
+    for (const MissionWalk::Event *e : planDrops)
+        planDropItems << e->seq;
+    out[QStringLiteral("dropInPlan")] = !planDrops.isEmpty();
+    out[QStringLiteral("dropPlanItems")] = planDropItems;
+    out[QStringLiteral("lastWaypoint")] = lastWaypoint;
+    out[QStringLiteral("dropWatch")] = dropWatchText(drop);
+    if (in.payloadKg > 0.0 && w.ok) {
+        int found = 0;
+        // In flight, the payloads already released are not dropped again.
+        const int left = drop.payloads - (live ? m_drop.released() : 0);
+        for (const MissionWalk::Event *e : planDrops) {
+            if (found < left) {
+                in.drops.append({e->timeS, drop.eachKg()});
                 ++found;
             }
         }
-        if (found > 0) {
-            dropText = QStringLiteral("%1 drop command%2 in the mission").arg(found).arg(found > 1 ? "s" : "");
+        if (!planDrops.isEmpty()) {
+            QStringList items;
+            for (const QVariant &v : planDropItems)
+                items << v.toString();
+            dropText = QStringLiteral("Dropped by the plan's own command at item %1").arg(items.join(QStringLiteral(", ")));
         } else {
             const int item = PreflightSettingsManager::instance() ? PreflightSettingsManager::instance()->payloadDropItem() : 0;
             for (const MissionWalk::Arrival &a : w.arrivals)
@@ -3138,6 +3208,9 @@ QVariantMap VehicleProfileManager::missionEstimateFrom(const LiveStart *live)
         returned = MissionCost::costPayloadReturned(w, ws, homeLat, homeLon, in);
     MissionAssess::Limits lim;
     lim.minThrustToWeight = in.table ? in.table->minThrustToWeight : 0.0;
+    lim.payloadKg = in.payloadKg;
+    lim.maxPayloadKg = in.table ? in.table->maxPayloadKg : 0.0;
+    lim.payloadHardLimitKg = in.table ? in.table->payloadHardLimitKg : 0.0;
     lim.reservePct = in.reserveSocPct;
     lim.battLowV = in.battLowV;
     lim.battCrtV = in.battCrtV;
@@ -3217,6 +3290,13 @@ QVariantMap VehicleProfileManager::missionEstimateFrom(const LiveStart *live)
         }
     }
     out[QStringLiteral("terrainRed")] = !tc.lows.isEmpty();
+    // A leg into or near the ground outranks the battery: the result says so
+    // (only Too heavy stands before it).
+    if (!tc.lows.isEmpty() && a.result > MissionAssess::TooLow) {
+        out[QStringLiteral("result")] = int(MissionAssess::TooLow);
+        out[QStringLiteral("resultName")] = MissionAssess::resultName(MissionAssess::TooLow);
+        out[QStringLiteral("colour")] = MissionAssess::resultColour(MissionAssess::TooLow);
+    }
     terrainWarn = terrainWarningText(tc.lows);
     out[QStringLiteral("terrainChecked")] = tc.complete();
     out[QStringLiteral("terrainLowestM")] = tc.lowestM;

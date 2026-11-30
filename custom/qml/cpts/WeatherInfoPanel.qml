@@ -304,7 +304,7 @@ Rectangle {
                 InfoCell {
                     icon: "\u2B06"   // ⬆
                     label: qsTr("Altitude MSL")
-                    value: TelemetryProvider.gpsSatellites > 0
+                    value: TelemetryProvider.gpsSatellites > 0 && !isNaN(TelemetryProvider.globalAltitude)
                            ? TelemetryProvider.globalAltitude.toFixed(1) + " m"
                            : qsTr("Waiting for GPS\u2026")
                 }

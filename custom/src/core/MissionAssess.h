@@ -54,6 +54,7 @@ namespace MissionAssess {
 enum Result {
     CantAssess = 0,
     TooHeavy,
+    TooLow,          ///< a leg passes closer to the ground than the terrain margin
     CantBeDone,
     OneWayOnly,
     UsesReserve,
@@ -72,6 +73,7 @@ inline QString resultName(int r)
     case OneWayOnly: return QStringLiteral("One way only");
     case CantBeDone: return QStringLiteral("Can't be done");
     case TooHeavy: return QStringLiteral("Too heavy to fly safely");
+    case TooLow: return QStringLiteral("Too low over the ground");
     default: return QStringLiteral("Can't assess");
     }
 }
@@ -86,6 +88,7 @@ inline QString resultColour(int r)
     case UsesReserve: return QStringLiteral("amber");
     case OneWayOnly:
     case CantBeDone:
+    case TooLow:
     case TooHeavy: return QStringLiteral("red");
     default: return QStringLiteral("grey");
     }
@@ -117,6 +120,11 @@ struct Limits {
     double lowestPct = 10.0;           ///< item 30 (proposed)
     double comfortMarginPts = 10.0;    ///< Comfortable: this far above the reserve, pessimistic
     double minThrustToWeight = 0.0;   ///< item 33: the drone type's design margin; 0 = not checked
+    /// The payload against the drone type's limits (MotorTable::Table): above
+    /// the hard limit it is too heavy; above the limit, at best Tight. 0 = not known.
+    double payloadKg = 0.0;
+    double maxPayloadKg = 0.0;
+    double payloadHardLimitKg = 0.0;
     double gustLimitMs = std::nan(""); ///< item 28: red above it (Preflight Settings)
     double battLowV = std::nan("");    ///< BATT_LOW_VOLT
     double battCrtV = std::nan("");    ///< BATT_CRT_VOLT
@@ -218,9 +226,14 @@ inline Assessment assess(const MissionWalk::Result &w, const MissionCost::Result
         a.waypoints.append(wp);
     }
 
-    // The whole mission: the worst that applies.
+    // The whole mission: the worst that applies. Too heavy: spare thrust
+    // below the margin at the start or at any step of the flight (the
+    // take-off climb sags the pack most), or a payload above the hard limit.
     const double spare = cost.spareAtStart;
-    if (lim.minThrustToWeight > 0.0 && spare >= 0.0 && spare < lim.minThrustToWeight)
+    const bool lowAtStart = lim.minThrustToWeight > 0.0 && spare >= 0.0 && spare < lim.minThrustToWeight;
+    const bool payloadOverHard = lim.payloadHardLimitKg > 0.0 && lim.payloadKg > lim.payloadHardLimitKg;
+    const bool payloadOverMax = lim.maxPayloadKg > 0.0 && lim.payloadKg > lim.maxPayloadKg;
+    if (lowAtStart || (lim.minThrustToWeight > 0.0 && cost.lowThrust) || payloadOverHard)
         a.result = TooHeavy;
     else if (runsOutBeforeEnd || cost.landLikelyPct <= 0.5)
         a.result = runsOutBeforeEnd ? CantBeDone : OneWayOnly;
@@ -234,9 +247,17 @@ inline Assessment assess(const MissionWalk::Result &w, const MissionCost::Result
         a.result = Fits;
     else
         a.result = Comfortable;
+    if (payloadOverMax && a.result > Tight)
+        a.result = Tight;
 
     // Reasons: the result's own line first, then the costing's, then the rest.
-    if (a.result == TooHeavy)
+    if (payloadOverHard)
+        a.reasons << QStringLiteral("Payload %1 kg, above the %2 kg this drone can carry (limit %3 kg)")
+                         .arg(lim.payloadKg, 0, 'f', 1).arg(lim.payloadHardLimitKg, 0, 'f', 1).arg(lim.maxPayloadKg, 0, 'f', 1);
+    else if (payloadOverMax)
+        a.reasons << QStringLiteral("Payload %1 kg, above the %2 kg limit: it flies, but with less spare power")
+                         .arg(lim.payloadKg, 0, 'f', 1).arg(lim.maxPayloadKg, 0, 'f', 1);
+    if (lowAtStart)
         a.reasons << QStringLiteral("Spare thrust %1 %2, below %3")
                          .arg(spare, 0, 'f', 2)
                          .arg(ctx.inFlight ? QStringLiteral("now") : QStringLiteral("at take-off"))

@@ -24,7 +24,7 @@ class ArmingGate : public QObject {
     /// Human-readable reason why arming is denied.
     Q_PROPERTY(QString denialReason READ denialReason NOTIFY denialReasonChanged)
     /// Current gate mode (Passive / Active / Hybrid). Read-only from QML:
-    /// Phase 1 fixes the gate at Active; the badge is display-only.
+    /// Phase 1 fixes the gate at Active, so the screens do not show it.
     Q_PROPERTY(Mode mode READ mode NOTIFY modeChanged)
     /// Whether an operator override is currently active.
     Q_PROPERTY(bool overrideActive READ isOverrideActive NOTIFY overrideActiveChanged)

@@ -433,8 +433,12 @@ Rectangle {
                                         required property bool isAction
                                         required property string actionButtonText
 
+                                        objectName: "checkCard_" + checkId
                                         readonly property bool isGcsFailsafeCheck: checkId === "safety.failsafe.gcs"
-                                        width: isGcsFailsafeCheck ? gridHost.width : gridHost.cellWidth
+                                        // One cell like the others; the whole row only while it is
+                                        // open, for its two policy choices and their explanations
+                                        // (a full-width card in a Flow always takes a row to itself).
+                                        width: isGcsFailsafeCheck && expanded ? gridHost.width : gridHost.cellWidth
                                         radius: Config.radiusSmall
                                         color: {
                                             if (status === 1) return Colors.successDim
