@@ -836,29 +836,6 @@ Page {
                                     Layout.fillWidth: true
                                 }
 
-                                // ArmGate mode badge
-                                Rectangle {
-                                    Layout.preferredHeight: 26
-                                    Layout.preferredWidth: modeLbl.implicitWidth + Config.spacingMedium * 2
-                                    radius: height / 2
-                                    color: Colors.accentDim
-                                    border.color: Colors.accent
-                                    border.width: 1
-                                    // ArmingGate enum: 0 PASSIVE, 1 ACTIVE, 2 HYBRID — enforcement level.
-                                    Text {
-                                        id: modeLbl
-                                        anchors.centerIn: parent
-                                        text: ArmingGate.mode === 0 ? "PASSIVE" : ArmingGate.mode === 1 ? "ACTIVE" : "HYBRID"
-                                        font.pixelSize: Config.fontSizeSmall
-                                        font.bold: true
-                                        color: Colors.accent
-                                    }
-                                }
-
-                                Item {
-                                    Layout.fillWidth: true
-                                }
-
                                 // Warning acknowledgment (shown only when warnings but no blockers)
                                 property bool _warnAcknowledged: false
                                 Rectangle {

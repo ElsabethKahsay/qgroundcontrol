@@ -78,31 +78,6 @@ Rectangle {
 
         Item { Layout.fillWidth: true }
 
-        // Gate mode pill
-        Rectangle {
-            Layout.preferredWidth: 88
-            Layout.preferredHeight: 32
-            radius: height / 2
-            color: ArmingGate.mode === 0 ? Colors.warningDim
-                 : ArmingGate.mode === 1 ? Colors.success
-                 : Colors.info
-            border.color: ArmingGate.mode === 1 ? Colors.success : Colors.border
-            border.width: 1
-
-            Text {
-                anchors.centerIn: parent
-                text: ArmingGate.mode === 0 ? "PASSIVE"
-                     : ArmingGate.mode === 1 ? "ACTIVE"
-                     : "HYBRID"
-                font.pixelSize: Config.fontSizeSmall
-                font.bold: true
-                color: ArmingGate.mode === 1 ? Colors.background : Colors.textPrimary
-            }
-
-            // FORK PATCH: the badge is display-only. One tap used to cycle
-            // the gate to Passive, which allowed every arm with no log.
-        }
-
         // Training badge
         Rectangle {
             Layout.preferredWidth: 96

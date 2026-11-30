@@ -60,8 +60,23 @@ Item {
     // chosen baud through a link that is not saved (QGC drops it when the
     // app closes); a saved link opens with its own settings. DISCONNECT
     // closes the vehicle's links, and asks first while the vehicle is armed.
+    //
+    // AUTO (first in both lists, as in Mission Planner): CONNECT tries each
+    // serial port in turn, at the chosen baud or, with AUTO baud, at each of
+    // ArduPilot's telemetry rates (autoBauds), and stops at the first that
+    // brings a vehicle. A try that hears nothing for autoWaitMs is closed and
+    // the next one opened; the button reads STOP while it searches.
     readonly property var _linkManager: QGroundControl.linkManager
     property var linkOptions: []
+
+    // ArduPilot's SERIALn_BAUD telemetry rates, the usual radio rate first.
+    readonly property var autoBauds: ["57600", "115200", "921600", "460800", "230400", "38400"]
+    // A vehicle sends HEARTBEAT at 1 Hz: three missed, nothing is there.
+    readonly property int autoWaitMs: 3000
+    property var _autoQueue: []
+    property int _autoIndex: -1
+    property string _autoStatus: ""
+    readonly property bool autoSearching: _autoIndex >= 0
 
     Settings {
         id: connectSettings
@@ -74,7 +89,7 @@ Item {
     // ports / portStrings: the serial ports (device paths and display names).
     // Saved links come first; a serial port is listed once.
     function buildLinkOptions(configs, ports, portStrings) {
-        var out = []
+        var out = [{ label: qsTr("AUTO"), kind: "auto", config: null, port: "" }]
         for (var i = 0; i < configs.length; ++i) {
             var c = configs[i]
             if (c.dynamic) continue
@@ -104,6 +119,39 @@ Item {
     readonly property var _selectedLink: linkCombo.currentIndex >= 0 && linkCombo.currentIndex < linkOptions.length
                                          ? linkOptions[linkCombo.currentIndex] : null
 
+    // The tries AUTO makes, in order: each port at the chosen baud, or at
+    // each of autoBauds when the baud is AUTO.
+    function autoCandidates(ports, portStrings, baud) {
+        var bauds = baud === "AUTO" ? autoBauds : [baud]
+        var out = []
+        for (var i = 0; i < ports.length; ++i)
+            for (var j = 0; j < bauds.length; ++j)
+                out.push({ port: ports[i], label: (portStrings && portStrings[i]) || ports[i], baud: bauds[j] })
+        return out
+    }
+
+    // This port's unsaved link at this baud (reused, else made), opened.
+    function _connectSerial(port, label, baud) {
+        var cfg = null
+        var model = _linkManager.linkConfigurations
+        for (var i = 0; i < model.count; ++i) {
+            var c = model.get(i)
+            if (c && c.dynamic && c.linkType === LinkConfiguration.TypeSerial && c.portName === port) cfg = c
+        }
+        if (cfg && cfg.link) return cfg
+        if (!cfg) {
+            cfg = _linkManager.createConfiguration(LinkConfiguration.TypeSerial, "Skywin " + label)
+            cfg.portName = port
+            cfg.dynamic = true
+            cfg.baud = parseInt(baud)
+            _linkManager.endCreateConfiguration(cfg)
+        } else {
+            cfg.baud = parseInt(baud)
+        }
+        _linkManager.createConnectedLink(cfg)
+        return cfg
+    }
+
     function connectSelected() {
         var opt = _selectedLink
         if (!opt || !_linkManager) return
@@ -112,25 +160,73 @@ Item {
             if (!opt.config.link) _linkManager.createConnectedLink(opt.config)
             return
         }
-        // Serial port: reuse this port's unsaved link, else make one.
-        var cfg = null
-        var model = _linkManager.linkConfigurations
-        for (var i = 0; i < model.count; ++i) {
-            var c = model.get(i)
-            if (c && c.dynamic && c.linkType === LinkConfiguration.TypeSerial && c.portName === opt.port) cfg = c
+        if (opt.kind === "auto") {
+            startAuto()
+            return
         }
-        if (cfg && cfg.link) return
-        if (!cfg) {
-            cfg = _linkManager.createConfiguration(LinkConfiguration.TypeSerial, "Skywin " + opt.label)
-            cfg.portName = opt.port
-            cfg.dynamic = true
-            cfg.baud = parseInt(connectSettings.baud)
-            _linkManager.endCreateConfiguration(cfg)
-        } else {
-            cfg.baud = parseInt(connectSettings.baud)
+        if (connectSettings.baud === "AUTO") {      // AUTO baud on one port: try its rates
+            _runAuto(autoCandidates([opt.port], [opt.label], "AUTO"))
+            return
         }
-        _linkManager.createConnectedLink(cfg)
+        _connectSerial(opt.port, opt.label, connectSettings.baud)
     }
+
+    function startAuto() {
+        var ports = _linkManager && _linkManager.serialPorts ? _linkManager.serialPorts : []
+        var strings = _linkManager && _linkManager.serialPortStrings ? _linkManager.serialPortStrings : []
+        _runAuto(autoCandidates(ports, strings, connectSettings.baud))
+    }
+
+    function _runAuto(queue) {
+        _autoQueue = queue
+        if (queue.length === 0) {
+            _autoStatus = qsTr("AUTO: no serial port found")
+            return
+        }
+        _autoIndex = -1
+        _autoNext()
+    }
+
+    // Close the try that heard nothing, open the next; past the last, stop.
+    function _autoNext() {
+        if (_autoIndex >= 0 && _autoIndex < _autoQueue.length)
+            _closeTry(_autoQueue[_autoIndex])
+        _autoIndex += 1
+        if (_autoIndex >= _autoQueue.length) {
+            _autoIndex = -1
+            _autoStatus = qsTr("AUTO: no vehicle found")
+            return
+        }
+        var t = _autoQueue[_autoIndex]
+        _autoStatus = qsTr("AUTO: %1 at %2").arg(t.label).arg(t.baud)
+        _connectSerial(t.port, t.label, t.baud)
+        autoTimer.restart()
+    }
+
+    function _closeTry(t) {
+        var model = _linkManager ? _linkManager.linkConfigurations : null
+        for (var i = 0; model && i < model.count; ++i) {
+            var c = model.get(i)
+            if (c && c.dynamic && c.linkType === LinkConfiguration.TypeSerial && c.portName === t.port && c.link)
+                c.link.disconnect()
+        }
+    }
+
+    function stopAuto() {
+        autoTimer.stop()
+        if (_autoIndex >= 0 && _autoIndex < _autoQueue.length && !_activeVehicle)
+            _closeTry(_autoQueue[_autoIndex])
+        _autoIndex = -1
+        _autoStatus = ""
+    }
+
+    Timer {
+        id: autoTimer
+        interval: root.autoWaitMs
+        onTriggered: if (!root._activeVehicle) root._autoNext()
+    }
+    // A vehicle came up on the try: the search is over, that link stays.
+    on_ActiveVehicleChanged: if (_activeVehicle && autoSearching) { autoTimer.stop(); _autoIndex = -1; _autoStatus = "" }
 
     function disconnectAll() {
         if (_activeVehicle) {
@@ -168,18 +264,20 @@ Item {
                 id: linkCombo
                 objectName: "linkCombo"
                 Layout.preferredWidth: ScreenTools.defaultFontPixelWidth * 20
-                enabled: !root._activeVehicle
+                enabled: !root._activeVehicle && !root.autoSearching
                 model: root.linkOptions.map(function (o) { return o.label })
-                displayText: root.linkOptions.length > 0 ? currentText : qsTr("No links")
+                onActivated: root._autoStatus = ""
+                displayText: root._autoStatus.length > 0 ? root._autoStatus
+                             : root.linkOptions.length > 0 ? currentText : qsTr("No links")
                 onPressedChanged: if (pressed) root.refreshLinkOptions()
             }
             QGCComboBox {
                 id: baudCombo
                 objectName: "baudCombo"
                 Layout.preferredWidth: ScreenTools.defaultFontPixelWidth * 11
-                visible: !!root._selectedLink && root._selectedLink.kind === "serial"
-                enabled: !root._activeVehicle
-                model: root._linkManager && root._linkManager.serialBaudRates ? root._linkManager.serialBaudRates : []
+                visible: !!root._selectedLink && (root._selectedLink.kind === "serial" || root._selectedLink.kind === "auto")
+                enabled: !root._activeVehicle && !root.autoSearching
+                model: [qsTr("AUTO")].concat(root._linkManager && root._linkManager.serialBaudRates ? root._linkManager.serialBaudRates : [])
                 onActivated: (index) => connectSettings.baud = textAt(index)
                 Component.onCompleted: {
                     var i = find(connectSettings.baud)
@@ -189,10 +287,11 @@ Item {
             QGCButton {
                 id: connectButton
                 objectName: "connectButton"
-                text: root._activeVehicle ? qsTr("DISCONNECT") : qsTr("CONNECT")
-                enabled: root._activeVehicle || !!root._selectedLink
+                text: root._activeVehicle ? qsTr("DISCONNECT") : root.autoSearching ? qsTr("STOP") : qsTr("CONNECT")
+                enabled: root._activeVehicle || root.autoSearching || !!root._selectedLink
                 onClicked: {
-                    if (!root._activeVehicle) root.connectSelected()
+                    if (root.autoSearching) root.stopAuto()
+                    else if (!root._activeVehicle) root.connectSelected()
                     else if (root._armed) disconnectConfirm.open()
                     else root.disconnectAll()
                 }

@@ -53,6 +53,14 @@ constexpr double kBattCurrentEmaAlpha = 0.095;
 // BATTERY_STATUS stale threshold in milliseconds.
 constexpr qint64 kBatteryStaleMs = 5000;
 
+// A new reading differs from the one held by more than `step`, or nothing is
+// held yet: a reading that starts as NaN ("not known") must take the first
+// value, and any comparison with NaN is false.
+inline bool changedBy(double now, double was, double step)
+{
+    return std::isnan(was) || qAbs(now - was) > step;
+}
+
 // Battery SOC is a 0-100 percentage; anything outside that range (255 when the
 // flight controller has no battery configured, QNaN before first telemetry)
 // means "we don't know" and must be surfaced as -1, never as a bogus number.
@@ -628,7 +636,7 @@ void TelemetryBridge::_connectBatteryFacts(QObject* batteryModel) {
             connect(batt->timeRemaining(), &Fact::rawValueChanged, this, [this, id](QVariant val) {
                 if (id == 0) {
                     double sec = val.toDouble();
-                    if (qAbs(sec - _batteryTimeRemainingSeconds) > 1.0) {
+                    if (changedBy(sec, _batteryTimeRemainingSeconds, 1.0)) {
                         _batteryTimeRemainingSeconds = sec;
                         emit batteryTimeRemainingSecondsChanged();
                     }
@@ -831,7 +839,7 @@ void TelemetryBridge::_handleMavlinkMessage(const mavlink_message_t& message) {
 
             // Altitude MSL: millimeters → meters. INT32_MAX = invalid.
             double alt = gps.alt / 1000.0;
-            if (gps.alt != INT32_MAX && qAbs(alt - _gpsAltitude) > 0.1) {
+            if (gps.alt != INT32_MAX && changedBy(alt, _gpsAltitude, 0.1)) {
                 _gpsAltitude = alt;
                 emit gpsAltitudeChanged();
             }
@@ -879,7 +887,7 @@ void TelemetryBridge::_handleMavlinkMessage(const mavlink_message_t& message) {
 
             // MSL altitude (mm → m) from EKF-blended solution.
             double altMsl = gp.alt / 1000.0;
-            if (gp.alt != INT32_MAX && qAbs(altMsl - _globalAltitude) > 0.1) {
+            if (gp.alt != INT32_MAX && changedBy(altMsl, _globalAltitude, 0.1)) {
                 _globalAltitude = altMsl;
                 emit globalAltitudeChanged();
             }
@@ -1397,7 +1405,7 @@ void TelemetryBridge::_handleMavlinkMessage(const mavlink_message_t& message) {
                 // Time remaining (int32_t seconds, <=0 = invalid)
                 if (batt.time_remaining > 0) {
                     double sec = static_cast<double>(batt.time_remaining);
-                    if (qAbs(sec - _batteryTimeRemainingSeconds) > 1.0) {
+                    if (changedBy(sec, _batteryTimeRemainingSeconds, 1.0)) {
                         _batteryTimeRemainingSeconds = sec;
                         emit batteryTimeRemainingSecondsChanged();
                     }

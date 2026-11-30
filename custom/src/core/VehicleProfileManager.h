@@ -924,6 +924,10 @@ private:
     /// so far. False when no wind can be given yet.
     bool _windFromLean(double *windN, double *windE);
     PayloadRelease::Config dropConfig() const;
+    /// The uploaded mission's servo commands (DO_SET_SERVO / DO_REPEAT_SERVO).
+    QVector<PayloadRelease::PlanServo> planServos() const;
+    /// Which output, and what on it, tells the GCS a payload came off.
+    QString dropWatchText(const PayloadRelease::Config &c) const;
     /// The release threshold for servo output @p output: the middle of its
     /// SERVOn_MIN / SERVOn_MAX on the copter (PayloadRelease::threshold).
     double releaseThresholdUs(int output) const;

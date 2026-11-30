@@ -174,13 +174,14 @@ Item {
         id: btnCol
         spacing: Config.spacingSmall
 
-        // 1. Preflight Checklist
+        // 1. Preflight Checklist: usable with no copter (its items wait for one)
         QuickButton {
+            objectName: "checklistAction"
             action:   "checklist"
             glyph:    "\u2713"
             label:    qsTr("Checklist")
             tooltip:  qsTr("Open Preflight Checklist")
-            enabled:  root.hasVehicle
+            enabled:  true
         }
 
         // 2. Flight Time detail popover
