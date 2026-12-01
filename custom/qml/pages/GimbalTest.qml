@@ -198,6 +198,7 @@ Page {
     }
 
     Component.onCompleted: {
+        Config.applyDarkPalette(root)
         _loadSurfaces()
         // Seed the target fields from the saved target (the open flight's, else
         // the connected vehicle's), and point the distance readout at it.
@@ -1046,7 +1047,7 @@ Page {
                         Rectangle {
                             Layout.fillWidth: true
                             visible: root._surfaces.length > 0
-                            implicitHeight: 28
+                            implicitHeight: Math.max(28, modeStrip.implicitHeight + 2 * Config.spacingSmall)
                             radius: Config.radiusSmall
                             color: Colors.background
                             border.width: 1
@@ -1064,6 +1065,7 @@ Page {
                                     || _mode.toLowerCase().indexOf("autotune") >= 0
 
                             RowLayout {
+                                id: modeStrip
                                 anchors.fill: parent
                                 anchors.margins: Config.spacingSmall
                                 spacing: Config.spacingMedium

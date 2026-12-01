@@ -158,6 +158,7 @@ AnalyzePage {
     property color _toastColor: Colors.statePass
 
     Component.onCompleted: {
+        Config.applyDarkPalette(root)
         rebuildVehicleFilter()
         // Start pre-filtered to the currently registered vehicle, else show all flights
         var key = VehicleProfileManager ? VehicleProfileManager.currentDeviceUid : ""
@@ -241,6 +242,8 @@ AnalyzePage {
                         font.pixelSize: Config.fontSizeSmall
                     }
                     TextField {
+                        Layout.preferredHeight: Config.controlHeight
+                        font.pixelSize: Config.fontSizeSmall
                         id: fromField
                         Layout.preferredWidth: 110
                         placeholderText: "YYYY-MM-DD"
@@ -258,6 +261,8 @@ AnalyzePage {
                         font.pixelSize: Config.fontSizeSmall
                     }
                     TextField {
+                        Layout.preferredHeight: Config.controlHeight
+                        font.pixelSize: Config.fontSizeSmall
                         id: toField
                         Layout.preferredWidth: 110
                         placeholderText: "YYYY-MM-DD"
@@ -271,6 +276,8 @@ AnalyzePage {
                     }
 
                     ComboBox {
+                        Layout.preferredHeight: Config.controlHeight
+                        font.pixelSize: Config.fontSizeSmall
                         id: vehiclePicker
                         Layout.preferredWidth: 150
                         model: vehicleFilterModel
@@ -314,6 +321,8 @@ AnalyzePage {
                     }
 
                     ComboBox {
+                        Layout.preferredHeight: Config.controlHeight
+                        font.pixelSize: Config.fontSizeSmall
                         id: modePicker
                         Layout.preferredWidth: 120
                         model: [qsTr("All Modes"), "FLIGHT", "TRAINING", "TESTING"]
@@ -322,6 +331,8 @@ AnalyzePage {
                     }
 
                     TextField {
+                        Layout.preferredHeight: Config.controlHeight
+                        font.pixelSize: Config.fontSizeSmall
                         Layout.fillWidth: true
                         placeholderText: qsTr("Search purpose, location, operator...")
                         color: Colors.textPrimary
@@ -334,6 +345,8 @@ AnalyzePage {
                     }
 
                     ComboBox {
+                        Layout.preferredHeight: Config.controlHeight
+                        font.pixelSize: Config.fontSizeSmall
                         id: sortPicker
                         Layout.preferredWidth: 150
                         model: [qsTr("Newest First"), qsTr("Oldest First"),
@@ -580,7 +593,7 @@ AnalyzePage {
                                             font.pixelSize: Config.fontSizeSmall
                                             font.bold: true
                                         }
-                                        ToolTip.text: anomalyCount + " " + qsTr("in-flight anomaly(s)")
+                                        ToolTip.text: (anomalyCount === 1 ? qsTr("1 in-flight anomaly") : qsTr("%1 in-flight anomalies").arg(anomalyCount))
                                         ToolTip.visible: hover.hovered
                                         HoverHandler {
                                             id: hover
@@ -1100,7 +1113,7 @@ AnalyzePage {
                                 // Handovers render only for flights that recorded them (training mode)
                                 CollapsibleSection {
                                     headerText: qsTr("TRAINER HANDOVERS")
-                                    summaryText: root._handovers.length + " " + qsTr("handover(s)")
+                                    summaryText: (root._handovers.length === 1 ? qsTr("1 handover") : qsTr("%1 handovers").arg(root._handovers.length))
                                     expanded: true
                                     visible: root._handovers.length > 0
                                     onToggled: expanded = !expanded

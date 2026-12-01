@@ -913,7 +913,7 @@ void PreflightManager::createPhase1Checks() {
   m_checks.append(new HomePositionCheck(m_telemetry, 0.005, this));
 
   // Tier 1 — Navigation
-  m_checks.append(new GpsFixCheck(m_telemetry, 8, 2.0, this));
+  m_checks.append(new GpsFixCheck(m_telemetry, this));
 
   // VehicleProfileManager singleton exists (it needs the profile manager).
 

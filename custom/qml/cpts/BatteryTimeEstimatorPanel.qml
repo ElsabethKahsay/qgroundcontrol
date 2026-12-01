@@ -245,6 +245,7 @@ Rectangle {
     }
 
     Component.onCompleted: {
+        Config.applyDarkPalette(root)
         estimator.loadFromProfile()
         estimator.ready = true
         estimator.calculate()

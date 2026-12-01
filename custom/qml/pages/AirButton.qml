@@ -19,21 +19,22 @@ Rectangle {
 
     signal clicked
 
-    radius: Config.radiusSmall
-    border.color: Colors.border
+    // Sized and coloured like CustomButton; disabled keeps a readable grey
+    // label (it was faded twice and nearly vanished).
+    radius: Config.radiusMedium
+    border.color: btnEnabled ? Colors.border : Colors.divider
     border.width: 1
-    color: btnEnabled ? baseColor : Colors.surfaceLight
-    opacity: btnEnabled ? 1.0 : 0.6
-    implicitHeight: 30
+    color: btnEnabled ? baseColor : Colors.surface
+    implicitHeight: Config.controlHeight
     implicitWidth: Math.max(88, label.implicitWidth + Config.spacingMedium * 2)
 
     Text {
         id: label
         anchors.centerIn: parent
         text: control.text
-        font.pixelSize: Config.fontSizeSmall
+        font.pixelSize: Config.fontSizeButton
         font.bold: control.bold
-        color: btnEnabled ? control.textColor : Colors.textDisabled
+        color: btnEnabled ? control.textColor : Colors.textSecondary
         horizontalAlignment: Text.AlignHCenter
         verticalAlignment: Text.AlignVCenter
     }

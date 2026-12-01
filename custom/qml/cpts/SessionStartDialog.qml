@@ -35,7 +35,7 @@ Dialog {
         Text {
             anchors.centerIn: parent
             text: qsTr("\uD83D\uDEEB  Select Session Mode")
-            font.pixelSize: Config.fontSizeH3
+            font.pixelSize: Config.fontSizeDialogTitle
             font.bold: true
             color: Colors.textPrimary
         }

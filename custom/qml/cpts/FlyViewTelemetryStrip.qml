@@ -62,7 +62,7 @@ Item {
     readonly property real   _gndSpd:   activeVehicle ? activeVehicle.groundSpeed.rawValue      : 0
     readonly property real   _climbRate: activeVehicle ? activeVehicle.climbRate.rawValue        : 0
     readonly property real   _hdg:      activeVehicle ? activeVehicle.heading.rawValue          : 0
-    readonly property string _mode:     activeVehicle ? activeVehicle.flightMode                : "--"
+    readonly property string _mode:     activeVehicle ? activeVehicle.flightMode                : "\u2014"
     readonly property bool   _armed:    activeVehicle ? activeVehicle.armed                    : false
     readonly property int    _rssi:     activeVehicle ? activeVehicle.rcRSSI                    : 0
     readonly property int    _sats:     activeVehicle && activeVehicle.gps ? activeVehicle.gps.count.rawValue : 0
@@ -100,7 +100,7 @@ Item {
     readonly property real   _tgtLon:  FlightSession.targetLon
     readonly property bool   _hasTgt:  !isNaN(_tgtLat) && !isNaN(_tgtLon)
     readonly property real   _tgtDist: _hasTgt && _posValid && _lock >= 2 ? _haversine(_currLat, _currLon, _tgtLat, _tgtLon) : -1
-    readonly property string _tgtValue: _tgtDist < 0 ? "--"
+    readonly property string _tgtValue: _tgtDist < 0 ? "\u2014"
                                         : (_tgtDist < 1000 ? _tgtDist.toFixed(0) : (_tgtDist / 1000).toFixed(2))
     readonly property string _tgtUnit:  _tgtDist < 0 ? "" : _tgtDist < 1000 ? "m" : "km"
 
@@ -113,8 +113,8 @@ Item {
     readonly property bool   _plActive: !!_pl && _pl.active === true
     readonly property double _plMin: !_plActive ? -1 : (_pl.armed ? _pl.timeLeftMin : _pl.cruiseMin)
     readonly property double _plKm:  !_plActive ? -1 : (_pl.armed ? _pl.distLeftKm : _pl.cruiseKm)
-    readonly property string _leftValue: _plMin < 0 ? "--"
-                                         : Math.round(_plMin) + " min · " + (_plKm >= 0 ? _plKm.toFixed(1) + " km" : "--")
+    readonly property string _leftValue: _plMin < 0 ? "\u2014"
+                                         : Math.round(_plMin) + " min · " + (_plKm >= 0 ? _plKm.toFixed(1) + " km" : "\u2014")
 
     // The saved target is read from the database for the vehicle that is
     // connected, so reload it when the vehicle (or the open flight) changes.
@@ -142,7 +142,7 @@ Item {
 
     // ── Safe formatting helper to prevent NaN or undefined display ───
     function _formatVal(val, decimals) {
-        if (!activeVehicle || val === undefined || val === null || isNaN(val)) return "--"
+        if (!activeVehicle || val === undefined || val === null || isNaN(val)) return "\u2014"
         return val.toFixed(decimals)
     }
 
@@ -342,15 +342,15 @@ Item {
                       value: _batStale ? "STALE" : _formatVal(_batV, 1),
                       unit: _batStale ? "" : "V",    vcolor: _batStale ? Colors.statusStale : _battColor(_batPct) },
                     { label: "Link",
-                      value: activeVehicle && _rssi > 0 && _rssi <= 100 ? _rssi.toString() : "--",
+                      value: activeVehicle && _rssi > 0 && _rssi <= 100 ? _rssi.toString() : "\u2014",
                       unit: activeVehicle && _rssi > 0 && _rssi <= 100 ? "%" : "",
                       vcolor: _rssiColor(_rssi) },
                     { label: "Curr",
-                      value: activeVehicle && _batCur > 0 ? _formatVal(_batCur, 1) : "--",
+                      value: activeVehicle && _batCur > 0 ? _formatVal(_batCur, 1) : "\u2014",
                       unit: activeVehicle && _batCur > 0 ? "A" : "",    vcolor: Colors.textPrimary }
                 ] : [
                     { label: "GPS",
-                      value: activeVehicle ? _sats + " sat (" + _fixStr(_lock) + ")" : "--",
+                      value: activeVehicle ? _sats + " sat (" + _fixStr(_lock) + ")" : "\u2014",
                       vcolor: _gpsColor(_lock) },
                     { label: "Link",
                       value: activeVehicle && _rssi > 0 && _rssi <= 100 ? _rssi + "%" : "N/A",
@@ -446,7 +446,7 @@ Item {
                     font.weight:    Font.Normal
                 }
                 Text {
-                    text:           modelData.value !== undefined ? modelData.value : "--"
+                    text:           modelData.value !== undefined ? modelData.value : "\u2014"
                     font.pointSize: root._valSize
                     font.family:    "monospace"
                     font.weight:    Font.DemiBold

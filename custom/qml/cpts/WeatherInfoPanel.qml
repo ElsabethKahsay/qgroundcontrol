@@ -244,6 +244,9 @@ Rectangle {
                     Layout.alignment: Qt.AlignRight | Qt.AlignVCenter
                     Layout.maximumWidth: root.width * 0.55
                     spacing: 0
+                    // Only once the ESC check has something to say.
+                    visible: !!root._escFirmware && (root._escFirmware.currentValueString.length > 0
+                                                     || root._escFirmware.message.length > 0)
 
                     Label {
                         Layout.alignment: Qt.AlignRight

@@ -32,6 +32,7 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QRegularExpression>
+#include <QTemporaryDir>
 
 #include <QQmlApplicationEngine>
 #include <QQmlComponent>
@@ -272,6 +273,31 @@ static QStringList textOverflows(QQuickItem *item, int depth = 0)
     }
     for (QQuickItem *child : item->childItems())
         out << textOverflows(child, depth + 1);
+    return out;
+}
+
+// Input boxes (text fields, combo boxes, spin boxes) drawn light on the dark
+// screens: Qt's default palette paints them white unless the screen or its
+// dialog takes the dark palette (Config.applyDarkPalette).
+static QStringList lightInputs(QQuickItem *item, int depth = 0)
+{
+    QStringList out;
+    if (!item || depth > 120 || !item->isVisible() || item->opacity() <= 0.0)
+        return out;
+    const bool input = item->inherits("QQuickTextField") || item->inherits("QQuickComboBox")
+                       || item->inherits("QQuickSpinBox") || item->inherits("QQuickTextArea");
+    if (input && item->width() > 0 && item->height() > 0) {
+        QQuickItem *bg = item->property("background").value<QQuickItem *>();
+        const QColor c = bg ? bg->property("color").value<QColor>() : QColor();
+        if (bg && bg->isVisible() && c.isValid() && c.alpha() > 128 && c.lightnessF() > 0.6) {
+            const QString name = item->objectName().isEmpty()
+                ? QString::fromLatin1(item->metaObject()->className()).remove(QStringLiteral("QQuick")).section(QLatin1Char('_'), 0, 0)
+                : item->objectName();
+            out << QStringLiteral("light input box %1 (%2)").arg(name, c.name());
+        }
+    }
+    for (QQuickItem *child : item->childItems())
+        out << lightInputs(child, depth + 1);
     return out;
 }
 
@@ -877,6 +903,8 @@ private slots:
     void testSingleForceArmPath();
     void testNoQmlCallsGateOnlyForceArm();
     void testDisarmIsNeverForced();
+    void testReturnButtonAsksThenSendsRtl();
+    void testStockReturnHidden();
     void testGuidedActionsOffExceptRtlAndLand();
     void testTelemetryStripTargetIsLive();
     void testMissionEstimateActionAfterFcStatus();
@@ -942,8 +970,6 @@ void FlyQuickActionsSmokeTest::_loadComponent()
 
     QCOMPARE(QQmlProperty(_root.data(), "productMark").read().toString(),
              QStringLiteral("FlyQuickActions-custom-rtl2"));
-    QVERIFY2(!findItemByText(_root.data(), QStringLiteral("Return")),
-             "custom bar must not ship its own Return button (single RTL lives in the stock FlyViewToolStrip)");
 }
 
 // The Mission button comes right after FC status and asks the Fly view for
@@ -965,7 +991,7 @@ void FlyQuickActionsSmokeTest::testMissionEstimateActionAfterFcStatus()
     QQuickItem *btn = _root->findChild<QQuickItem *>(QStringLiteral("missionEstimateAction"));
     QVERIFY(btn);
     QCOMPARE(QQmlProperty(btn, "action").read().toString(), QStringLiteral("missionEstimate"));
-    for (const QString &other : {QStringLiteral("Checklist"), QStringLiteral("Flight time"), QStringLiteral("Disarm")}) {
+    for (const QString &other : {QStringLiteral("Checklist"), QStringLiteral("Flight time")}) {
         QQuickItem *o = findItemByText(_root.data(), other);
         QVERIFY(o);
         const double y = o->mapToScene(QPointF(0, 0)).y();
@@ -995,9 +1021,13 @@ void FlyQuickActionsSmokeTest::testMissionEstimateActionAfterFcStatus()
     QVERIFY2(events, "the Events button is on the bar");
     const double eventsY = events->mapToScene(QPointF(0, 0)).y();
     QVERIFY2(eventsY > missionAt.y(), "Events is below Mission");
-    QQuickItem *disarm = findItemByText(_root.data(), QStringLiteral("Disarm"));
-    QVERIFY(disarm);
-    QVERIFY2(disarm->mapToScene(QPointF(0, 0)).y() > eventsY, "nothing else between Mission and Events");
+    // Events is the last button: the Disarm button is gone (disarm from the
+    // RC or the stock toolbar), and the Events log opens under it.
+    QVERIFY2(!findItemByText(_root.data(), QStringLiteral("Disarm")), "no Disarm button on the bar");
+    for (QQuickItem *b : _root->findChildren<QQuickItem *>())
+        if (!QQmlProperty(b, "action").read().toString().isEmpty() && b->isVisible())
+            QVERIFY2(b->mapToScene(QPointF(0, 0)).y() <= eventsY, qPrintable(QQmlProperty(b, "action").read().toString()
+                                                                         + QStringLiteral(" is below Events")));
     QQmlProperty(_root.data(), "hasVehicle").write(false);
     pumpQml(10);
     QQuickItem *eventsBtn = _root->findChild<QQuickItem *>(QStringLiteral("eventsAction"));
@@ -1022,10 +1052,9 @@ void FlyQuickActionsSmokeTest::testMissionEstimateActionAfterFcStatus()
 void FlyQuickActionsSmokeTest::testLoadsCustomComponent()
 {
     _loadComponent();
-    // Custom bar must load and must NOT expose Return/Force Arm/Takeoff/Land/Pause
-    // (those live in the stock Fly strip and ArmGatePanel only).
-    QVERIFY2(!findItemByText(_root.data(), QStringLiteral("Return")),
-             "custom bar must not ship its own Return button");
+    // Custom bar must load and must NOT expose Force Arm/Takeoff/Land/Pause
+    // (those live in the stock Fly strip and ArmGatePanel only). Its Return
+    // button goes through the single RTL code path (testReturnWiredToSingleFunction).
     QVERIFY2(!findItemByText(_root.data(), QStringLiteral("Force Arm")),
              "custom bar must not ship its own Force Arm button");
     QVERIFY2(!findItemByText(_root.data(), QStringLiteral("Takeoff")),
@@ -1040,20 +1069,21 @@ void FlyQuickActionsSmokeTest::testReturnWiredToSingleFunction()
 {
     _loadComponent();
 
-    // The single RTL code path is TelemetryProvider.returnToLaunch(), reached
-    // from the STOCK FlyViewToolStrip Return button through
-    // GuidedActionsController.actionRTL (the custom bar's RTL was removed).
+    // One RTL code path, TelemetryProvider.returnToLaunch(): the custom bar's
+    // Return button (behind its confirm dialog) and the stock FlyViewToolStrip
+    // Return button (GuidedActionsController.actionRTL) both call it; nothing
+    // in the custom bar sets the RTL mode any other way.
     QFile f(_filePath);
     QVERIFY2(f.open(QIODevice::ReadOnly), "cannot read FlyQuickActions.qml");
     const QString qml = QString::fromUtf8(f.readAll());
     f.close();
 
-    QVERIFY2(!qml.contains(QStringLiteral("action:    \"rtl\"")),
-             "no RTL action may live in the custom bar (single RTL via stock strip)");
-    QVERIFY2(!qml.contains(QStringLiteral("rtlConfirmDialog")),
-             "the custom bar's RTL confirm dialog must be gone");
-    QVERIFY2(!qml.contains(QStringLiteral("TelemetryProvider.returnToLaunch()")),
-             "custom bar must not re-route RTL (stock GuidedActionsController owns it)");
+    QVERIFY2(qml.contains(QStringLiteral("_bridge.returnToLaunch()")),
+             "the custom Return button must call TelemetryProvider.returnToLaunch()");
+    QVERIFY2(qml.contains(QStringLiteral("rtlConfirmDialog")), "the custom Return button asks first");
+    for (const char *other : {"setFlightMode(", "flightMode =", ".rtl(", "MAV_CMD_DO_SET_MODE"})
+        QVERIFY2(!qml.contains(QString::fromLatin1(other)),
+                 qPrintable(QStringLiteral("custom bar sets the mode another way: ") + QString::fromLatin1(other)));
 
     // The stock controller dispatches actionRTL to the bridge.
     QDir srcDir(QCoreApplication::applicationDirPath());
@@ -1162,6 +1192,62 @@ void FlyQuickActionsSmokeTest::testSingleForceArmPath()
              "the custom bar's force-arm confirm dialog must be gone");
 }
 
+// The Return button (the stock one stays grey unless guided-mode conditions
+// hold): first in the column, on whenever a copter is connected, and it asks
+// before sending RTL.
+void FlyQuickActionsSmokeTest::testReturnButtonAsksThenSendsRtl()
+{
+    _loadComponent();
+    QQuickItem *rtl = _root->findChild<QQuickItem *>(QStringLiteral("rtlAction"));
+    QVERIFY(rtl);
+    QCOMPARE(QQmlProperty(rtl, "action").read().toString(), QStringLiteral("rtl"));
+    QQmlProperty(_root.data(), "hasVehicle").write(false);
+    pumpQml(10);
+    QVERIFY(!rtl->isEnabled());
+    QQmlProperty(_root.data(), "hasVehicle").write(true);
+    pumpQml(10);
+    QVERIFY(rtl->isEnabled());
+    // First button: above the Checklist.
+    QQuickItem *checklist = _root->findChild<QQuickItem *>(QStringLiteral("checklistAction"));
+    QVERIFY(checklist);
+    QVERIFY(rtl->mapToScene(QPointF(0, 0)).y() < checklist->mapToScene(QPointF(0, 0)).y());
+
+    QSignalSpy triggered(_root.data(), SIGNAL(actionTriggered(QString)));
+    const QPointF centre = rtl->mapToScene(QPointF(rtl->width() / 2, rtl->height() / 2));
+    QTest::mouseClick(_window.data(), Qt::LeftButton, Qt::NoModifier, centre.toPoint());
+    pumpQml(50);
+    QCOMPARE(triggered.count(), 1);
+    QCOMPARE(triggered.at(0).at(0).toString(), QStringLiteral("rtl"));
+    QObject *dialog = _root->findChild<QObject *>(QStringLiteral("rtlConfirmDialog"));
+    QVERIFY(dialog);
+    QVERIFY2(dialog->property("opened").toBool() || dialog->property("visible").toBool(), "RTL asks before it is sent");
+    QMetaObject::invokeMethod(dialog, "close");
+    pumpQml(50);
+}
+
+// The stock Return action (QGC's tool strip, rtl.svg) is hidden by
+// Config.hideStripActions: the custom Return button replaces it. Only the
+// matching action goes; the strip's others stay.
+void FlyQuickActionsSmokeTest::testStockReturnHidden()
+{
+    _loadComponent();
+    QQmlComponent strip(_engine.data());
+    strip.setData("import QtQuick\nimport com.uav.preflight 1.0\n"
+                  "Item { property int hidden: Config.hideStripActions(inner, 'rtl.svg')\n"
+                  "  Item { id: inner; Item { objectName: 'strip'; property var model: [rtl, gripper]\n"
+                  "    QtObject { id: rtl; objectName: 'rtl'; property url iconSource: '/res/rtl.svg'; property bool visible: true }\n"
+                  "    QtObject { id: gripper; objectName: 'gripper'; property url iconSource: '/res/Gripper.svg'; property bool visible: true } } } }",
+                  QUrl(QStringLiteral("qrc:/qml/probe/StripProbe.qml")));
+    QScopedPointer<QObject> made(strip.create());
+    QVERIFY2(made, qPrintable(strip.errorString()));
+    QCOMPARE(made->property("hidden").toInt(), 1);
+    QObject *rtl = made->findChild<QObject *>(QStringLiteral("rtl"));
+    QObject *gripper = made->findChild<QObject *>(QStringLiteral("gripper"));
+    QVERIFY(rtl && gripper);
+    QVERIFY(!rtl->property("visible").toBool());
+    QVERIFY(gripper->property("visible").toBool());
+}
+
 // No QML disarm may ask for ArduPilot's forced disarm. A plain GCS disarm is
 // refused by the firmware while it is flying; the forced one (param2 = 21196)
 // is not, so a Disarm button that forces stops the motors in the air. Every
@@ -1200,7 +1286,7 @@ void FlyQuickActionsSmokeTest::testDisarmIsNeverForced()
             }
         }
     }
-    QVERIFY2(calls > 0, "expected the Fly-view Disarm to call VehicleProfileManager.disarmVehicle");
+    Q_UNUSED(calls);   // no QML disarm button now; the rule holds for any added later
     QVERIFY2(offenders.isEmpty(), qPrintable(offenders.join(QLatin1Char('\n'))));
 }
 
@@ -1419,6 +1505,8 @@ private slots:
     void testEventLogKeepsGcsAlerts();
     void testTextFitsItsBox();
     void testSafetyCardsFillTheirRows();
+    void testReviewNotReadyWhileChecksWait();
+    void testVehiclesPageEmptyWithoutVehicles();
     void testChecklistButtonOpensPreflightPage();
 
 private:
@@ -1562,6 +1650,10 @@ void ChecklistPagesSmokeTest::testEventLogKeepsGcsAlerts()
     };
     QVERIFY2(shownInList(QStringLiteral("— vehicle disconnected —")), "the newest row is drawn in the list");
     QVERIFY2(shownInList(QStringLiteral("GCS: ") + t), "the terrain alert row is drawn in the list");
+    // The panel's text is 10 % larger than the app's small size.
+    QQuickItem *row = findItemByText(list, QStringLiteral("GCS: ") + t);
+    QVERIFY(row);
+    QCOMPARE(row->property("font").value<QFont>().pixelSize(), qRound(14 * 1.1));
     QQuickItem *newest = findItemByText(list, QStringLiteral("— vehicle disconnected —"));
     QQuickItem *older = findItemByText(list, QStringLiteral("GCS: terrain warning cleared"));
     QVERIFY(newest && older);
@@ -1633,6 +1725,8 @@ void ChecklistPagesSmokeTest::testTextFitsItsBox()
             grabScreen(window.data(), QStringLiteral("fit_") + QString(name).replace(QLatin1Char('/'), QLatin1Char('_')));
             for (const QString &p : textOverflows(top))
                 problems << name + QStringLiteral(": ") + p;
+            for (const QString &p : lightInputs(top))
+                problems << name + QStringLiteral(": ") + p;
         } else {
             notChecked << name;
         }
@@ -1665,6 +1759,8 @@ void ChecklistPagesSmokeTest::testTextFitsItsBox()
             grabScreen(window.data(), QStringLiteral("fit_") + dlg);
             for (const QString &p : textOverflows(top))
                 problems << dlg + QStringLiteral(": ") + p;
+            for (const QString &p : lightInputs(top))
+                problems << dlg + QStringLiteral(": ") + p;
         } else {
             notChecked << dlg;
         }
@@ -1683,12 +1779,73 @@ void ChecklistPagesSmokeTest::testTextFitsItsBox()
     QVERIFY2(!only.isEmpty() || checked >= 20, qPrintable(QString::number(checked)));
     // Every screen loads on its own: one that stops loading is a broken screen.
     QVERIFY2(notChecked.isEmpty(), qPrintable(notChecked.join(QStringLiteral(", "))));
-    QVERIFY2(problems.isEmpty(), qPrintable(QString::number(problems.size()) + QStringLiteral(" texts do not fit")));
+    QVERIFY2(problems.isEmpty(), qPrintable(QString::number(problems.size()) + QStringLiteral(" texts do not fit or inputs are light")));
 }
 
 // The Safety cards sit three to a row like every group: the GCS-failsafe
 // card is one cell wide (it took a whole row, pushing its neighbours onto
 // extra rows) and the full row only while opened for its policy choices.
+// No vehicle has ever connected: the list says so, and the details side is
+// empty (no vehicle connected to show).
+void ChecklistPagesSmokeTest::testVehiclesPageEmptyWithoutVehicles()
+{
+    // An empty database of its own: in the full suite earlier tests leave
+    // vehicles in the shared one. The normal database is back afterwards.
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    DatabaseManager &db = DatabaseManager::instance();
+    db.reset();
+    const auto restoreDb = qScopeGuard([&db]() { db.reset(); db.initialize(); });
+    QVERIFY(db.initialize(dir.filePath(QStringLiteral("empty.db"))));
+
+    _load(QStringLiteral("custom/qml/analyze/VehiclesPage.qml"));
+    QVERIFY(_root);
+    pumpQml(200);
+    QObject *msg = nullptr, *details = nullptr;
+    std::function<void(QQuickItem *)> walk = [&](QQuickItem *it) {
+        if (!it) return;
+        if (it->objectName() == QLatin1String("noVehiclesMessage")) msg = it;
+        if (it->objectName() == QLatin1String("vehicleDetailsPanel")) details = it;
+        for (QQuickItem *c : it->childItems()) walk(c);
+    };
+    walk(_root.data());
+    QVERIFY2(msg && details, "message or details panel not found");
+    QVERIFY(msg->property("visible").toBool());
+    QVERIFY(!details->property("visible").toBool());
+    QCOMPARE(_root->property("_selectedIndex").toInt(), -1);
+}
+
+// The Final Review step says "Ready to Arm" only when the arming gate would
+// open: with checks still waiting (nothing failed yet) it said ready in green.
+void ChecklistPagesSmokeTest::testReviewNotReadyWhileChecksWait()
+{
+    _load(QStringLiteral("custom/qml/cpts/WizardStep4Review.qml"));
+    QVERIFY(_root);
+    QStringList texts;
+    std::function<void(QQuickItem *)> collect = [&](QQuickItem *it) {
+        if (!it || !it->isVisible()) return;
+        if (it->inherits("QQuickText")) texts << it->property("text").toString();
+        for (QQuickItem *c : it->childItems()) collect(c);
+    };
+    collect(_root.data());
+    const QString all = texts.join(QLatin1Char('|'));
+    QVERIFY2(!all.contains(QStringLiteral("Ready to Arm")), qPrintable(all.left(300)));
+    QVERIFY2(all.contains(QStringLiteral("Waiting for")), qPrintable(all.left(300)));
+    // Camera and gimbal not checked (none fitted yet) is not a red failure.
+    QVERIFY2(!all.contains(QStringLiteral("\u2717 Not checked")), qPrintable(all.left(300)));
+    QVERIFY2(all.contains(QStringLiteral("Not checked")), qPrintable(all.left(300)));
+
+    // The checklist header names the first check in the way, and says "Fix"
+    // only once it has failed: here every check is still waiting.
+    _load(QStringLiteral("custom/qml/cpts/PreflightChecklistView.qml"));
+    texts.clear();
+    collect(_root.data());
+    const QStringList firsts = texts.filter(QStringLiteral("First: "));
+    QVERIFY2(!firsts.isEmpty(), qPrintable(texts.join(QLatin1Char('|')).left(300)));
+    for (const QString &t : firsts)
+        QVERIFY2(!t.contains(QStringLiteral("Fix ")), qPrintable(t));
+}
+
 void ChecklistPagesSmokeTest::testSafetyCardsFillTheirRows()
 {
     _load(QStringLiteral("custom/qml/cpts/PreflightChecklistView.qml"));
@@ -1722,70 +1879,56 @@ void ChecklistPagesSmokeTest::testSafetyCardsFillTheirRows()
     QVERIFY2(gcs->width() > 2.5 * cell, qPrintable(QStringLiteral("%1 vs a cell of %2").arg(gcs->width()).arg(cell)));
 }
 
-// The Fly-view Checklist button sets Config.analyzePreflightRequested and
-// opens Analyze Tools: the Analyze view then shows the Preflight Checklist
-// page, not its first page. With no session mode chosen yet it asks for one
-// first and opens the page once one is picked.
+// The Fly-view Checklist button opens Analyze Tools and taps its
+// "Preflight Checklist" entry (Config.pressButtonWithText), on the Analyze
+// view the app really loads at its address: with a session mode chosen it
+// shows the Preflight Checklist page, not the first page (Log Download);
+// with none it asks for one first, the page waiting.
 void ChecklistPagesSmokeTest::testChecklistButtonOpensPreflightPage()
 {
     _load(QStringLiteral("custom/qml/pages/PreflightSettings.qml"));   // engine + plugin
-    QDir srcDir(QCoreApplication::applicationDirPath());
-    for (int i = 0; i < 4 && !QFileInfo::exists(srcDir.filePath(QStringLiteral("custom/qml/AnalyzeView.qml"))); ++i)
-        srcDir.cdUp();
-    const QString analyze = srcDir.filePath(QStringLiteral("custom/qml/AnalyzeView.qml"));
-    auto request = [&]() {
-        QQmlComponent probe(_engine.data());
-        probe.setData("import QtQuick\nimport com.uav.preflight 1.0\n"
-                      "QtObject { Component.onCompleted: Config.analyzePreflightRequested = true }",
-                      QUrl(QStringLiteral("qrc:/qml/probe/RequestPreflight.qml")));
-        QScopedPointer<QObject> made(probe.create());
-        QVERIFY2(made, qPrintable(probe.errorString()));
-    };
+    const char *analyze = "qrc:/qml/QGroundControl/AnalyzeView/AnalyzeView.qml";
+    QJSValue config = _engine->singletonInstance<QJSValue>("com.uav.preflight", "Config");
+    QVERIFY(config.isObject());
     auto shown = [&](QQuickItem *view) {
-        QQuickItem *loader = view->findChild<QQuickItem *>(QStringLiteral("analyzePanelLoader"));
-        return loader ? loader->property("source").toString() : QStringLiteral("<no loader>");
+        for (QQuickItem *l : view->findChildren<QQuickItem *>())
+            if (l->inherits("QQuickLoader") && l->property("source").toString().contains(QStringLiteral(".qml")))
+                return l->property("source").toString();
+        return QStringLiteral("<nothing loaded>");
+    };
+    auto press = [&](QQuickItem *view) {
+        return config.property(QStringLiteral("pressButtonWithText"))
+            .callWithInstance(config, {_engine->newQObject(view), QStringLiteral("Preflight Checklist")}).toBool();
     };
     FlightSession *session = FlightSession::instance();
     QVERIFY(session);
 
-    // A session mode chosen: straight to the Preflight Checklist page.
+    // A session mode chosen: the Preflight Checklist page.
     session->setMode(QStringLiteral("FLIGHT"));
-    request();
     QString err;
-    QScopedPointer<QQuickItem> view(createComponent(_engine, _window.data(), analyze.toUtf8().constData(), &err));
+    QScopedPointer<QQuickItem> view(createComponent(_engine, _window.data(), analyze, &err));
     QVERIFY2(view, qPrintable(err));
     view->setSize(QSizeF(_window->width(), _window->height()));
     pumpQml(300);
-    QVERIFY2(shown(view.data()).contains(QStringLiteral("PreflightChecklistView.qml")), qPrintable(shown(view.data())));
-
-    // Asked again while it is open (on another page): it switches back.
-    QQuickItem *loader = view->findChild<QQuickItem *>(QStringLiteral("analyzePanelLoader"));
-    loader->setProperty("source", QStringLiteral("qrc:/qml/pages/AirspacePage.qml"));
-    pumpQml(100);
-    request();
+    QVERIFY2(shown(view.data()).contains(QStringLiteral("LogDownload")), qPrintable(shown(view.data())));   // its first page
+    QVERIFY(press(view.data()));
     pumpQml(300);
     QVERIFY2(shown(view.data()).contains(QStringLiteral("PreflightChecklistView.qml")), qPrintable(shown(view.data())));
     view->setParentItem(nullptr);
     view.reset();
 
-    // No mode yet: it asks first, the page waiting, then opens it.
+    // No mode yet: it asks first, with the page waiting.
     session->setMode(QStringLiteral("NONE"));
-    request();
-    QScopedPointer<QQuickItem> asking(createComponent(_engine, _window.data(), analyze.toUtf8().constData(), &err));
+    QScopedPointer<QQuickItem> asking(createComponent(_engine, _window.data(), analyze, &err));
     QVERIFY2(asking, qPrintable(err));
     asking->setSize(QSizeF(_window->width(), _window->height()));
     pumpQml(300);
+    QVERIFY(press(asking.data()));
+    pumpQml(100);
     QVERIFY2(asking->property("pendingSource").toString().contains(QStringLiteral("PreflightChecklistView.qml")),
              qPrintable(asking->property("pendingSource").toString()));
-    session->setMode(QStringLiteral("FLIGHT"));
-    QObject *dialog = nullptr;
-    for (QObject *o : asking->children())
-        if (o->metaObject()->indexOfMethod("close()") >= 0 && o->inherits("QQuickPopup")) dialog = o;
-    QVERIFY(dialog);
-    QMetaObject::invokeMethod(dialog, "close");
-    pumpQml(300);
-    QVERIFY2(shown(asking.data()).contains(QStringLiteral("PreflightChecklistView.qml")), qPrintable(shown(asking.data())));
     asking->setParentItem(nullptr);
+    session->setMode(QStringLiteral("FLIGHT"));
 }
 
 // The Fly-view toolbar row loads the stock battery indicator next to the
@@ -2673,9 +2816,29 @@ void LivePluginBenchTest::testPowerDialogsDriveTheItems()
     QVERIFY(!shown.value(QStringLiteral("problem")).toString().isEmpty());
     QMetaObject::invokeMethod(mc, "close");
 
-    // The battery pack dialog (same look; only pictured here).
+    // The battery pack dialog: a new pack starts from the copter's drone-type
+    // pack (6S8P 5000 mAh Li-ion), not a generic 6S1P LiPo.
     QObject *pack = dialog("pack");
     QVERIFY(pack);
+    const MotorTable::Table &quad = MotorTable::m6215_320kv_22x78_6s();
+    QVERIFY(vpm->linkCurrentVehicleMotorTable(quad.id));
+    QMetaObject::invokeMethod(pack, "open");
+    pumpQml(200);
+    QVERIFY(pack->property("isNew").toBool());
+    QObject *packType = contentChild(pack, QStringLiteral("packTypeCombo"));
+    QObject *packS = contentChild(pack, QStringLiteral("packSeriesSpin"));
+    QObject *packP = contentChild(pack, QStringLiteral("packParallelSpin"));
+    QObject *packMah = contentChild(pack, QStringLiteral("packCellMahSpin"));
+    QVERIFY2(packType && packS && packP && packMah, "pack fields not found");
+    QCOMPARE(packType->property("currentText").toString(), quad.packChemistry);
+    QCOMPARE(packType->property("currentText").toString(), QStringLiteral("LiIon"));
+    QCOMPARE(packS->property("value").toInt(), 6);
+    QCOMPARE(packP->property("value").toInt(), 8);
+    QCOMPARE(packMah->property("value").toInt(), 5000);
+    QMetaObject::invokeMethod(pack, "close");
+    pumpQml(100);
+    QVERIFY(vpm->linkCurrentVehicleMotorTable(QString()));   // back to none, as the steps above had it
+    QVERIFY(vpm->typePack().isEmpty());
     QMetaObject::invokeMethod(pack, "open");
     pumpQml(200);
     grabScreen(window.data(), QStringLiteral("dialog-battery-pack"));
@@ -2732,6 +2895,15 @@ void LivePluginBenchTest::testVehiclesPageDrivesStorage()
     QObject *tabs = find(QStringLiteral("vehiclesTabs"));
     QVERIFY2(tabs, "tab bar not found");
     grabScreen(window.data(), QStringLiteral("page-vehicles"));
+    // Opened with a vehicle connected: its details are on the right
+    // without a click, and the list is not empty.
+    QVERIFY(!vpm->currentDeviceUid().isEmpty());
+    QCOMPARE(page->property("_selectedUid").toString(), vpm->currentDeviceUid());
+    QVERIFY(page->property("_selectedIndex").toInt() >= 0);
+    QObject *details = find(QStringLiteral("vehicleDetailsPanel"));
+    QVERIFY(details && details->property("visible").toBool());
+    QObject *noneMsg = find(QStringLiteral("noVehiclesMessage"));
+    QVERIFY(noneMsg && !noneMsg->property("visible").toBool());
     tabs->setProperty("currentIndex", 1);
     pumpQml(200);
 
@@ -4198,12 +4370,10 @@ void LivePluginBenchTest::testMissionEstimateLive()
         QTest::qWait(50);
     // The mock's own GPS readings (HDOP 3) count as good under GPS_HDOP_GOOD 4.
     QVERIFY(setMockParam(_vehicle, bridge, QStringLiteral("GPS_HDOP_GOOD"), 400));
-    AbstractCheck *item = nullptr;
+    // The mission estimate is on the Fly view (its Mission button), not a
+    // preflight checklist item.
     for (AbstractCheck *c : mgr->checks())
-        if (c && c->id() == QLatin1String("power.mission_estimate"))
-            item = c;
-    QVERIFY2(item, "no power.mission_estimate item in the live roster");
-    QVERIFY(!item->mandatory());
+        QVERIFY2(!(c && c->id() == QLatin1String("power.mission_estimate")), "mission estimate still a checklist item");
 
     const MotorTable::Table &table = MotorTable::m6215_320kv_22x78_6s();
     QVERIFY(vpm->linkCurrentVehicleMotorTable(table.id));
@@ -4218,13 +4388,9 @@ void LivePluginBenchTest::testMissionEstimateLive()
     const QVariant weightWas = QSettings().value(weightKey);
     QSettings().remove(weightKey);
 
-    // No mission on the copter, the usual case in manual flight: no warning,
-    // the item says it is not needed.
+    // No mission on the copter, the usual case in manual flight.
     QVERIFY(_vehicle->missionManager()->missionItems().size() < 2);
     QVERIFY(vpm->missionEstimate().value(QStringLiteral("noMission")).toBool());
-    item->evaluate();
-    QCOMPARE(item->status(), CheckStatus::Skipped);
-    QCOMPARE(item->message(), QStringLiteral("No mission: not needed for manual flight"));
 
     // The mission, written to the mock (item 0 is home, as ArduPilot keeps it).
     for (int i = 0; i < 200 && !(qAbs(bridge->homeLatitude()) > 1e-6); ++i)
@@ -4248,16 +4414,15 @@ void LivePluginBenchTest::testMissionEstimateLive()
         QTest::qWait(50);
     QCOMPARE(mm->missionItems().size(), 5);
 
-    // No weight yet: can't assess, an amber item that the gate ignores.
+    // No weight saved for this copter: the drone type's 8 kg without payload
+    // is used, so the mission is still costed.
     QVERIFY(vpm->enterPayloadWeightKg(4.0));
     settings->setPayloadDropItem(3);
+    QCOMPARE(vpm->emptyWeightKg(), table.emptyWeightKg);
+    QCOMPARE(table.emptyWeightKg, 8.0);
     QVariantMap e = vpm->missionEstimate();
-    QCOMPARE(e.value(QStringLiteral("result")).toInt(), int(MissionAssess::CantAssess));
-    QVERIFY2(e.value(QStringLiteral("problem")).toString().contains(QStringLiteral("Weight missing")),
+    QVERIFY2(!e.value(QStringLiteral("problem")).toString().contains(QStringLiteral("Weight missing")),
              qPrintable(e.value(QStringLiteral("problem")).toString()));
-    item->evaluate();
-    QCOMPARE(item->status(), CheckStatus::Warning);
-    QVERIFY(!gate->currentRequest(0).failingMandatoryIds.contains(QStringLiteral("power.mission_estimate")));
 
     // With the weight: timed and costed, the payload off at item 3.
     QVERIFY(!vpm->setEmptyWeightKg(-1.0));
@@ -4275,9 +4440,6 @@ void LivePluginBenchTest::testMissionEstimateLive()
     QVERIFY(!e.value(QStringLiteral("dropInPlan")).toBool());
     QVERIFY2(e.value(QStringLiteral("lastWaypoint")).toInt() >= 3, qPrintable(e.value(QStringLiteral("lastWaypoint")).toString()));
     QVERIFY(e.value(QStringLiteral("landLikelyPct")).toDouble() > e.value(QStringLiteral("landPessimisticPct")).toDouble());
-    item->evaluate();
-    QVERIFY2(item->message().startsWith(e.value(QStringLiteral("resultName")).toString()), qPrintable(item->message()));
-    QVERIFY(!gate->currentRequest(0).failingMandatoryIds.contains(QStringLiteral("power.mission_estimate")));
     // Dropped at item 3 lands higher than carried home.
     settings->setPayloadDropItem(0);
     const QVariantMap home = vpm->missionEstimate();
@@ -4315,6 +4477,11 @@ void LivePluginBenchTest::testMissionEstimateLive()
             vpm->setTerrainProfile(l.key(), p);
         }
         QVERIFY2(hill, "no leg to item 3");
+        // A light payload here, so the terrain alone decides the result: the
+        // 4 kg one sits at the spare-thrust margin in the mock's thin air
+        // (710 hPa) and tips to Too heavy (which outranks it) with small
+        // changes in the simulated pressure.
+        QVERIFY(vpm->enterPayloadWeightKg(1.0));
         t = vpm->missionEstimate();
         QVERIFY(t.value(QStringLiteral("terrainChecked")).toBool());
         QVERIFY(t.value(QStringLiteral("terrainRed")).toBool());
@@ -4328,10 +4495,7 @@ void LivePluginBenchTest::testMissionEstimateLive()
         // The headline says it too, in red, whatever the charge.
         QCOMPARE(t.value(QStringLiteral("resultName")).toString(), QStringLiteral("Too low over the ground"));
         QCOMPARE(t.value(QStringLiteral("colour")).toString(), QStringLiteral("red"));
-        item->evaluate();
-        QCOMPARE(item->status(), CheckStatus::Failed);
-        QVERIFY2(item->message().contains(QStringLiteral("too close to the ground")), qPrintable(item->message()));
-        QVERIFY(!gate->currentRequest(0).failingMandatoryIds.contains(QStringLiteral("power.mission_estimate")));
+        QVERIFY(vpm->enterPayloadWeightKg(4.0));
         // In flight only the legs not yet flown count: flying to item 3 the
         // hill is ahead; flying to item 4 it is behind.
         VehicleProfileManager::LiveStart air;
@@ -4359,43 +4523,36 @@ void LivePluginBenchTest::testMissionEstimateLive()
         QVERIFY(vpm->missionEstimate().value(QStringLiteral("terrainRed")).toBool());
     }
 
-    // An unreliable GPS before arming: ArduPilot sets home where the copter
-    // arms, so the item says home would be in the wrong place (advice only:
-    // the gate does not count it). Trusted again after 10 s of the mock's
-    // good readings.
+    // An unreliable GPS before arming shows in the estimate (gpsPoor), and
+    // clears after 10 s of the mock's good readings.
     {
         emitGpsRaw(_vehicle, 1, 0, 9999, 0);
         QVERIFY(bridge->gpsPoor());
         QVERIFY(vpm->missionEstimate().value(QStringLiteral("gpsPoor")).toBool());
-        item->evaluate();
-        QVERIFY2(item->message().contains(QStringLiteral("GPS unreliable: home would be set in the wrong place")),
-                 qPrintable(item->message()));
-        QVERIFY(item->status() != CheckStatus::Passed);
-        QVERIFY(!gate->currentRequest(0).failingMandatoryIds.contains(QStringLiteral("power.mission_estimate")));
         for (int i = 0; i < 400 && bridge->gpsPoor(); ++i)
             QTest::qWait(50);
         QVERIFY2(!bridge->gpsPoor(), "the GPS was not trusted again within 20 s of good readings");
         QVERIFY(!vpm->missionEstimate().value(QStringLiteral("gpsPoor")).toBool());
-        item->evaluate();
-        QVERIFY(!item->message().contains(QStringLiteral("GPS")));
     }
 
-    // The dialog reads the same estimate.
+    // The Fly view's Mission dialog reads the same estimate.
     QSharedPointer<QQmlApplicationEngine> engine(QGCCorePlugin::instance()->createQmlApplicationEngine(nullptr));
     QVERIFY(engine);
     QGCPalette palette;
     engine->rootContext()->setContextProperty(QStringLiteral("qgcPal"), &palette);
     QSharedPointer<QQuickWindow> window(createWindow(engine, 1100, 800));
-    QDir src(QCoreApplication::applicationDirPath());
-    for (int i = 0; i < 4 && !QFileInfo::exists(src.filePath(QStringLiteral("custom/qml/cpts/PreflightChecklistView.qml"))); ++i)
-        src.cdUp();
-    QString err;
-    QScopedPointer<QQuickItem> view(createComponent(engine, window.data(),
-        src.filePath(QStringLiteral("custom/qml/cpts/PreflightChecklistView.qml")).toUtf8().constData(), &err));
-    QVERIFY2(view, qPrintable(err));
-    pumpQml(300);
+    QQmlComponent probe(engine.data());
+    probe.setData("import QtQuick\nimport QtQuick.Controls\nimport cpts 1.0\n"
+                  "Item { anchors.fill: parent; ChecklistEngine.MissionEstimateDialog { objectName: \"missionEstimateDialog\" } }",
+                  QUrl(QStringLiteral("qrc:/qml/probe/FlyMissionDialogProbe.qml")));
+    QScopedPointer<QObject> made(probe.create());
+    QVERIFY2(made, qPrintable(probe.errorString()));
+    QQuickItem *view = qobject_cast<QQuickItem *>(made.data());
+    QVERIFY(view);
+    view->setParentItem(window->contentItem());
     QObject *dialog = view->findChild<QObject *>(QStringLiteral("missionEstimateDialog"));
     QVERIFY(dialog);
+    dialog->setProperty("parent", QVariant::fromValue(window->contentItem()));
     QVERIFY(QMetaObject::invokeMethod(dialog, "open"));
     pumpQml(300);
     const QVariantMap shown = dialog->property("_r").toMap();

@@ -10,7 +10,51 @@ AnalyzePage {
     pageName:           qsTr("Vehicles")
     pageDescription:    qsTr("Previously connected vehicles")
 
+    component UnderlineTab: TabButton {
+        id: _tab
+        font.pixelSize: Config.fontSizeBody
+        font.bold: true
+        contentItem: Text {
+            text: _tab.text
+            font: _tab.font
+            color: _tab.checked ? Colors.accentCyan : Colors.textSecondary
+            horizontalAlignment: Text.AlignHCenter
+            verticalAlignment: Text.AlignVCenter
+        }
+        background: Rectangle {
+            color: "transparent"
+            Rectangle {
+                width: parent.width
+                height: 2
+                anchors.bottom: parent.bottom
+                color: _tab.checked ? Colors.accentCyan : "transparent"
+            }
+        }
+    }
+
     property int _selectedIndex: -1
+    // The selected vehicle by its id, so a reload (date filter, a new
+    // connection) keeps the same vehicle selected, not the same row number.
+    property string _selectedUid: ""
+
+    readonly property string _connectedUid: typeof VehicleProfileManager !== "undefined" && VehicleProfileManager
+                                            ? VehicleProfileManager.currentDeviceUid : ""
+
+    function _indexOfUid(uid) {
+        if (!uid) return -1
+        for (var i = 0; i < VehicleListModel.count; ++i)
+            if (VehicleListModel.vehicleData(i).deviceUid === uid) return i
+        return -1
+    }
+    function _select(uid) {
+        _selectedIndex = _indexOfUid(uid)
+        _selectedUid = _selectedIndex >= 0 ? uid : ""
+    }
+    // Opening the page, or a vehicle connecting or leaving: show the
+    // connected vehicle's details, or nothing when none is connected.
+    function _showConnected() {
+        _select(_connectedUid)
+    }
     property string _statusText: ""
 
     // Text across the whole page: 20 % larger, then 10 % more (27 Oct).
@@ -55,8 +99,8 @@ AnalyzePage {
             palette.alternateBase:   Colors.surfaceLight
             palette.text:            Colors.textPrimary
             palette.placeholderText: Colors.textSecondary
-            palette.button:          Colors.textPrimary      // light buttons with dark text
-            palette.buttonText:      Colors.background
+            palette.button:          Colors.bgPrimary        // combo boxes and spin arrows: same as the fields
+            palette.buttonText:      Colors.textPrimary
             palette.dark:            Colors.teal             // highlighted buttons, unselected tabs
             palette.brightText:      Colors.textInverse      // text on teal
             palette.mid:             Colors.textSecondary
@@ -72,9 +116,18 @@ AnalyzePage {
             // Reloads the C++ list model; empty date strings mean "no bound" in the SQL filter
             function refresh() {
                 VehicleListModel.reload(_fromDateField.text.trim(), _toDateField.text.trim())
+                root._select(root._selectedUid)
             }
 
-            Component.onCompleted: refresh()
+            Component.onCompleted: { refresh(); root._showConnected() }
+
+            Connections {
+                target: typeof VehicleProfileManager !== "undefined" ? VehicleProfileManager : null
+                function onCurrentVehicleChanged() {
+                    VehicleListModel.reload(_fromDateField.text.trim(), _toDateField.text.trim())
+                    root._showConnected()
+                }
+            }
 
             contentItem: ColumnLayout {
             spacing: Config.spacingMedium
@@ -84,12 +137,14 @@ AnalyzePage {
             // minutes for the time left without a mission, and the copter's
             // flights, where the charger number is entered and the mission
             // estimate is compared with what was flown (BATTERY_AND_TIME_ESTIMATE.md).
+            // Underlined tabs, the same look as the Airspace page's.
             TabBar {
                 id: _tabs
                 objectName: "vehiclesTabs"
                 Layout.fillWidth: true
-                TabButton { text: qsTr("Vehicles") }
-                TabButton { objectName: "motorTableTab"; text: qsTr("Motor table") }
+                background: Rectangle { color: "transparent" }
+                UnderlineTab { text: qsTr("Vehicles") }
+                UnderlineTab { objectName: "motorTableTab"; text: qsTr("Motor table") }
             }
 
             RowLayout {
@@ -98,7 +153,7 @@ AnalyzePage {
                 spacing: Config.spacingMedium
 
                 Text {
-                    text: VehicleListModel.count + " vehicle(s)"
+                    text: (VehicleListModel.count === 1 ? qsTr("1 vehicle") : qsTr("%1 vehicles").arg(VehicleListModel.count))
                     font.pixelSize: fs(14)
                     color: Colors.textSecondary
                 }
@@ -185,6 +240,33 @@ AnalyzePage {
                     border.color: Colors.divider
                     border.width: 1
 
+                    // Nothing in the list: say so instead of an empty box.
+                    Column {
+                        objectName: "noVehiclesMessage"
+                        anchors.centerIn: parent
+                        width: parent.width - 2 * Config.spacingLarge
+                        spacing: Config.spacingSmall
+                        visible: VehicleListModel.count === 0
+                        Text {
+                            width: parent.width
+                            horizontalAlignment: Text.AlignHCenter
+                            text: qsTr("No vehicles yet")
+                            font.pixelSize: fs(15)
+                            font.bold: true
+                            color: Colors.textPrimary
+                        }
+                        Text {
+                            width: parent.width
+                            horizontalAlignment: Text.AlignHCenter
+                            wrapMode: Text.Wrap
+                            text: _fromDateField.text.trim().length > 0 || _toDateField.text.trim().length > 0
+                                  ? qsTr("None were seen between these dates.")
+                                  : qsTr("A vehicle appears here once it has connected.")
+                            font.pixelSize: fs(12)
+                            color: Colors.textSecondary
+                        }
+                    }
+
                     ListView {
                         id: listView
                         anchors.fill: parent
@@ -207,7 +289,7 @@ AnalyzePage {
                             required property string fingerprint
 
                             width: listView.width
-                            height: 72
+                            height: Math.max(72, rowContent.implicitHeight + 2 * Config.spacingMedium)
                             radius: Config.radiusMedium
                             color: (index === root._selectedIndex) ? Colors.surfaceLight : Colors.bgPrimary
                             border.color: (index === root._selectedIndex) ? Colors.skywinAccent : Colors.divider
@@ -215,10 +297,11 @@ AnalyzePage {
 
                             MouseArea {
                                 anchors.fill: parent
-                                onClicked: root._selectedIndex = (root._selectedIndex === index) ? -1 : index
+                                onClicked: root._select(root._selectedIndex === index ? "" : VehicleListModel.vehicleData(index).deviceUid)
                             }
 
                             RowLayout {
+                                id: rowContent
                                 anchors.fill: parent
                                 anchors.margins: Config.spacingMedium
                                 spacing: Config.spacingMedium
@@ -286,10 +369,14 @@ AnalyzePage {
                     border.color: Colors.divider
                     border.width: 1
 
+                    // Empty until a vehicle is selected (the connected one on
+                    // opening the page).
                     ColumnLayout {
+                        objectName: "vehicleDetailsPanel"
                         anchors.fill: parent
                         anchors.margins: Config.spacingLarge
                         spacing: Config.spacingMedium
+                        visible: root._selectedIndex >= 0
 
                         Text {
                             text: qsTr("Vehicle Details")
@@ -299,9 +386,9 @@ AnalyzePage {
                         }
 
                         Text {
-                            text: root._selectedIndex >= 0
-                                  ? qsTr("Selected vehicle")
-                                  : qsTr("Select a vehicle from the list to view its full details")
+                            text: root._selectedUid.length > 0 && root._selectedUid === root._connectedUid
+                                  ? qsTr("Connected now")
+                                  : qsTr("Not connected: last record")
                             font.pixelSize: fs(12)
                             color: Colors.textSecondary
                             wrapMode: Text.Wrap
@@ -384,7 +471,7 @@ AnalyzePage {
                         parts.push((issues[i].level === "off" ? qsTr("Estimate off: ") : "") + issues[i].text)
                     return parts.join(" · ")
                 }
-                function num(v, d) { return (v === undefined || v === null || v < 0) ? "--" : Number(v).toFixed(d) }
+                function num(v, d) { return (v === undefined || v === null || v < 0) ? "\u2014" : Number(v).toFixed(d) }
 
                 Component.onCompleted: reload()
                 Connections {

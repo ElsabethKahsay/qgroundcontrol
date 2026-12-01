@@ -220,7 +220,7 @@ void QmlShadowTest::testShadowedOverridesCarryCustomContent()
         }
     }
 
-    QVERIFY2(shadows >= 17, qPrintable(QStringLiteral("expected >=17 shadowed custom.qrc entries, found %1")
+    QVERIFY2(shadows >= 16, qPrintable(QStringLiteral("expected >=16 shadowed custom.qrc entries, found %1")
                                           .arg(shadows)));
     QVERIFY2(identicalCopies.isEmpty(),
              qPrintable(QStringLiteral("custom override is byte-identical to stock (no-op shadow): %1")
@@ -260,11 +260,11 @@ void QmlShadowTest::testNoUndeclaredQmlShadow()
         }
     }
 
-    // 11 distinct custom/qml files share a basename with a stock QML file.  The
-    // shadowed-entry count is higher (17) because custom.qrc registers some of
+    // 10 distinct custom/qml files share a basename with a stock QML file.  The
+    // shadowed-entry count is higher (16) because custom.qrc registers some of
     // them twice and separately mirrors five stock AnalyzeView pages, whose
     // source lives in src/ rather than custom/qml.
-    QVERIFY2(found >= 11, qPrintable(QStringLiteral("expected >=11 shadowing custom QML files, found %1")
+    QVERIFY2(found >= 10, qPrintable(QStringLiteral("expected >=10 shadowing custom QML files, found %1")
                                          .arg(found)));
     QVERIFY2(undeclared.isEmpty(),
              qPrintable(QStringLiteral("undeclared QML shadows (custom copy never loads): %1")

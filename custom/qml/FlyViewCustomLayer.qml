@@ -374,7 +374,19 @@ Item {
         // ── Inline rename dialog for new vehicles ──────────────────────
         Dialog {
             id:                renameDialog
+            Component.onCompleted: Config.applyDarkPalette(renameDialog)
             title:             qsTr("Rename Vehicle")
+            header: Label {
+                text: renameDialog.title
+                visible: text.length > 0
+                font.bold: true
+                font.pixelSize: Config.fontSizeDialogTitle
+                color: Colors.textPrimary
+                elide: Label.ElideRight
+                padding: Config.spacingMedium
+                bottomPadding: 0
+                background: Rectangle { color: "transparent" }
+            }
             standardButtons:   Dialog.Save | Dialog.Cancel
             modal:             true
             closePolicy:       Popup.CloseOnEscape
@@ -630,7 +642,7 @@ Item {
                                 : qsTr("Lands with %1 % (pessimistic %2 %), %3 left")
                                       .arg(Math.round(missionChip._m.landLikelyPct || 0))
                                       .arg(Math.round(missionChip._m.landPessimisticPct || 0))
-                                      .arg(missionChip._m.totalText || "--"))
+                                      .arg(missionChip._m.totalText || "\u2014"))
             MouseArea {
                 id:             chipMouse
                 anchors.fill:   parent
@@ -652,8 +664,8 @@ Item {
                     _root.openPreflightDialog()
                 } else if (action === "missionEstimate") {
                     flyMissionEstimateDialog.open()
-                } else if (action === "forceArm") {
-                    // Handled internally by FlyQuickActions (immediate arm).
+                } else if (action === "forceArm" || action === "rtl") {
+                    // Handled inside FlyQuickActions (RTL: its confirm dialog).
                 } else {
                     _root.togglePanel(action)
                 }
@@ -688,11 +700,17 @@ Item {
         onCloseRequested:       _root._openPanel = ""
     }
 
+    // Under the Events button (the last in the column): about 70 characters
+    // wide (at most 45 % of the screen) and down to near the bottom (at most
+    // about 40 lines), so the messages read without scrolling sideways.
     EventLogPanel {
         id:                     eventLogPanel
         vehicle:                _activeVehicle
         x:                      _qaLeftX
         y:                      leftActionsColumn.y + leftActionsColumn.height + ScreenTools.defaultFontPixelHeight * 0.6
+        width:                  Math.min(ScreenTools.defaultFontPixelWidth * 70, parent.width * 0.45)
+        height:                 Math.min(ScreenTools.defaultFontPixelHeight * 40,
+                                         parent.height - y - ScreenTools.defaultFontPixelHeight * 2)
         visible:                _root._openPanel === "events"
         z:                      QGroundControl.zOrderWidgets + 1
         onCloseRequested:       _root._openPanel = ""
@@ -724,7 +742,7 @@ Item {
         border.color:           _m.stale ? Colors.statusStale : Colors.accentCyan
         onVisibleChanged:       _confirmDrop = false
 
-        function _pct(v) { return (v === undefined || v === null || isNaN(v) || v < 0) ? "--" : Math.round(v) + " %" }
+        function _pct(v) { return (v === undefined || v === null || isNaN(v) || v < 0) ? "\u2014" : Math.round(v) + " %" }
 
         ColumnLayout {
             id:                 panelCol
@@ -759,7 +777,7 @@ Item {
                       : qsTr("Lands with %1 (pessimistic %2), %3 left")
                             .arg(missionPanel._pct(missionPanel._m.landLikelyPct))
                             .arg(missionPanel._pct(missionPanel._m.landPessimisticPct))
-                            .arg(missionPanel._m.totalText || "--")
+                            .arg(missionPanel._m.totalText || "\u2014")
             }
             Text {
                 objectName:     "missionPanelTable"
@@ -775,7 +793,7 @@ Item {
                         var p = passed[i]
                         html += "<tr><td><font color='" + Colors.textSecondary + "'>" + p.seq + "</font></td><td><font color='"
                               + Colors.textSecondary + "'>" + qsTr("reached") + " " + p.timeText + "</font> <small>(" + qsTr("plan")
-                              + " " + (p.predictedTimeText || "--") + ")</small></td><td align='right'><font color='"
+                              + " " + (p.predictedTimeText || "\u2014") + ")</small></td><td align='right'><font color='"
                               + Colors.textSecondary + "'>" + missionPanel._pct(p.socPct) + "</font> <small>("
                               + missionPanel._pct(p.predictedSocPct) + ")</small></td></tr>"
                     }
@@ -809,7 +827,7 @@ Item {
                 wrapMode:       Text.WordWrap
                 font.pointSize: ScreenTools.smallFontPointSize
                 color:          Colors.textSecondary
-                text:           qsTr("Wind in use: %1").arg(missionPanel._m.weatherText || "--")
+                text:           qsTr("Wind in use: %1").arg(missionPanel._m.weatherText || "\u2014")
             }
             CustomButton {
                 objectName:     "missionPanelDropButton"
@@ -840,14 +858,41 @@ Item {
 
 
 
-    // Opens Analyze Tools on its Preflight Checklist page. AnalyzeView reads
-    // Config.analyzePreflightRequested on load (or live, if already open), and
-    // still asks for a session mode first when none is selected. The previous
-    // code reached into mainWindow.toolDrawerLoader.item.panelLoader, which are
-    // ids, not properties, so it always fell through to the first Analyze page.
+    // Opens Analyze Tools and taps its "Preflight Checklist" entry, as the
+    // pilot would: the Analyze view (QGC's, in src/AnalyzeView) then asks for
+    // a session mode first when none is chosen. The view is created when the
+    // tool opens, so the tap is retried for a moment until its entry exists.
     function openPreflightDialog() {
-        Config.analyzePreflightRequested = true
         mainWindow.showAnalyzeTool()
+        _preflightTapTries = 0
+        preflightTapTimer.restart()
+    }
+    property int _preflightTapTries: 0
+
+    // The stock Return action (QGC's tool strip, its rtl.svg icon) is hidden:
+    // the Return button in the left column replaces it. The strip is built
+    // with the Fly view, so this is retried for a moment until it is found.
+    property int _rtlHideTries: 0
+    Timer {
+        id: hideStockReturnTimer
+        interval: 200
+        repeat: true
+        running: true
+        onTriggered: {
+            if (Config.hideStripActions(mainWindow.contentItem, "rtl.svg") > 0 || ++_root._rtlHideTries >= 50)
+                stop()
+        }
+    }
+    Timer {
+        id: preflightTapTimer
+        interval: 50
+        repeat: true
+        onTriggered: {
+            var tapped = Config.pressButtonWithText(mainWindow.contentItem, qsTr("Preflight Checklist"))
+                      || Config.pressButtonWithText(Overlay.overlay, qsTr("Preflight Checklist"))
+            if (tapped || ++_root._preflightTapTries >= 40)
+                stop()
+        }
     }
 
     // ═══════════════════════════════════════════════════════════════════
@@ -935,6 +980,7 @@ Item {
 
         Popup {
             id: trainerChannelPopup
+            Component.onCompleted: Config.applyDarkPalette(trainerChannelPopup)
             closePolicy: trainerChip._plugin && trainerChip._plugin.trainerDetectRunning
                          ? Popup.NoAutoClose : (Popup.CloseOnEscape | Popup.CloseOnPressOutside)
             onClosed: if (trainerChip._plugin && !trainerChip._plugin.trainerDetectRunning) trainerChip._plugin.cancelTrainerDetect()

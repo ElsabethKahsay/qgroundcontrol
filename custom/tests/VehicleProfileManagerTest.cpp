@@ -22,7 +22,6 @@
 
 #include "UnitTest.h"
 #include "MissionAssess.h"
-#include "MissionEstimateCheck.h"
 #include "VehicleProfileManager.h"
 #include "DatabaseManager.h"
 #include "MotorTable.h"
@@ -974,9 +973,6 @@ void VehicleProfileManagerTest::testNoMissionGpsPoorFromEstimate()
     QVERIFY2(r.value(QStringLiteral("gpsPoor")).toBool(),
              "the no-mission estimate must carry gpsPoor before arming");
 
-    MissionEstimateCheck item([&r]() { return r; });
-    QCOMPARE(item.status(), CheckStatus::Warning);
-    QVERIFY2(item.message().contains(QStringLiteral("GPS unreliable")), qPrintable(item.message()));
     db.reset();
 }
 

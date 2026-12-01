@@ -2,18 +2,16 @@
 
 #include "TelemetryBridge.h"
 
-GpsFixCheck::GpsFixCheck(TelemetryBridge *telemetry, int minSatellites,
-                         double maxHdop, QObject *parent)
+#include <cmath>
+
+GpsFixCheck::GpsFixCheck(TelemetryBridge *telemetry, QObject *parent)
     : AbstractCheck(QStringLiteral("nav.gps.fix"),
                     QStringLiteral("GPS Fix"),
                     CheckCategory::Navigation, CheckType::Auto, true, false, parent)
-    , m_minSatellites(minSatellites)
-    , m_maxHdop(maxHdop)
 {
     m_telemetry = telemetry;
 }
 
-// Fail if fix < 3D, sats < min, or HDOP > max. Warn if position is at origin (0,0).
 void GpsFixCheck::evaluate()
 {
     if (!hasTelemetry()) {
@@ -21,67 +19,51 @@ void GpsFixCheck::evaluate()
         return;
     }
 
-    int fixType = static_cast<int>(getTelemetryDouble(QStringLiteral("gpsFixType")));
-    int sats = static_cast<int>(getTelemetryDouble(QStringLiteral("gpsSatellites")));
-    double lat = getTelemetryDouble(QStringLiteral("gpsLatitude"));
-    double lon = getTelemetryDouble(QStringLiteral("gpsLongitude"));
-    double hdop = getTelemetryDouble(QStringLiteral("gpsHdop"));
-
+    const int fixType = static_cast<int>(getTelemetryDouble(QStringLiteral("gpsFixType")));
+    const int sats = static_cast<int>(getTelemetryDouble(QStringLiteral("gpsSatellites")));
+    const double lat = getTelemetryDouble(QStringLiteral("gpsLatitude"));
+    const double lon = getTelemetryDouble(QStringLiteral("gpsLongitude"));
+    const double hdop = getTelemetryDouble(QStringLiteral("gpsHdop"));
     setCurrentValue(sats);
 
-    // Param-driven thresholds with fallback to constructor defaults
-    int minSats = m_minSatellites;
-    double maxHdop = m_maxHdop;
-
-    if (isParamAvailable(QStringLiteral("param_EKF2_REQ_NSATS"))) {
-        double paramNsats = getTelemetryDouble(QStringLiteral("param_EKF2_REQ_NSATS"));
-        minSats = static_cast<int>(paramNsats);
-    } else if (isParamAvailable(QStringLiteral("param_GPS_MIN_SATS"))) {
-        double paramGpsMinSats = getTelemetryDouble(QStringLiteral("param_GPS_MIN_SATS"));
-        minSats = static_cast<int>(paramGpsMinSats);
-    }
-
-    if (isParamAvailable(QStringLiteral("param_GPS_HDOP_GOOD"))) {
-        double paramHdop = getTelemetryDouble(QStringLiteral("param_GPS_HDOP_GOOD"));
-        maxHdop = paramHdop;
-    }
+    // The autopilot's own limits (its parameters, or ArduPilot's defaults
+    // until they load).
+    const GpsTrust::Reading limits = m_telemetry ? m_telemetry->gpsLimits() : GpsTrust::Reading();
 
     if (fixType == 0) {
         setStatus(CheckStatus::Pending, QStringLiteral("No GPS fix"));
         return;
     }
-
     if (fixType < 3) {
-        setStatus(CheckStatus::Failed,
-                  QStringLiteral("2D fix only — need 3D fix"));
+        setStatus(CheckStatus::Failed, QStringLiteral("2D fix only — need 3D fix"));
         return;
     }
-
-    if (sats < minSats) {
-        setStatus(CheckStatus::Failed,
-                  QStringLiteral("%1 sats — need %2").arg(sats).arg(minSats));
+    if (sats < limits.minSatellites) {
+        setStatus(CheckStatus::Failed, QStringLiteral("%1 sats — need %2").arg(sats).arg(limits.minSatellites));
         return;
     }
-
-    if (hdop >= 0.0 && hdop > maxHdop) {
+    if (hdop >= 0.0 && std::isfinite(limits.maxHdop) && hdop > limits.maxHdop) {
         setStatus(CheckStatus::Failed,
-                  QStringLiteral("HDOP %1 — exceeds %2 threshold").arg(hdop, 0, 'f', 1).arg(maxHdop, 0, 'f', 1));
+                  QStringLiteral("HDOP %1 — above the copter's %2 (GPS_HDOP_GOOD)").arg(hdop, 0, 'f', 1).arg(limits.maxHdop, 0, 'f', 1));
         return;
     }
-
     if (qIsNaN(lat) || qIsNaN(lon)) {
         setStatus(CheckStatus::Pending, QStringLiteral("No GPS position data"));
         return;
     }
-
     if (qFuzzyIsNull(lat) && qFuzzyIsNull(lon)) {
         setStatus(CheckStatus::Warning, QStringLiteral("Fix acquired but position is origin"));
         return;
     }
-
     if (qIsNaN(hdop)) {
+        setStatus(CheckStatus::Warning, QStringLiteral("3D fix, but HDOP not reported — fix quality unverified"));
+        return;
+    }
+    // Everything above met, but the GCS does not trust the GPS yet.
+    if (m_telemetry && m_telemetry->gpsPoor()) {
         setStatus(CheckStatus::Warning,
-                  QStringLiteral("3D fix, but HDOP not reported — fix quality unverified"));
+                  QStringLiteral("GPS unreliable: home would be set in the wrong place (ArduPilot sets home "
+                                 "where the copter arms). Wait for the GPS to settle before arming."));
         return;
     }
 
@@ -103,13 +85,15 @@ QStringList GpsFixCheck::getFixSteps() const
         QStringLiteral("Move the vehicle to an open area with clear sky view"),
         QStringLiteral("Ensure the GPS antenna is unobstructed and securely connected"),
         QStringLiteral("Wait for GPS lock — this may take up to 60 seconds"),
-        QStringLiteral("Check GPS_HDOP_GOOD and EKF2_REQ_NSATS parameters if fix is marginal")
+        QStringLiteral("Check the copter's AHRS_GPS_MINSATS and GPS_HDOP_GOOD if the fix is marginal")
     };
 }
 
 QString GpsFixCheck::getThreshold() const
 {
-    return QStringLiteral("3D fix, >=%1 sats, HDOP <=%2").arg(m_minSatellites).arg(m_maxHdop, 0, 'f', 1);
+    const GpsTrust::Reading limits = m_telemetry ? m_telemetry->gpsLimits() : GpsTrust::Reading();
+    return QStringLiteral("3D fix, >=%1 sats, HDOP <=%2 (the copter's own limits)")
+        .arg(limits.minSatellites).arg(limits.maxHdop, 0, 'f', 1);
 }
 
 QString GpsFixCheck::getCurrentValueString() const

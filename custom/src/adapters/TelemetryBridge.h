@@ -646,6 +646,11 @@ public:
 
     uint estimatorFlags() const { return _estimatorFlags; }
     virtual bool gpsPoor() const { return _gpsTrust.known && !_gpsTrust.trusted; }
+    /// The autopilot's own GPS limits, in a Reading's minSatellites / maxHdop /
+    /// maxHAccM: its AHRS_GPS_MINSATS, GPS_HDOP_GOOD / 100 and EKF3's 5 m ×
+    /// EK3_CHECK_SCALE / 100; ArduPilot's defaults until the parameters load;
+    /// a check the autopilot does not have (loaded without the parameter) off.
+    GpsTrust::Reading gpsLimits() const;
     /// Judges one GPS reading (every GPS_RAW_INT; tests call it directly).
     void judgeGps(const GpsTrust::Reading &reading);
     /// Every 200 ms: GPS readings that have stopped while the vehicle is

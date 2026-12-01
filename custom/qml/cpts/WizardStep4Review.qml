@@ -50,10 +50,15 @@ Item {
     readonly property int _pendingCount:  typeof _engine !== "undefined" ? _engine.pendingChecks  : 0
     readonly property int _passedCount:   typeof PreflightManager !== "undefined" ? PreflightManager.passedChecks : 0
     readonly property int _totalCount:    typeof PreflightManager !== "undefined" ? PreflightManager.totalChecks  : 0
-    readonly property bool _allSystemsGo: _criticalCount === 0
+    // Ready only when the arming gate's own rule holds: every required check
+    // passed. Nothing failed but checks still running is "waiting", not ready.
+    readonly property bool _allSystemsGo: typeof PreflightManager !== "undefined" && PreflightManager
+                                          ? PreflightManager.allMandatoryPassed
+                                          : _criticalCount === 0 && _pendingCount === 0
+    readonly property int _waitingCount: typeof PreflightManager !== "undefined" && PreflightManager ? PreflightManager.pendingChecks : _pendingCount
 
     // Weather status
-    readonly property real _windSpeed: typeof WeatherProvider !== "undefined" ? WeatherProvider.windSpeed : 0
+    readonly property real _windSpeed: typeof WeatherProvider !== "undefined" && WeatherProvider ? WeatherProvider.windSpeed : NaN
     readonly property bool _weatherMarginal: _windSpeed > 8.0  // m/s threshold
     readonly property bool _weatherCritical: _windSpeed > 12.0
 
@@ -67,6 +72,17 @@ Item {
     Dialog {
         id: weatherWarningDialog
         title: qsTr("Weather Conditions Marginal")
+        header: Label {
+            text: weatherWarningDialog.title
+            visible: text.length > 0
+            font.bold: true
+            font.pixelSize: Config.fontSizeDialogTitle
+            color: Colors.textPrimary
+            elide: Label.ElideRight
+            padding: Config.spacingMedium
+            bottomPadding: 0
+            background: Rectangle { color: "transparent" }
+        }
         modal: true
         anchors.centerIn: parent
         width: Math.min(420, parent.width * 0.85)
@@ -150,10 +166,8 @@ Item {
             Layout.fillWidth: true
             height: 56
             radius: Config.radiusMedium
-            color: _allSystemsGo
-                   ? Qt.rgba(Colors.success.r, Colors.success.g, Colors.success.b, 0.15)
-                   : Qt.rgba(Colors.error.r, Colors.error.g, Colors.error.b, 0.15)
-            border.color: _allSystemsGo ? Colors.success : Colors.error
+            color: _allSystemsGo ? Colors.successDim : _criticalCount > 0 ? Colors.errorDim : Colors.checkWarnDim
+            border.color: _allSystemsGo ? Colors.success : _criticalCount > 0 ? Colors.error : Colors.checkWarn
             border.width: 2
 
             RowLayout {
@@ -163,15 +177,18 @@ Item {
 
                 Text {
                     font.pixelSize: Config.fontSizeH1
-                    text: _allSystemsGo ? "✅" : "🚫"
+                    text: _allSystemsGo ? "✅" : _criticalCount > 0 ? "🚫" : "⏳"
                 }
                 Text {
                     text: _allSystemsGo
                           ? qsTr("Preflight Complete — Ready to Arm")
-                          : qsTr("%1 critical issue(s) must be resolved before arming").arg(_criticalCount)
+                          : _criticalCount === 1 ? qsTr("1 critical issue must be resolved before arming")
+                          : _criticalCount > 1 ? qsTr("%1 critical issues must be resolved before arming").arg(_criticalCount)
+                          : _waitingCount === 1 ? qsTr("Waiting for 1 check before arming")
+                          : qsTr("Waiting for %1 checks before arming").arg(Math.max(1, _waitingCount))
                     font.pixelSize: Config.fontSizeH3
                     font.bold: true
-                    color: _allSystemsGo ? Colors.success : Colors.error
+                    color: _allSystemsGo ? Colors.success : _criticalCount > 0 ? Colors.error : Colors.checkWarn
                     Layout.fillWidth: true
                     wrapMode: Text.WordWrap
                 }
@@ -179,9 +196,12 @@ Item {
         }
 
         // ── Summary grid ──────────────────────────────────────────────────────
+        // As tall as the fullest card (all four the same height), not the
+        // whole page: the cards held a few lines in a lot of empty space.
         RowLayout {
             Layout.fillWidth: true
-            Layout.fillHeight: true
+            Layout.fillHeight: false      // a layout fills by default
+            Layout.alignment: Qt.AlignTop
             spacing: Config.spacingMedium
 
             // System Checks summary
@@ -244,13 +264,18 @@ Item {
 
                 SummaryRow {
                     label: "Conditions"
-                    value: typeof WeatherProvider !== "undefined" ? WeatherProvider.weatherDescription : "—"
-                    valueColor: Colors.textPrimary
+                    // No description until weather has been fetched (it read
+                    // "Clear sky" with nothing loaded).
+                    readonly property bool _loaded: typeof WeatherProvider !== "undefined" && WeatherProvider
+                                                    && WeatherProvider.lastUpdated.length > 0
+                    value: _loaded ? WeatherProvider.weatherDescription : qsTr("Not loaded")
+                    valueColor: _loaded ? Colors.textPrimary : Colors.textSecondary
                 }
                 SummaryRow {
                     label: "Wind"
-                    value: typeof WeatherProvider !== "undefined" ? root._windSpeed.toFixed(1) + " m/s" : "—"
-                    valueColor: root._weatherCritical ? Colors.error : root._weatherMarginal ? Colors.checkWarn : Colors.success
+                    value: isFinite(root._windSpeed) ? root._windSpeed.toFixed(1) + " m/s" : qsTr("Not loaded")
+                    valueColor: !isFinite(root._windSpeed) ? Colors.textSecondary
+                                : root._weatherCritical ? Colors.error : root._weatherMarginal ? Colors.checkWarn : Colors.success
                 }
                 SummaryRow {
                     label: "Temperature"
@@ -290,8 +315,9 @@ Item {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
 
-                SummaryRow { label: "Camera"; value: root.cameraOk ? "✓ OK" : "✗ Not checked"; valueColor: root.cameraOk ? Colors.success : Colors.error }
-                SummaryRow { label: "Gimbal"; value: root.gimbalOk ? "✓ OK" : "✗ Not checked"; valueColor: root.gimbalOk ? Colors.success : Colors.error }
+                // Not checked is not a failure (no camera fitted yet): grey, not a red ✗.
+                SummaryRow { label: "Camera"; value: root.cameraOk ? "✓ OK" : qsTr("Not checked"); valueColor: root.cameraOk ? Colors.success : Colors.textSecondary }
+                SummaryRow { label: "Gimbal"; value: root.gimbalOk ? "✓ OK" : qsTr("Not checked"); valueColor: root.gimbalOk ? Colors.success : Colors.textSecondary }
 
                 Item { Layout.fillHeight: true }
             }
@@ -317,6 +343,8 @@ Item {
                 Item { Layout.fillHeight: true }
             }
         }
+
+        Item { Layout.fillHeight: true }   // the spare space, so the Arm button stays at the bottom
 
         // ── Arm action footer ─────────────────────────────────────────────────
         RowLayout {
@@ -360,6 +388,7 @@ Item {
         property string title: ""
         property string icon: ""
         default property alias content: _col.data
+        implicitHeight: _col.implicitHeight + 2 * Config.spacingSmall
 
         ColumnLayout {
             id: _col

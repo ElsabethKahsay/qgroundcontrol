@@ -9,6 +9,7 @@ import com.uav.preflight 1.0
 
 Rectangle {
     id: settingsPage
+    Component.onCompleted: Config.applyDarkPalette(settingsPage)
     color: qgcPal.window
 
     Flickable {

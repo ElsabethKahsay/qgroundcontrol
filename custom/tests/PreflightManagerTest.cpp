@@ -12,6 +12,8 @@
 #include "RadioFailsafeCheck.h"
 #include "AttitudeCheck.h"
 #include "AirspeedSensorCheck.h"
+#include "GpsFixCheck.h"
+#include "GpsTrust.h"
 #include <QtMath>
 #include "mocks/MockTelemetryBridge.h"
 #include "utils/DatabaseManager.h"
@@ -30,6 +32,7 @@ private slots:
     void cleanup() override { UnitTest::cleanup(); }
 
     void testInitialState();
+    void testGpsFixUsesTheCopterLimitsAndTrust();
     void testAddCheck();
     void testCheckById();
     void testProgressCounters();
@@ -60,6 +63,46 @@ private slots:
     void testInformationalChecksNeverGateArming();
     void testMandatorySetPerAirframe();
 };
+
+// GPS Fix judges by the copter's own limits (AHRS_GPS_MINSATS, GPS_HDOP_GOOD
+// / 100, not the raw 140), and warns while the GCS does not trust the GPS:
+// ArduPilot sets home where the copter arms.
+void PreflightManagerTest::testGpsFixUsesTheCopterLimitsAndTrust()
+{
+    MockTelemetryBridge bridge;
+    bridge.setConnected(true);
+    bridge.setConnectionQuality(100);
+    bridge.setGpsFixType(3);
+    bridge.setGpsSatellites(10);
+    bridge.setGpsHdop(0.9);
+    bridge.setGpsPosition(9.03, 38.74);
+    GpsFixCheck check(&bridge);
+    check.evaluate();
+    QCOMPARE(check.status(), CheckStatus::Passed);
+
+    bridge.setParameterValue(QStringLiteral("AHRS_GPS_MINSATS"), 12);
+    check.evaluate();
+    QCOMPARE(check.status(), CheckStatus::Failed);
+    QCOMPARE(check.message(), QStringLiteral("10 sats — need 12"));
+    bridge.setParameterValue(QStringLiteral("AHRS_GPS_MINSATS"), 6);
+
+    bridge.setParameterValue(QStringLiteral("GPS_HDOP_GOOD"), 140);   // 1.4
+    bridge.setGpsHdop(1.5);
+    check.evaluate();
+    QCOMPARE(check.status(), CheckStatus::Failed);
+    QVERIFY2(check.message().startsWith(QStringLiteral("HDOP 1.5 — above the copter's 1.4")), qPrintable(check.message()));
+    bridge.setGpsHdop(0.9);
+
+    // The GCS's own trust: a bad reading makes it unreliable at once.
+    GpsTrust::Reading bad;
+    bad.fixType = 1;
+    bridge.judgeGps(bad);
+    QVERIFY(bridge.gpsPoor());
+    check.evaluate();
+    QCOMPARE(check.status(), CheckStatus::Warning);
+    QVERIFY2(check.message().startsWith(QStringLiteral("GPS unreliable: home would be set in the wrong place")),
+             qPrintable(check.message()));
+}
 
 void PreflightManagerTest::testInitialState()
 {

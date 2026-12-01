@@ -56,7 +56,6 @@ int qInitResources_qmlcache_VehicleSetupModule();
 #include "core/PayloadCheck.h"
 #include "core/MotorTableCheck.h"
 #include "core/MotorTable.h"
-#include "core/MissionEstimateCheck.h"
 #include "core/SessionRecorder.h"
 #include "Vehicle/VehicleLinkManager.h"
 #include "core/ChecklistEngine.h"
@@ -372,18 +371,16 @@ void PreflightPlugin::init()
     }, _preflightManager);
     _preflightManager->addCheck(motorTableCheck);
 
-    // The mission estimate: advice only (not mandatory), never holds arming.
-    auto *missionEstimateCheck = new MissionEstimateCheck([this]() -> QVariantMap {
-        return _vehicleProfileManager ? _vehicleProfileManager->missionEstimate() : QVariantMap();
-    }, _preflightManager);
-    _preflightManager->addCheck(missionEstimateCheck);
-
     // Action items are not re-run on the evaluation timer: re-check on every
     // input they read, and every 5 s for the live ones (battery voltage and
-    // charge, the copter's position).
-    auto reevaluatePower = [motorTableCheck, missionEstimateCheck]() {
+    // charge, the copter's position). The mission estimate is shown on the
+    // Fly view (its Mission button), not as a checklist item; it is still
+    // worked out on the same inputs before take-off, which asks for the
+    // terrain under the route and keeps the Fly view's terrain banner current.
+    auto reevaluatePower = [this, motorTableCheck]() {
         motorTableCheck->evaluate();
-        missionEstimateCheck->evaluate();
+        if (_vehicleProfileManager)
+            _vehicleProfileManager->missionEstimate();
     };
     connect(_vehicleProfileManager, &VehicleProfileManager::emptyWeightChanged, this, reevaluatePower);
     connect(_vehicleProfileManager, &VehicleProfileManager::terrainChanged, this, reevaluatePower);
