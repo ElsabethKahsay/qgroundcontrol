@@ -442,6 +442,17 @@ Item {
         anchors.centerIn: parent
         modal: true
         title: qsTr("Disconnect while armed?")
+        header: Label {
+            text: disconnectConfirm.title
+            visible: text.length > 0
+            font.bold: true
+            font.pixelSize: Config.fontSizeDialogTitle
+            color: Colors.textPrimary
+            elide: Label.ElideRight
+            padding: Config.spacingMedium
+            bottomPadding: 0
+            background: Rectangle { color: "transparent" }
+        }
         standardButtons: Dialog.Yes | Dialog.No
         Label { text: qsTr("The vehicle is armed. Disconnecting stops telemetry and the flight record\nfrom this station; the GCS failsafe may act if it is set.") }
         onAccepted: root.disconnectAll()

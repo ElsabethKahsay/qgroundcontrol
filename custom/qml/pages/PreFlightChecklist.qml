@@ -45,10 +45,6 @@ Page {
         id: motorTableDialog
         parent: Overlay.overlay
     }
-    CE.ChecklistEngine.MissionEstimateDialog {
-        id: missionEstimateDialog
-        parent: Overlay.overlay
-    }
 
     // ── Vehicle-type gate for the checklist "Next" flow ─────────────────────
     // Explicit enumeration of the airframes that take Next → Gimbal Test.
@@ -171,6 +167,7 @@ Page {
         }
         padding: Config.spacingMedium
         header: Label {
+            font.pixelSize: Config.fontSizeDialogTitle
             text: motorConfigDialog.title
             font.bold: true
             color: Colors.accent
@@ -419,7 +416,7 @@ Page {
                                                 anchors.fill: parent
                                                 anchors.margins: Config.spacingSmall
                                                 Text {
-                                                    text: "\u26a0 Arming blocked — " + _engine.criticalChecks + " critical check(s) must be resolved"
+                                                    text: "\u26a0 Arming blocked — " + (_engine.criticalChecks === 1 ? "1 critical check must be resolved" : _engine.criticalChecks + " critical checks must be resolved")
                                                     font.pixelSize: Config.fontSizeSmall
                                                     color: Colors.error
                                                     font.bold: true
@@ -615,14 +612,12 @@ Page {
                                                                                         readonly property bool isPackCheck: chk && chk.checkId === "power.battery.pack"
                                                                                         readonly property bool isPayloadCheck: chk && chk.checkId === "airframe.payload"
                                                                                         readonly property bool isMotorTableCheck: chk && chk.checkId === "power.power_type"
-                                                                                        readonly property bool isMissionEstimate: chk && chk.checkId === "power.mission_estimate"
-                                                                                        readonly property bool hasDialog: isPackCheck || isPayloadCheck || isMotorTableCheck || isMissionEstimate
+                                                                                        readonly property bool hasDialog: isPackCheck || isPayloadCheck || isMotorTableCheck
                                                                                         // Items with a dialog stay clickable once passed, to change or review them.
                                                                                         visible: ((isManual || isAction) && !isPassed) || hasDialog
                                                                                         text: isPackCheck ? (isPassed ? qsTr("Change") : qsTr("Select"))
                                                                                               : isPayloadCheck ? (isPassed ? qsTr("Change") : qsTr("Enter"))
                                                                                               : isMotorTableCheck ? (isPassed ? qsTr("Change") : qsTr("Confirm"))
-                                                                                              : isMissionEstimate ? qsTr("Details")
                                                                                               : isManual ? "Confirm" : "Run"
                                                                                         highlighted: true
                                                                                         Layout.preferredHeight: 26
@@ -637,9 +632,6 @@ Page {
                                                                                             } else if (isMotorTableCheck) {
                                                                                                 // Only a linked motor table (or a waiver) passes it.
                                                                                                 motorTableDialog.open();
-                                                                                            } else if (isMissionEstimate) {
-                                                                                                // Advice only, computed.
-                                                                                                missionEstimateDialog.open();
                                                                                             } else if (isAction) {
                                                                                                 var c = PreflightManager.checkById(chk.checkId);
                                                                                                 if (c) {
@@ -826,7 +818,7 @@ Page {
                                     }
                                 }
                                 Text {
-                                    text: _engine.criticalChecks > 0 ? "Blocked — " + _engine.criticalChecks + " blocker(s)" : _engine.pendingChecks > 0 ? _engine.pendingChecks + " pending" : PreflightManager.totalChecks > 0 ? "All checks passed" : "No checks"
+                                    text: _engine.criticalChecks > 0 ? (_engine.criticalChecks === 1 ? "Blocked — 1 check failed" : "Blocked — " + _engine.criticalChecks + " checks failed") : _engine.pendingChecks > 0 ? _engine.pendingChecks + " pending" : PreflightManager.totalChecks > 0 ? "All checks passed" : "No checks"
                                     font.pixelSize: Config.fontSizeBody
                                     font.bold: true
                                     color: _engine.criticalChecks > 0 ? Colors.error : Colors.success
@@ -867,7 +859,7 @@ Page {
                                             }
                                         }
                                         Text {
-                                            text: qsTr("Acknowledge %1 warning(s)").arg(_engine.warnChecks)
+                                            text: (_engine.warnChecks === 1 ? qsTr("Acknowledge 1 warning") : qsTr("Acknowledge %1 warnings").arg(_engine.warnChecks))
                                             font.pixelSize: Config.fontSizeSmall
                                             color: Colors.checkWarn
                                         }

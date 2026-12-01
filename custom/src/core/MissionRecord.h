@@ -116,7 +116,7 @@ inline Record fromJson(const QString &json)
 inline QString clock(double s)
 {
     if (!(s >= 0.0))
-        return QStringLiteral("--");
+        return QStringLiteral("\u2014");   // not known
     const int t = qRound(s);
     return QStringLiteral("%1:%2").arg(t / 60).arg(t % 60, 2, 10, QLatin1Char('0'));
 }

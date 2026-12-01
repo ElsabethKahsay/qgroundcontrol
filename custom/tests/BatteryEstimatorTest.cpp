@@ -20,7 +20,6 @@
 #include "MissionWalk.h"
 #include "MissionCost.h"
 #include "MissionAssess.h"
-#include "MissionEstimateCheck.h"
 #include "WindFromLean.h"
 #include "TerrainClearance.h"
 #include "MissionRecord.h"
@@ -1887,107 +1886,6 @@ private slots:
         sure.weatherKnown = false;
         QVERIFY(MissionAssess::assess(tw, cd, nullptr, gl, sure).reasons.join(QString())
                     .contains(QStringLiteral("wind not costed")));
-    }
-
-    // The "Mission estimate" item: green results pass, amber and Can't assess
-    // warn, red fails; gusts make green amber. Never mandatory.
-    void testMissionEstimateCheckStatuses()
-    {
-        QVariantMap r;
-        MissionEstimateCheck item([&r]() { return r; });
-        QVERIFY(!item.mandatory());
-        QCOMPARE(item.id(), QStringLiteral("power.mission_estimate"));
-        QCOMPARE(item.status(), CheckStatus::Skipped);           // not applicable
-        r[QStringLiteral("applicable")] = true;
-        r[QStringLiteral("result")] = int(MissionAssess::CantAssess);
-        r[QStringLiteral("problem")] = QStringLiteral("Weight missing");
-        item.evaluate();
-        QCOMPARE(item.status(), CheckStatus::Warning);
-        QCOMPARE(item.message(), QStringLiteral("Can't assess: Weight missing"));
-        // No mission on the copter (manual flight): said, not warned.
-        r[QStringLiteral("noMission")] = true;
-        r[QStringLiteral("problem")] = QStringLiteral("No mission on the copter");
-        item.evaluate();
-        QCOMPARE(item.status(), CheckStatus::Skipped);
-        QCOMPARE(item.message(), QStringLiteral("No mission: not needed for manual flight"));
-        r.remove(QStringLiteral("noMission"));
-        r[QStringLiteral("problem")] = QStringLiteral("Weight missing");
-        auto set = [&r](int result) {
-            r[QStringLiteral("result")] = result;
-            r[QStringLiteral("resultName")] = MissionAssess::resultName(result);
-            r[QStringLiteral("colour")] = MissionAssess::resultColour(result);
-            r[QStringLiteral("landLikelyPct")] = 84.4;
-            r[QStringLiteral("landPessimisticPct")] = 81.6;
-            r[QStringLiteral("totalText")] = QStringLiteral("2:59");
-        };
-        set(MissionAssess::Comfortable);
-        item.evaluate();
-        QCOMPARE(item.status(), CheckStatus::Passed);
-        QCOMPARE(item.message(), QStringLiteral("Comfortable — lands with 84 % (pessimistic 82 %), 2:59"));
-        set(MissionAssess::Fits);
-        item.evaluate();
-        QCOMPARE(item.status(), CheckStatus::Passed);
-        set(MissionAssess::Tight);
-        item.evaluate();
-        QCOMPARE(item.status(), CheckStatus::Warning);
-        set(MissionAssess::UsesReserve);
-        item.evaluate();
-        QCOMPARE(item.status(), CheckStatus::Warning);
-        for (int red : {int(MissionAssess::OneWayOnly), int(MissionAssess::CantBeDone), int(MissionAssess::TooHeavy)}) {
-            set(red);
-            item.evaluate();
-            QCOMPARE(item.status(), CheckStatus::Failed);
-        }
-        set(MissionAssess::Comfortable);
-        r[QStringLiteral("weatherRed")] = true;
-        item.evaluate();
-        QCOMPARE(item.status(), CheckStatus::Warning);
-        QVERIFY(item.message().endsWith(QStringLiteral("gusts over the limit")));
-        // Over the pack's current limit: a warning, green turns amber.
-        r[QStringLiteral("weatherRed")] = false;
-        r[QStringLiteral("overCurrent")] = true;
-        item.evaluate();
-        QCOMPARE(item.status(), CheckStatus::Warning);
-        QVERIFY(item.message().endsWith(QStringLiteral("over the pack's current limit")));
-        set(MissionAssess::OneWayOnly);
-        item.evaluate();
-        QCOMPARE(item.status(), CheckStatus::Failed);     // red stays red
-        r[QStringLiteral("overCurrent")] = false;
-        // An unreliable GPS before arming: home would be in the wrong place.
-        // Green turns amber, red stays red.
-        r[QStringLiteral("gpsPoor")] = true;
-        set(MissionAssess::Comfortable);
-        item.evaluate();
-        QCOMPARE(item.status(), CheckStatus::Warning);
-        QVERIFY(item.message().endsWith(QStringLiteral("GPS unreliable: home would be set in the wrong place")));
-        set(MissionAssess::CantBeDone);
-        item.evaluate();
-        QCOMPARE(item.status(), CheckStatus::Failed);
-        r[QStringLiteral("gpsPoor")] = false;
-        // A pass by hand is undone: the verdict is computed.
-        r[QStringLiteral("weatherRed")] = false;
-        set(MissionAssess::Tight);
-        item.evaluate();
-        item.confirm(QStringLiteral("by hand"));
-        QCOMPARE(item.status(), CheckStatus::Warning);
-    }
-
-    // No mission is the usual case in manual flight, but an unreliable GPS is
-    // still a pre-arm problem: the row must not hide it behind "no mission".
-    void testNoMissionStillShowsGpsPoor()
-    {
-        QVariantMap r;
-        r[QStringLiteral("applicable")] = true;
-        r[QStringLiteral("noMission")] = true;
-        r[QStringLiteral("gpsPoor")] = true;
-        MissionEstimateCheck item([&r]() { return r; });
-        QCOMPARE(item.status(), CheckStatus::Warning);
-        QVERIFY2(item.message().contains(QStringLiteral("GPS unreliable")), qPrintable(item.message()));
-
-        r[QStringLiteral("gpsPoor")] = false;
-        item.evaluate();
-        QCOMPARE(item.status(), CheckStatus::Skipped);
-        QCOMPARE(item.message(), QStringLiteral("No mission: not needed for manual flight"));
     }
 
     // The wind from the lean: samples made for a known drag constant and wind

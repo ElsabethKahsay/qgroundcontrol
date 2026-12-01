@@ -67,20 +67,23 @@ class WeatherProviderTest : public UnitTest {
     Q_OBJECT
 
     WeatherProvider *_wp = nullptr;
+    WeatherProvider *_saved = nullptr;
 
 private slots:
+    // Every test gets its own fresh provider. In the full suite an earlier
+    // test's provider may still exist, with data it fetched over the network;
+    // it is put aside and put back afterwards.
     void init() override {
         UnitTest::init();
-        if (!WeatherProvider::instance()) {
-            _wp = new WeatherProvider();
-        }
+        _saved = WeatherProvider::s_instance;
+        WeatherProvider::s_instance = nullptr;
+        _wp = new WeatherProvider();
     }
     void cleanup() override {
-        if (_wp) {
-            WeatherProvider::s_instance = nullptr;
-            delete _wp;
-            _wp = nullptr;
-        }
+        delete _wp;
+        _wp = nullptr;
+        WeatherProvider::s_instance = _saved;
+        _saved = nullptr;
         UnitTest::cleanup();
     }
 

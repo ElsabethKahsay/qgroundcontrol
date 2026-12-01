@@ -14,6 +14,7 @@ import com.uav.preflight 1.0
 
 Dialog {
     id: root
+    Component.onCompleted: Config.applyDarkPalette(root)
 
     property int criticalFailCount: 0
     property int manualFailCount: 0
@@ -56,7 +57,7 @@ Dialog {
             }
             Text {
                 text: root.title
-                font.pixelSize: Config.fontSizeBody
+                font.pixelSize: Config.fontSizeDialogTitle
                 font.bold: true
                 color: Colors.textPrimary
                 Layout.fillWidth: true

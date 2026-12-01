@@ -37,23 +37,6 @@ Item {
     implicitHeight: btnCol.implicitHeight
     // Each button says when it is usable (most need a copter; Events does not).
 
-    readonly property var _activeVehicle: QGroundControl.multiVehicleManager.activeVehicle
-
-    // Explicit armed tracker — updated via Connections so QML re-evaluates
-    // even when the vehicle object itself doesn't change reference.
-    property bool _vehicleArmed: (_activeVehicle && _activeVehicle.armed) ? true : false
-    readonly property bool _isArmed: _vehicleArmed
-
-    Connections {
-        target: _activeVehicle
-        ignoreUnknownSignals: true
-        function onArmedChanged(armed) { root._vehicleArmed = armed }
-    }
-    // Reset when vehicle disconnects / changes
-    Connections {
-        target: QGroundControl.multiVehicleManager
-        function onActiveVehicleChanged() { if (!_activeVehicle) root._vehicleArmed = false }
-    }
 
     // ── Shared pill button component ────────────────────────────────────
     component QuickButton: Rectangle {
@@ -174,6 +157,18 @@ Item {
         id: btnCol
         spacing: Config.spacingSmall
 
+        // Return to launch: on whenever a copter is connected and not already
+        // returning (the stock Return button stays grey unless guided-mode
+        // conditions hold). Asks first; the copter's own answer is shown.
+        QuickButton {
+            objectName: "rtlAction"
+            action:   "rtl"
+            glyph:    "\u2302"
+            label:    qsTr("Return")
+            tooltip:  qsTr("Return to launch (RTL)")
+            enabled:  root.hasVehicle && !root._inRtl
+        }
+
         // 1. Preflight Checklist: usable with no copter (its items wait for one)
         QuickButton {
             objectName: "checklistAction"
@@ -228,58 +223,15 @@ Item {
             enabled:  true
         }
 
-        // ── Divider ────────────────────────────────────────────────────
-        Rectangle {
-            width:  ScreenTools.defaultFontPixelWidth * 15
-            height: 1
-            color:  Qt.rgba(Colors.border.r, Colors.border.g, Colors.border.b, 0.5)
-        }
-
-        // FORK PATCH: the Force Arm button is removed. It sat one gesture away
-        // from Disarm with no acknowledgement step, while ArmGatePanel collects
-        // the pilot name and responsibility text for the same action. Force arm
-        // now has exactly one entry point.
-
-
-        // 7. Disarm — enabled only when armed.
-        QuickButton {
-            id:        disarmBtn
-            action:    "disarm"
-            glyph:     "\uD83D\uDED1"
-            label:     qsTr("Disarm")
-            tooltip:   qsTr("Disarm the vehicle")
-            isDanger:  true
-            isChecked: false
-            enabled:   root.hasVehicle && root._isArmed
-        }
-
-        // FORK PATCH: the custom Return button was removed. RTL now has exactly
-        // one control: the stock FlyViewToolStrip Return button.
+        // FORK PATCH: the Disarm button is removed (with its confirm dialog):
+        // disarming is done from the RC or the stock toolbar.
 
         // FORK PATCH: the MANUAL/AUTO mode toggle is removed. Phase 1 is
         // RC-primary; mode changes come from the transmitter or the stock
         // flight-mode selector.
     }
 
-    // ── Mode-change toast notification ─────────────────────────────────────
-    // Shown after a battery-config change (10 s).
-    property string _lastModeLabel: ""
-    property int    _modeToastSecsLeft: 0
-
-    Timer {
-        id: modeToastTimer
-        interval: 1000
-        repeat:   true
-        onTriggered: {
-            root._modeToastSecsLeft -= 1
-            if (root._modeToastSecsLeft <= 0) {
-                modeToastTimer.stop()
-                root._modeToastSecsLeft = 0
-            }
-        }
-    }
-
-    Component.onDestruction: { modeToastTimer.stop(); commandResultToastTimer.stop() }
+    Component.onDestruction: commandResultToastTimer.stop()
 
     // ── Command-result toast (real feedback, not "command sent") ────────
     property string _commandResultLabel: ""
@@ -301,49 +253,6 @@ Item {
     }
 
     Rectangle {
-        id:      modeToast
-        visible: root._modeToastSecsLeft > 0
-        width:   modeToastRow.implicitWidth + ScreenTools.defaultFontPixelWidth * 3
-        height:  ScreenTools.defaultFontPixelHeight * 2.2
-        radius:  height / 2
-        color:   Qt.rgba(Colors.successFill.r, Colors.successFill.g, Colors.successFill.b, 0.93)
-        border.color: Qt.rgba(Colors.success.r, Colors.success.g, Colors.success.b, 0.55)
-        border.width: 1
-        // Position below the button column, flush left
-        x: 0
-        y: btnCol.y + btnCol.height + ScreenTools.defaultFontPixelHeight * 0.5
-        z: QGroundControl.zOrderWidgets + 5
-
-        Behavior on opacity { NumberAnimation { duration: 200 } }
-        opacity: root._modeToastSecsLeft > 0 ? 1.0 : 0.0
-
-        Row {
-            id:               modeToastRow
-            anchors.centerIn: parent
-            spacing:          ScreenTools.defaultFontPixelWidth * 0.6
-
-            Text {
-                text:           "\u2708\uFE0F"
-                font.pixelSize: Config.fontSizeBody
-                color:          Colors.textPrimary
-                anchors.verticalCenter: parent.verticalCenter
-            }
-            Text {
-                text: {
-                    var m = Math.floor(root._modeToastSecsLeft / 60)
-                    var s = root._modeToastSecsLeft % 60
-                    var ts = m + ":" + (s < 10 ? "0" + s : s)
-                    return qsTr("Mode: ") + root._lastModeLabel + "  (" + ts + ")"
-                }
-                font.pixelSize: Config.fontSizeSmall
-                font.weight:    Font.DemiBold
-                color:          Colors.textPrimary
-                anchors.verticalCenter: parent.verticalCenter
-            }
-        }
-    }
-
-    Rectangle {
         id:      commandResultToast
         visible: root._commandToastSecsLeft > 0
         width:   commandResultToastRow.implicitWidth + ScreenTools.defaultFontPixelWidth * 3
@@ -355,7 +264,7 @@ Item {
                                                : Qt.rgba(Colors.warning.r, Colors.warning.g, Colors.warning.b, 0.55)
         border.width: 1
         x: 0
-        y: modeToast.y + modeToast.height + ScreenTools.defaultFontPixelHeight * 0.4
+        y: btnCol.y + btnCol.height + ScreenTools.defaultFontPixelHeight * 0.5
         z: QGroundControl.zOrderWidgets + 5
 
         Behavior on opacity { NumberAnimation { duration: 200 } }
@@ -386,49 +295,68 @@ Item {
     // its button. Force arm is reachable only from ArmGatePanel, which collects the
     // acknowledgement before calling TelemetryProvider.forceArm().
 
-    // FORK PATCH: the Return-To-Launch dialog was removed from this bar. RTL now
-    // has exactly one control: the stock FlyViewToolStrip Return button, whose
-    // actionRTL dispatch in GuidedActionsController.qml routes to the bridge.
+    // ── Return to launch ───────────────────────────────────────────────
+    // Sent through TelemetryProvider.returnToLaunch() (ArduPilot's RTL mode
+    // command); its rtlCommandCompleted says whether the copter really went
+    // into RTL, shown in the result toast.
+    readonly property var _bridge: typeof TelemetryProvider !== "undefined" ? TelemetryProvider : null
+    readonly property bool _inRtl: !!_bridge && _bridge.flightMode.toUpperCase().indexOf("RTL") !== -1
 
-    // ── Disarm confirm dialog ──────────────────────────────────────────────
     Dialog {
-        id:              disarmDialog
-        title:           qsTr("Disarm vehicle?")
+        id:              rtlDialog
+        objectName:      "rtlConfirmDialog"
+        title:           qsTr("Return to launch?")
+        header: Label {
+            text: rtlDialog.title
+            visible: text.length > 0
+            font.bold: true
+            font.pixelSize: Config.fontSizeDialogTitle
+            color: Colors.textPrimary
+            elide: Label.ElideRight
+            padding: Config.spacingMedium
+            bottomPadding: 0
+            background: Rectangle { color: "transparent" }
+        }
         standardButtons: Dialog.Ok | Dialog.Cancel
         modal:           true
         closePolicy:     Popup.CloseOnEscape
         anchors.centerIn: Overlay.overlay
-        width:           300
+        width:           ScreenTools.defaultFontPixelWidth * 40
 
         Text {
             width:    parent.width
             wrapMode: Text.WordWrap
-            text:     qsTr("Are you sure you want to disarm the vehicle?\nMotors will stop immediately.")
+            text:     qsTr("The copter flies home and lands (ArduPilot RTL). You can take over at any time with the remote.")
             font.pixelSize: Config.fontSizeSmall
             color:    Colors.textPrimary
         }
-
-        // Always a plain disarm (param2 = 0). ArduPilot refuses a plain GCS
-        // disarm while it thinks it is flying, which is the protection we
-        // want here; the forced disarm (21196) turns that check off and would
-        // stop the motors in the air on one tap and OK.
         onAccepted: {
-            var v = root._activeVehicle
-            if (typeof VehicleProfileManager !== 'undefined' && VehicleProfileManager) {
-                VehicleProfileManager.disarmVehicle(false)
-            } else if (v) {
-                v.armed = false
-            }
+            if (root._bridge && !root._bridge.returnToLaunch())
+                root._showCommandResult(false, qsTr("RTL not sent: no copter connected"))
         }
     }
 
-    // ── Route actionTriggered ──────────────────────────────────────────────
+    function _showCommandResult(ok, label) {
+        _commandResultConfirmed = ok
+        _commandResultLabel = label
+        _commandToastSecsLeft = 6
+        commandResultToastTimer.restart()
+    }
+
+    Connections {
+        target: root._bridge
+        ignoreUnknownSignals: true
+        function onRtlCommandCompleted(success) {
+            root._showCommandResult(success, success ? qsTr("Returning to launch")
+                                                     : qsTr("RTL not confirmed by the copter"))
+        }
+    }
+
     Connections {
         target: root
         function onActionTriggered(action) {
-            if (action === "disarm") {
-                disarmDialog.open()
-            }
+            if (action === "rtl")
+                rtlDialog.open()
         }
     }
 }

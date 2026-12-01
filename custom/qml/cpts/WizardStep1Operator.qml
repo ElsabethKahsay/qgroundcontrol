@@ -34,6 +34,7 @@ Item {
 
     // ── Background fetch on first load ──────────────────────────────────────
     Component.onCompleted: {
+        Config.applyDarkPalette(root)
         OperatorManager.loadOperators()
         if (typeof WeatherProvider !== "undefined" && TelemetryProvider) {
             var lat = TelemetryProvider.gpsLatitude

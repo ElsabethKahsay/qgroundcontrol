@@ -179,6 +179,17 @@ Rectangle {
         anchors.centerIn: parent
         modal: true
         title: qsTr("Before the motor test")
+        header: Label {
+            text: propsConfirm.title
+            visible: text.length > 0
+            font.bold: true
+            font.pixelSize: Config.fontSizeDialogTitle
+            color: Colors.textPrimary
+            elide: Label.ElideRight
+            padding: Config.spacingMedium
+            bottomPadding: 0
+            background: Rectangle { color: "transparent" }
+        }
         standardButtons: Dialog.Ok | Dialog.Cancel
 
         function _updateOk() {
@@ -282,7 +293,7 @@ Rectangle {
                         else s += " \u2014 " + qsTr("Detecting\u2026")
                         return s
                     }
-                    font.pixelSize: Config.fontSizeBody; font.bold: true; color: Colors.textPrimary
+                    font.pixelSize: Config.fontSizeDialogTitle; font.bold: true; color: Colors.textPrimary
                     elide: Text.ElideRight
                 }
 
@@ -804,7 +815,7 @@ Rectangle {
         width: 340
 
         background: Rectangle { color: Colors.surface; radius: Config.radiusMedium; border.color: Colors.border; border.width: 1 }
-        header: Label { text: safetyDialog.title; font.bold: true; color: Colors.textPrimary; padding: Config.spacingMedium }
+        header: Label { text: safetyDialog.title; font.bold: true; font.pixelSize: Config.fontSizeDialogTitle; color: Colors.textPrimary; padding: Config.spacingMedium }
 
         ColumnLayout {
             width: parent.width

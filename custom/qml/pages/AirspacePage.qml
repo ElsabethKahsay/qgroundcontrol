@@ -45,7 +45,7 @@ AnalyzePage {
     // Compliance-log flight filter (-1 = all flights)
     property int _flightFilterId: -1
 
-    Component.onCompleted: NoFlyZoneModel.reload()
+    Component.onCompleted: { Config.applyDarkPalette(root); NoFlyZoneModel.reload() }
 
     function showNotice(text, isError) {
         _noticeText = text;
@@ -86,6 +86,12 @@ AnalyzePage {
         default:
             return Colors.zoneOther;
         }
+    }
+
+    // The category as text on the dark list: the map colour, except where
+    // that is too dark to read.
+    function reasonTextColor(reason) {
+        return reason === "Restricted" ? Colors.zoneRestrictedText : reasonColor(reason)
     }
 
     function reasonBorderColor(reason) {
@@ -367,6 +373,7 @@ AnalyzePage {
                             TextField {
                                 id: zoneSearchField
                                 Layout.preferredWidth: 200
+                                Layout.preferredHeight: Config.controlHeight
                                 placeholderText: qsTr("Search zones…")
                                 font.pixelSize: Config.fontSizeSmall
                                 color: Colors.textPrimary
@@ -404,6 +411,7 @@ AnalyzePage {
                             ComboBox {
                                 id: sortCombo
                                 Layout.preferredWidth: 150
+                                Layout.preferredHeight: Config.controlHeight
                                 model: ["Sort: Name", "Sort: Radius", "Sort: Reason", "Sort: Updated"]
                                 currentIndex: 0
                                 font.pixelSize: Config.fontSizeSmall
@@ -550,7 +558,7 @@ AnalyzePage {
                                         Text {
                                             text: root.reasonText(reason)
                                             font.pixelSize: Config.fontSizeSmall
-                                            color: root.reasonColor(reason)
+                                            color: root.reasonTextColor(reason)
                                             Layout.preferredWidth: 100
                                         }
                                         Rectangle {
@@ -1310,6 +1318,7 @@ AnalyzePage {
 
     Dialog {
         id: zoneDialog
+        Component.onCompleted: Config.applyDarkPalette(zoneDialog)
         property int _editId: -1
         property bool _isEdit: false
         property real _initLat: 0.0
@@ -1328,6 +1337,7 @@ AnalyzePage {
             border.width: 1
         }
         header: Label {
+            font.pixelSize: Config.fontSizeDialogTitle
             text: zoneDialog.title
             font.bold: true
             color: Colors.textPrimary
@@ -1599,6 +1609,7 @@ AnalyzePage {
     // ═══════════════════════════════════════════════════════════════════
     Dialog {
         id: deleteConfirmDialog
+        Component.onCompleted: Config.applyDarkPalette(deleteConfirmDialog)
         property int _zoneId: -1
         property string _zoneName: ""
 
@@ -1615,6 +1626,7 @@ AnalyzePage {
             border.width: 1
         }
         header: Label {
+            font.pixelSize: Config.fontSizeDialogTitle
             text: deleteConfirmDialog.title
             font.bold: true
             color: Colors.textPrimary
@@ -1683,6 +1695,7 @@ AnalyzePage {
     // ═══════════════════════════════════════════════════════════════════
     Popup {
         id: zonePopup
+        Component.onCompleted: Config.applyDarkPalette(zonePopup)
         property var _row: null
         width: 300
         modal: false
@@ -1747,6 +1760,7 @@ AnalyzePage {
     // ═══════════════════════════════════════════════════════════════════
     Popup {
         id: recordDialog
+        Component.onCompleted: Config.applyDarkPalette(recordDialog)
         property var _row: null
         width: 380
         modal: true
@@ -1804,6 +1818,7 @@ AnalyzePage {
     // ═══════════════════════════════════════════════════════════════════
     Dialog {
         id: ackDialog
+        Component.onCompleted: Config.applyDarkPalette(ackDialog)
         property int _zoneId: -1
 
         title: qsTr("Acknowledge Zone Crossing")
@@ -1819,6 +1834,7 @@ AnalyzePage {
             border.width: 1
         }
         header: Label {
+            font.pixelSize: Config.fontSizeDialogTitle
             text: ackDialog.title
             font.bold: true
             color: Colors.textPrimary
@@ -1899,6 +1915,7 @@ AnalyzePage {
     // ═══════════════════════════════════════════════════════════════════
     Dialog {
         id: complianceDialog
+        Component.onCompleted: Config.applyDarkPalette(complianceDialog)
         title: qsTr("Manual Airspace Compliance Check")
         modal: true
         anchors.centerIn: parent
@@ -1912,6 +1929,7 @@ AnalyzePage {
             border.width: 1
         }
         header: Label {
+            font.pixelSize: Config.fontSizeDialogTitle
             text: complianceDialog.title
             font.bold: true
             color: Colors.textPrimary

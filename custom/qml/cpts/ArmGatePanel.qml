@@ -5,6 +5,7 @@ import com.uav.preflight 1.0
 
 Rectangle {
     id: root
+    Component.onCompleted: Config.applyDarkPalette(root)
     color: Colors.footerBg
     border.color: Colors.border
     border.width: 1
@@ -16,6 +17,16 @@ Rectangle {
     }
 
     readonly property int blockerCount: FlightSession.isTraining ? 0 : PreflightChecklistModel.blockingFailedCount
+    readonly property int waitingCount: typeof PreflightManager !== "undefined" && PreflightManager ? PreflightManager.pendingChecks : 0
+
+    // Closed with nothing failed means required checks are still running.
+    function closedText() {
+        if (blockerCount > 0)
+            return blockerCount === 1 ? qsTr("Closed \u2014 1 check failed") : qsTr("Closed \u2014 %1 checks failed").arg(blockerCount)
+        if (waitingCount > 0)
+            return waitingCount === 1 ? qsTr("Closed \u2014 waiting for 1 check") : qsTr("Closed \u2014 waiting for %1 checks").arg(waitingCount)
+        return qsTr("Closed \u2014 waiting for checks")
+    }
 
     // Result of the last force-arm attempt; non-empty = the funnel REFUSED
     // (airborne / takeoff / no vehicle) and nothing was sent.
@@ -70,9 +81,10 @@ Rectangle {
             Text {
                 text: FlightSession.isTraining ? "Arming disabled"
                       : gateOpen ? "Open \u2014 arm allowed"
-                      : "Closed \u2014 " + blockerCount + " blocker(s)"
+                      : root.closedText()
                 font.pixelSize: Config.fontSizeSmall
-                color: FlightSession.isTraining ? Colors.warning : gateOpen ? Colors.success : Colors.error
+                color: FlightSession.isTraining ? Colors.warning : gateOpen ? Colors.success
+                       : blockerCount > 0 ? Colors.error : Colors.warning
             }
         }
 
@@ -132,6 +144,17 @@ Rectangle {
         anchors.centerIn: parent
         modal: true
         title: qsTr("Force Arm (bench only)")
+        header: Label {
+            text: forceArmConfirm.title
+            visible: text.length > 0
+            font.bold: true
+            font.pixelSize: Config.fontSizeDialogTitle
+            color: Colors.textPrimary
+            elide: Label.ElideRight
+            padding: Config.spacingMedium
+            bottomPadding: 0
+            background: Rectangle { color: "transparent" }
+        }
         standardButtons: Dialog.Ok | Dialog.Cancel
 
         onAboutToShow: {
@@ -140,7 +163,7 @@ Rectangle {
             propsOffBox.checked = false
         }
 
-        Component.onCompleted: _updateOk()
+        Component.onCompleted: { Config.applyDarkPalette(forceArmConfirm); _updateOk() }
         function _updateOk() {
             var ok = standardButton(Dialog.Ok)
             if (ok)

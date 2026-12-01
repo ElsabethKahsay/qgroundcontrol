@@ -28,6 +28,9 @@ Rectangle {
     signal closeRequested()
 
     readonly property int kMaxEvents: 200
+    // The panel's text: the app's small size, 10 % larger for reading at a glance.
+    readonly property real textScale: 1.1
+    readonly property int _textSize: Math.round(Config.fontSizeSmall * textScale)
 
     // ── Filters ──
     property string activeFilter: "all"     // "all" | "warning" | "error"
@@ -150,7 +153,7 @@ Rectangle {
 
             Text {
                 text: qsTr("EVENT LOG")
-                font.pixelSize: Config.fontSizeSmall
+                font.pixelSize: root._textSize
                 font.weight: Font.DemiBold
                 color: Colors.textSecondary
                 Layout.fillWidth: true
@@ -158,13 +161,13 @@ Rectangle {
             }
             Text {
                 text: root._filterLabel
-                font.pixelSize: Config.fontSizeSmall
+                font.pixelSize: root._textSize
                 color: Colors.textSecondary
                 Layout.alignment: Qt.AlignVCenter
             }
             Text {
                 text: qsTr("\u2715")
-                font.pixelSize: Config.fontSizeSmall
+                font.pixelSize: root._textSize
                 color: Colors.textSecondary
                 Layout.alignment: Qt.AlignVCenter
                 MouseArea {
@@ -204,7 +207,7 @@ Rectangle {
                         id: flLabel
                         anchors.centerIn: parent
                         text: modelData.label
-                        font.pixelSize: Config.fontSizeSmall
+                        font.pixelSize: root._textSize
                         font.weight: Font.DemiBold
                         color: isActive ? Colors.dialogText : Colors.textPrimary
                     }
@@ -225,7 +228,7 @@ Rectangle {
                 Text {
                     anchors.right: parent.right
                     text: viewEvents.count + (viewEvents.count === 1 ? qsTr(" message") : qsTr(" messages"))
-                    font.pixelSize: Config.fontSizeSmall
+                    font.pixelSize: root._textSize
                     color: Colors.textSecondary
                 }
             }
@@ -254,7 +257,7 @@ Rectangle {
                 anchors.centerIn: parent
                 visible: viewEvents.count === 0
                 text: vehicle ? qsTr("No events yet") : qsTr("No vehicle connected")
-                font.pixelSize: Config.fontSizeSmall
+                font.pixelSize: root._textSize
                 color: Colors.textDisabled
             }
 
@@ -284,7 +287,7 @@ Rectangle {
                             text: model.ts + (model.cat === "error" ? "   [ERR]"
                                              : model.cat === "warning" ? "   [WRN]"
                                                                        : "   [INF]")
-                            font.pixelSize: Config.fontSizeSmall
+                            font.pixelSize: root._textSize
                             color: model.cat === "error" ? Colors.error
                                    : model.cat === "warning" ? Colors.warning
                                                              : Colors.textDisabled
@@ -293,7 +296,7 @@ Rectangle {
                             id: msgText
                             width: parent.width
                             text: model.text
-                            font.pixelSize: Config.fontSizeSmall
+                            font.pixelSize: root._textSize
                             color: model.cat === "error" ? Colors.error
                                    : model.cat === "warning" ? Colors.warning
                                                              : Colors.textPrimary

@@ -204,7 +204,18 @@ QtObject {
         var arr = _checks()
         for (var i = 0; i < arr.length; ++i) {
             if (arr[i].isInformational) continue
-            if (arr[i].status === 0 || arr[i].status === 3) n++
+            if (arr[i].status === 0) n++
+        }
+        return n
+    }
+
+    // Non-blocking warnings (CheckStatus::Warning).
+    readonly property int warnChecks: {
+        var n = 0
+        var arr = _checks()
+        for (var i = 0; i < arr.length; ++i) {
+            if (arr[i].isInformational) continue
+            if (arr[i].status === 3) n++
         }
         return n
     }
@@ -246,8 +257,8 @@ QtObject {
         palette.alternateBase:   Colors.surfaceLight
         palette.text:            Colors.textPrimary
         palette.placeholderText: Colors.textSecondary
-        palette.button:          Colors.textPrimary      // light buttons with dark text
-        palette.buttonText:      Colors.background
+        palette.button:          Colors.bgPrimary        // combo boxes and spin arrows: same as the fields
+        palette.buttonText:      Colors.textPrimary
         palette.dark:            Colors.teal             // highlighted buttons, unselected tabs
         palette.brightText:      Colors.textInverse      // text on teal
         palette.mid:             Colors.textSecondary
@@ -263,6 +274,17 @@ QtObject {
     component PayloadDialog: SkyDialog {
         id: payloadDialog
         title:            qsTr("Payload")
+        header: Label {
+            text: payloadDialog.title
+            visible: text.length > 0
+            font.bold: true
+            font.pixelSize: Config.fontSizeDialogTitle
+            color: Colors.textPrimary
+            elide: Label.ElideRight
+            padding: Config.spacingMedium
+            bottomPadding: 0
+            background: Rectangle { color: "transparent" }
+        }
         modal:            true
         closePolicy:      Popup.CloseOnEscape
         anchors.centerIn: Overlay.overlay
@@ -387,6 +409,17 @@ QtObject {
     component MotorTableDialog: SkyDialog {
         id: ptDialog
         title:            qsTr("Motor Table")
+        header: Label {
+            text: ptDialog.title
+            visible: text.length > 0
+            font.bold: true
+            font.pixelSize: Config.fontSizeDialogTitle
+            color: Colors.textPrimary
+            elide: Label.ElideRight
+            padding: Config.spacingMedium
+            bottomPadding: 0
+            background: Rectangle { color: "transparent" }
+        }
         modal:            true
         closePolicy:      Popup.CloseOnEscape
         anchors.centerIn: Overlay.overlay
@@ -485,6 +518,17 @@ QtObject {
     component MissionEstimateDialog: SkyDialog {
         id: meDialog
         title:            qsTr("Mission Estimate")
+        header: Label {
+            text: meDialog.title
+            visible: text.length > 0
+            font.bold: true
+            font.pixelSize: Config.fontSizeDialogTitle
+            color: Colors.textPrimary
+            elide: Label.ElideRight
+            padding: Config.spacingMedium
+            bottomPadding: 0
+            background: Rectangle { color: "transparent" }
+        }
         modal:            true
         closePolicy:      Popup.CloseOnEscape
         anchors.centerIn: Overlay.overlay
@@ -495,7 +539,7 @@ QtObject {
         property var _r: ({})
 
         function refresh() { _r = _vpm ? _vpm.missionEstimate() : ({}) }
-        function _pct(v) { return (v === undefined || isNaN(v)) ? "--" : Math.round(v) + " %" }
+        function _pct(v) { return (v === undefined || isNaN(v)) ? "\u2014" : Math.round(v) + " %" }
         function _colour(c) {
             return c === "green" ? Colors.statusPass : c === "amber" ? Colors.statusWarn
                  : c === "red" ? Colors.statusFail : Colors.textSecondary
@@ -523,7 +567,7 @@ QtObject {
                 }
                 Item { Layout.fillWidth: true }
                 Text {
-                    text: qsTr("Confidence: %1").arg(meDialog._r.confidence || "--")
+                    text: qsTr("Confidence: %1").arg(meDialog._r.confidence || "\u2014")
                           + ((meDialog._r.confidenceWhy || []).length > 0 ? " (" + meDialog._r.confidenceWhy.join(", ") + ")" : "")
                     font.pixelSize: Config.fontSizeSmall
                     color: Colors.textSecondary
@@ -537,7 +581,7 @@ QtObject {
                 visible: meDialog._r.ready === true
                 text: qsTr("Lands with %1 (pessimistic %2) · total %3")
                           .arg(meDialog._pct(meDialog._r.landLikelyPct)).arg(meDialog._pct(meDialog._r.landPessimisticPct))
-                          .arg(meDialog._r.totalText || "--")
+                          .arg(meDialog._r.totalText || "\u2014")
                 font.pixelSize: Config.fontSizeDialog
                 font.weight: Font.DemiBold
                 color: Colors.textPrimary
@@ -580,7 +624,7 @@ QtObject {
                 readonly property bool _dropInPlan: !!meDialog._r.dropInPlan
                 Text {
                     text: (meDialog._r.payloadKg > 0
-                           ? qsTr("Payload %1 kg in %2 piece(s)").arg(Number(meDialog._r.payloadKg).toFixed(1))
+                           ? ((meDialog._r.payloadCount || 1) === 1 ? qsTr("Payload %1 kg in %2 piece") : qsTr("Payload %1 kg in %2 pieces")).arg(Number(meDialog._r.payloadKg).toFixed(1))
                                  .arg(meDialog._r.payloadCount || 1)
                            : qsTr("No payload entered (Payload item)"))
                           + (parent._dropInPlan ? qsTr(" · drop in the plan at item") : qsTr(" · RC drop at item"))
@@ -665,7 +709,7 @@ QtObject {
             Text {
                 Layout.fillWidth: true
                 wrapMode: Text.WordWrap
-                text: qsTr("Weather: %1").arg(meDialog._r.weatherText || "--")
+                text: qsTr("Weather: %1").arg(meDialog._r.weatherText || "\u2014")
                 font.pixelSize: Config.fontSizeSmall
                 color: Colors.textSecondary
             }
@@ -694,6 +738,17 @@ QtObject {
     component BatteryPackDialog: SkyDialog {
         id: packDialog
         title:            qsTr("Battery Pack")
+        header: Label {
+            text: packDialog.title
+            visible: text.length > 0
+            font.bold: true
+            font.pixelSize: Config.fontSizeDialogTitle
+            color: Colors.textPrimary
+            elide: Label.ElideRight
+            padding: Config.spacingMedium
+            bottomPadding: 0
+            background: Rectangle { color: "transparent" }
+        }
         modal:            true
         closePolicy:      Popup.CloseOnEscape
         anchors.centerIn: Overlay.overlay
@@ -717,14 +772,23 @@ QtObject {
             _fill()
         }
 
+        // The copter's own drone-type pack (6S8P 5000 mAh Li-ion for the
+        // M6215 quad); empty without a copter whose drone type is known.
+        function _typePack() {
+            var vpm = (typeof VehicleProfileManager !== "undefined" && VehicleProfileManager) ? VehicleProfileManager : null
+            return vpm ? vpm.typePack() : ({})
+        }
+
         function _fill() {
             if (isNew) {
+                var tp = _typePack()
                 serialField.text = ""
                 labelField.text = ""
-                typeCombo.currentIndex = 0
-                seriesSpin.value = 6
-                parallelSpin.value = 1
-                capacitySpin.value = 5000
+                var ti = tp.chemistry ? typeCombo.model.indexOf(tp.chemistry) : -1
+                typeCombo.currentIndex = ti >= 0 ? ti : 0
+                seriesSpin.value = tp.series > 0 ? tp.series : 6
+                parallelSpin.value = tp.parallel > 0 ? tp.parallel : 1
+                capacitySpin.value = tp.cellMah > 0 ? tp.cellMah : 5000
                 return
             }
             var p = packs[packCombo.currentIndex]
@@ -799,19 +863,19 @@ QtObject {
             RowLayout {
                 Layout.fillWidth: true
                 Text { font.pixelSize: Config.fontSizeDialog; font.weight: Font.DemiBold; color: Colors.textSecondary; Layout.preferredWidth: 120; text: qsTr("Type:") }
-                ComboBox { id: typeCombo; Layout.fillWidth: true; model: ["LiPo", "LiHV", "LiIon", "LiFe"] }
+                ComboBox { id: typeCombo; objectName: "packTypeCombo"; Layout.fillWidth: true; model: ["LiPo", "LiHV", "LiIon", "LiFe"] }
             }
 
             RowLayout {
                 Layout.fillWidth: true
                 Text { font.pixelSize: Config.fontSizeDialog; font.weight: Font.DemiBold; color: Colors.textSecondary; Layout.preferredWidth: 120; text: qsTr("Series (S):") }
-                SpinBox { id: seriesSpin; Layout.fillWidth: true; from: 1; to: 24; editable: true; value: 6 }
+                SpinBox { id: seriesSpin; objectName: "packSeriesSpin"; Layout.fillWidth: true; from: 1; to: 24; editable: true; value: 6 }
             }
 
             RowLayout {
                 Layout.fillWidth: true
                 Text { font.pixelSize: Config.fontSizeDialog; font.weight: Font.DemiBold; color: Colors.textSecondary; Layout.preferredWidth: 120; text: qsTr("Parallel (P):") }
-                SpinBox { id: parallelSpin; Layout.fillWidth: true; from: 1; to: 16; editable: true; value: 1 }
+                SpinBox { id: parallelSpin; objectName: "packParallelSpin"; Layout.fillWidth: true; from: 1; to: 16; editable: true; value: 1 }
             }
 
             RowLayout {
@@ -819,6 +883,7 @@ QtObject {
                 Text { font.pixelSize: Config.fontSizeDialog; font.weight: Font.DemiBold; color: Colors.textSecondary; Layout.preferredWidth: 120; text: qsTr("Cell capacity (mAh):") }
                 SpinBox {
                     id: capacitySpin
+                    objectName: "packCellMahSpin"
                     Layout.fillWidth: true
                     from: 100; to: 100000; stepSize: 500; editable: true; value: 5000
                 }
@@ -881,7 +946,7 @@ QtObject {
                 }
                 CustomButton {
                     visible: !waiveBox.checked
-                    text: packDialog.isNew ? qsTr("Save && use this pack") : qsTr("Use this pack")
+                    text: packDialog.isNew ? qsTr("Save and use this pack") : qsTr("Use this pack")
                     highlighted: true
                     enabled: packDialog.canUse
                     Layout.fillWidth: true

@@ -109,6 +109,7 @@ QtObject {
     readonly property color zoneObstacleBorder:   "#c2410c"
     readonly property color zoneRestricted:       "#7f1d1d"
     readonly property color zoneRestrictedBorder: "#991b1b"
+    readonly property color zoneRestrictedText:   "#FB7185"   // the fill is too dark to read as text
     readonly property color zoneTemporary:        "#eab308"
     readonly property color zoneTemporaryBorder:  "#a16207"
     readonly property color zoneOther:            "#9ca3af"

@@ -195,7 +195,7 @@ Rectangle {
 
     // A distance from the live estimate; "-- km" while it is not known (no
     // mission speed read from the copter yet).
-    function _km(km) { return km >= 0 ? Number(km).toFixed(1) + " km" : "-- km" }
+    function _km(km) { return km >= 0 ? Number(km).toFixed(1) + " km" : "\u2014 km" }
 
     readonly property string _tooltipBase: {
         if (!_connected)            return "No vehicle connected"

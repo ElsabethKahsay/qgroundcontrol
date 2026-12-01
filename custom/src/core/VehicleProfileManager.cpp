@@ -2902,11 +2902,30 @@ void VehicleProfileManager::_recordDrop(const QString &eventType, const QString 
 // mission on the copter, from the motor table, the copter's parameters, the
 // operator's weights and drop point, and the site weather. Advice only.
 
+QVariantMap VehicleProfileManager::typePack() const
+{
+    QVariantMap m;
+    const MotorTable::Table *table = m_kind == VehicleKind::Multirotor ? MotorTable::byId(m_motorTableId) : nullptr;
+    if (!table || table->cells <= 0 || table->packParallel <= 0 || table->packCellMah <= 0.0)
+        return m;
+    m[QStringLiteral("series")] = table->cells;
+    m[QStringLiteral("parallel")] = table->packParallel;
+    m[QStringLiteral("cellMah")] = qRound(table->packCellMah);
+    m[QStringLiteral("chemistry")] = table->packChemistry;
+    return m;
+}
+
+// The weight the operator saved for this copter (the dialog's Save); until
+// then, its drone type's weight without payload (MotorTable::Table).
 double VehicleProfileManager::emptyWeightKg() const
 {
     if (m_currentDeviceUid.isEmpty())
         return -1.0;
-    return QSettings().value(QStringLiteral("MissionEstimate/emptyKg/%1").arg(m_currentDeviceUid), -1.0).toDouble();
+    const double saved = QSettings().value(QStringLiteral("MissionEstimate/emptyKg/%1").arg(m_currentDeviceUid), -1.0).toDouble();
+    if (saved > 0.0)
+        return saved;
+    const MotorTable::Table *table = m_kind == VehicleKind::Multirotor ? MotorTable::byId(m_motorTableId) : nullptr;
+    return table && table->emptyWeightKg > 0.0 ? table->emptyWeightKg : -1.0;
 }
 
 bool VehicleProfileManager::setEmptyWeightKg(double kg)
@@ -2921,7 +2940,7 @@ bool VehicleProfileManager::setEmptyWeightKg(double kg)
 static QString clockText(double s)
 {
     if (!std::isfinite(s) || s < 0.0)
-        return QStringLiteral("--");
+        return QStringLiteral("\u2014");   // not known
     const int t = qRound(s);
     return QStringLiteral("%1:%2").arg(t / 60).arg(t % 60, 2, 10, QLatin1Char('0'));
 }

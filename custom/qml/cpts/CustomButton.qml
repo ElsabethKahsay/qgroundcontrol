@@ -6,7 +6,8 @@
 //               a button with `highlighted: true` is primary)
 //     danger  — filled red (destructive or safety actions)
 //   Hover brightens the border (normal) or the fill (primary, danger); a
-//   checked button is drawn as primary; a disabled one is faded. The label
+//   checked button is drawn as primary; a disabled one keeps a readable
+//   grey label on a dimmed fill (fading the whole button made it vanish). The label
 //   is one size everywhere (Config.fontSizeButton) and ends in "…" if it is
 //   ever too long for the button, so it never spills out.
 import QtQuick
@@ -32,14 +33,13 @@ Button {
     topPadding: Config.spacingSmall
     bottomPadding: Config.spacingSmall
     implicitWidth: Math.max(64, implicitContentWidth + leftPadding + rightPadding)
-    implicitHeight: Math.max(34, implicitContentHeight + topPadding + bottomPadding)
-    opacity: enabled ? 1.0 : 0.45
+    implicitHeight: Math.max(Config.controlHeight, implicitContentHeight + topPadding + bottomPadding)
     hoverEnabled: true
 
     contentItem: Text {
         text: control.text
         font: control.font
-        color: control.textColor
+        color: control.enabled ? control.textColor : Colors.textSecondary
         horizontalAlignment: Text.AlignHCenter
         verticalAlignment: Text.AlignVCenter
         elide: Text.ElideRight
@@ -47,15 +47,19 @@ Button {
 
     background: Rectangle {
         implicitWidth: 64
-        implicitHeight: 34
+        implicitHeight: Config.controlHeight
         radius: control.rounded ? height / 2 : Config.radiusMedium
         color: {
+            if (!control.enabled)
+                return control.variant === "normal" ? Colors.surface
+                     : Qt.rgba(control.baseColor.r, control.baseColor.g, control.baseColor.b, 0.3)
             if (control.down) return Qt.darker(control.baseColor, 1.25)
             if (control.hovered && control.variant !== "normal") return Qt.lighter(control.baseColor, 1.15)
             if (control.hovered) return Qt.lighter(control.baseColor, 1.2)
             return control.baseColor
         }
         border.width: control.variant === "normal" ? 1 : 0
-        border.color: control.hovered || control.visualFocus ? Colors.accentCyan : Colors.border
+        border.color: !control.enabled ? Colors.divider
+                    : control.hovered || control.visualFocus ? Colors.accentCyan : Colors.border
     }
 }

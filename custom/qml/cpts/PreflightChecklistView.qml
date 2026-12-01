@@ -16,6 +16,7 @@ import cpts 1.0 as CE
 
 Rectangle {
     id: root
+    Component.onCompleted: Config.applyDarkPalette(root)
 
     CE.ChecklistEngine {
         id: _engine
@@ -34,7 +35,7 @@ Rectangle {
     readonly property int _pct: typeof PreflightChecklistModel !== "undefined" ? PreflightChecklistModel.completionPercent : 0
     readonly property int _total: typeof PreflightManager !== "undefined" ? PreflightManager.totalChecks : 0
     readonly property int _passed: typeof PreflightManager !== "undefined" ? PreflightManager.passedChecks : 0
-    readonly property int _issueCount: typeof PreflightManager !== "undefined" ? PreflightManager.blockingCount : 0
+    readonly property int _issueCount: typeof PreflightManager !== "undefined" ? PreflightManager.failedChecks : 0
 
     property var _runningChecks: ({})
 
@@ -52,12 +53,6 @@ Rectangle {
     // Opened by the "Motor table" item (Power section, copters).
     CE.ChecklistEngine.MotorTableDialog {
         id: motorTableDialog
-        parent: Overlay.overlay
-    }
-    // Opened by the "Mission estimate" item (Power section, copters).
-    CE.ChecklistEngine.MissionEstimateDialog {
-        id: missionEstimateDialog
-        objectName: "missionEstimateDialog"
         parent: Overlay.overlay
     }
     property var _expandedChecks: ({})
@@ -82,6 +77,19 @@ Rectangle {
         return vt === "" || vt === "UNKNOWN"
                 || vt === "FIXED_WING" || vt === "VTOL" || vt === "ROVER"
                 || vt === "QUAD" || vt === "HEX" || vt === "OCTA" || vt === "TRI" || vt === "HELI"
+    }
+
+    // The index-th check still in the way: "Fix X" once it has failed,
+    // just its name while it is waiting.
+    function nextIssueFailed(index) {
+        if (typeof PreflightManager === "undefined") return false
+        var b = PreflightManager.blockingChecks
+        if (!b || b.length <= index || !b[index]) return false
+        return b[index].status === 2 || b[index].status === 4
+    }
+    function nextIssueText(index) {
+        var name = nextBlocker(index)
+        return name.length > 0 ? (nextIssueFailed(index) ? qsTr("Fix %1").arg(name) : name) : ""
     }
 
     function nextBlocker(index) {
@@ -128,9 +136,11 @@ Rectangle {
                     Text {
                         text: _blockers > 0
                               ? "\u26A0 Arming blocked: " + _blockers + " critical " + (_blockers === 1 ? "item must" : "items must") + " be fixed"
-                              : _issueCount > 0 ? _issueCount + " critical issue" + (_issueCount !== 1 ? "s" : "") : "No critical issues"
+                              : _issueCount > 0 ? _issueCount + (_issueCount === 1 ? " check failed" : " checks failed")
+                              : _pend > 0 ? "Waiting for " + _pend + (_pend === 1 ? " check" : " checks")
+                              : "No critical issues"
                         font.pixelSize: Config.fontSizeSmall
-                        color: _issueCount > 0 ? Colors.statusFail : Colors.statusPass
+                        color: _blockers > 0 || _issueCount > 0 ? Colors.statusFail : _pend > 0 ? Colors.checkWarn : Colors.statusPass
                     }
                 }
 
@@ -139,16 +149,16 @@ Rectangle {
                     Layout.fillWidth: true
                     spacing: 0
                     Text {
-                        text: nextBlocker(0).length > 0 ? "First: Fix " + nextBlocker(0) : ""
+                        text: nextBlocker(0).length > 0 ? qsTr("First: %1").arg(nextIssueText(0)) : ""
                         font.pixelSize: Config.fontSizeSmall
-                        color: Colors.statusFail
+                        color: nextIssueFailed(0) ? Colors.statusFail : Colors.checkWarn
                         font.bold: true
                         elide: Text.ElideRight
                         Layout.fillWidth: true
                         visible: nextBlocker(0).length > 0
                     }
                     Text {
-                        text: nextBlocker(1).length > 0 ? "Next: Fix " + nextBlocker(1) : ""
+                        text: nextBlocker(1).length > 0 ? qsTr("Next: %1").arg(nextIssueText(1)) : ""
                         font.pixelSize: Config.fontSizeSmall
                         color: Colors.textSecondary
                         elide: Text.ElideRight
@@ -721,13 +731,11 @@ Rectangle {
                                                     readonly property bool isPackCheck: checkId === "power.battery.pack"
                                                     readonly property bool isPayloadCheck: checkId === "airframe.payload"
                                                     readonly property bool isMotorTableCheck: checkId === "power.power_type"
-                                                    readonly property bool isMissionEstimate: checkId === "power.mission_estimate"
                                                     actionLabel: isPackCheck ? (status === 1 ? qsTr("Change battery pack") : qsTr("Select battery pack"))
                                                                  : isPayloadCheck ? (status === 1 ? qsTr("Change payload") : qsTr("Enter payload"))
                                                                  : isMotorTableCheck ? qsTr("Motor table")
-                                                                 : isMissionEstimate ? qsTr("Mission estimate details")
                                                                  : actionButtonText.length > 0 ? actionButtonText : "Run"
-                                                    repeatable: isPackCheck || isPayloadCheck || isMotorTableCheck || isMissionEstimate
+                                                    repeatable: isPackCheck || isPayloadCheck || isMotorTableCheck
                                                     running: root._runningChecks[checkId] === true
                                                     Layout.fillWidth: true
                                                     Layout.leftMargin: Config.spacingMedium
@@ -744,10 +752,6 @@ Rectangle {
                                                         }
                                                         if (isMotorTableCheck) {
                                                             motorTableDialog.open()
-                                                            return
-                                                        }
-                                                        if (isMissionEstimate) {
-                                                            missionEstimateDialog.open()
                                                             return
                                                         }
                                                         root._runningChecks[cid] = true

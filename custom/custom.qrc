@@ -27,7 +27,6 @@
         <file alias="SubMenuButton.qml">qml/QGroundControl/Controls/SubMenuButton.qml</file>
     </qresource>
     <qresource prefix="/qml/QGroundControl/AnalyzeView">
-        <file alias="AnalyzeView.qml">qml/AnalyzeView.qml</file>
         <file alias="LogDownloadPage.qml">../src/AnalyzeView/LogDownloadPage.qml</file>
         <file alias="GeoTagPage.qml">../src/AnalyzeView/GeoTagPage.qml</file>
         <file alias="MavlinkConsolePage.qml">../src/AnalyzeView/MAVLinkConsolePage.qml</file>

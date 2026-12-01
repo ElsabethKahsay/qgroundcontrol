@@ -117,6 +117,16 @@ struct Table {
     /// Resistance of one parallel group of the drone type's cells (ohm), used
     /// until the pack's own is measured in flight.
     double cellGroupOhm = 0.0;
+    /// The drone type's weight without payload (kg): what the Mission
+    /// estimate starts from until the operator saves the copter's own.
+    /// 0 = not known.
+    double emptyWeightKg = 0.0;
+    /// The rest of the drone type's pack (with `cells` in series and
+    /// `packCRating`): what a new pack in the Battery Pack dialog starts
+    /// from. 0 / empty = not known.
+    int packParallel = 0;
+    double packCellMah = 0.0;
+    QString packChemistry;
     QVector<Row> rows;    ///< ascending throttle
     bool isValid() const { return volts > 0.0 && rows.size() >= 2; }
 };
@@ -135,6 +145,8 @@ inline const Table &m6215_320kv_22x78_6s()
         1.0,               // electronics, A: flight controller, radio, GPS (to confirm with the maker)
         2.0,               // the maker's thrust-to-weight design margin ("almost 2:1")
         0.0042,            // one 8P group of the Li-ion cells, ohm
+        8.0,               // without payload, kg (the maker's figure; the operator can save the copter's own)
+        8, 5000.0, QStringLiteral("LiIon"),   // the pack: 6S8P of 5000 mAh Li-ion cells, 40 Ah
         {
             {33, 1392, 127.5, 2403, 0.37, 93.6},     {35, 1564, 146.9, 2537, 0.42, 110.6},
             {37, 1745, 169.1, 2674, 0.46, 129.8},    {39, 1935, 193.9, 2813, 0.51, 151.2},

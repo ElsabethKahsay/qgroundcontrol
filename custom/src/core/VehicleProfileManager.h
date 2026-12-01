@@ -689,6 +689,10 @@ public:
     /// The copter's weight without payload (kg) for the mission estimate,
     /// typed in by the operator and kept per copter; -1 when not entered.
     Q_INVOKABLE double emptyWeightKg() const;
+    /// The current copter's drone-type pack, for a new pack in the Battery
+    /// Pack dialog: {series, parallel, cellMah, chemistry}. Empty when the
+    /// drone type or its pack is not known.
+    Q_INVOKABLE QVariantMap typePack() const;
     Q_INVOKABLE bool setEmptyWeightKg(double kg);
 
     double takeoffMin() const;

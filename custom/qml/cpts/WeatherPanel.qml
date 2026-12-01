@@ -5,6 +5,7 @@ import com.uav.preflight 1.0
 
 Item {
     id: root
+    Component.onCompleted: Config.applyDarkPalette(root)
     implicitHeight: col.implicitHeight + 20
 
     property color cardBg: Colors.surfaceLight
@@ -181,7 +182,7 @@ Item {
 
                     Text {
                         // Unknown wind reads "--", variable direction "variable".
-                        text: "Wind: " + (isNaN(WeatherProvider.windSpeed) ? "--"
+                        text: "Wind: " + (isNaN(WeatherProvider.windSpeed) ? "\u2014"
                                           : (WeatherProvider.windSpeed * 3.6).toFixed(1) + " km/h"
                                             + " from " + (isNaN(WeatherProvider.windDirection) ? "variable"
                                                           : directionLabel(WeatherProvider.windDirection)))

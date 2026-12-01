@@ -132,6 +132,27 @@ TelemetryBridge::TelemetryBridge(QObject* parent) : QObject(parent) {
     connect(&_homeAskTimer, &QTimer::timeout, this, &TelemetryBridge::_askForHome);
 }
 
+// The autopilot's own GPS limits: its parameter when it has one; ArduPilot's
+// default until the parameters have loaded; and when they have loaded without
+// it, the autopilot has no such check, so neither does the GCS. EKF3's
+// accuracy check is built in: only its scale is a parameter.
+GpsTrust::Reading TelemetryBridge::gpsLimits() const
+{
+    GpsTrust::Reading r;
+    const bool loaded = parametersReady();
+    if (hasParameter(QStringLiteral("AHRS_GPS_MINSATS")))
+        r.minSatellites = int(parameterValue(QStringLiteral("AHRS_GPS_MINSATS")));
+    else if (loaded)
+        r.minSatellites = 0;
+    if (hasParameter(QStringLiteral("GPS_HDOP_GOOD")))
+        r.maxHdop = parameterValue(QStringLiteral("GPS_HDOP_GOOD")) / 100.0;
+    else if (loaded)
+        r.maxHdop = std::numeric_limits<double>::infinity();
+    if (hasParameter(QStringLiteral("EK3_CHECK_SCALE")))
+        r.maxHAccM = GpsTrust::kEkf3GpsHAccM * parameterValue(QStringLiteral("EK3_CHECK_SCALE")) / 100.0;
+    return r;
+}
+
 void TelemetryBridge::judgeGps(const GpsTrust::Reading &reading)
 {
     const qint64 now = MonotonicClock::nowMs();
@@ -862,22 +883,10 @@ void TelemetryBridge::_handleMavlinkMessage(const mavlink_message_t& message) {
             reading.hdop = gps.eph == UINT16_MAX ? std::nan("") : gps.eph / 100.0;
             reading.hAccM = gps.h_acc > 0 ? gps.h_acc / 1000.0 : std::nan("");   // mm; 0 = not reported
             reading.ekfGlitching = _ekfGpsGlitching;
-            // The autopilot's own GPS limits: its parameter when it has one;
-            // ArduPilot's default until the parameters have loaded; and when
-            // they have loaded without it, the autopilot has no such check,
-            // so neither does the GCS. EKF3's accuracy check is built in: only
-            // its scale is a parameter.
-            const bool loaded = parametersReady();
-            if (hasParameter(QStringLiteral("AHRS_GPS_MINSATS")))
-                reading.minSatellites = int(parameterValue(QStringLiteral("AHRS_GPS_MINSATS")));
-            else if (loaded)
-                reading.minSatellites = 0;
-            if (hasParameter(QStringLiteral("GPS_HDOP_GOOD")))
-                reading.maxHdop = parameterValue(QStringLiteral("GPS_HDOP_GOOD")) / 100.0;
-            else if (loaded)
-                reading.maxHdop = std::numeric_limits<double>::infinity();
-            if (hasParameter(QStringLiteral("EK3_CHECK_SCALE")))
-                reading.maxHAccM = GpsTrust::kEkf3GpsHAccM * parameterValue(QStringLiteral("EK3_CHECK_SCALE")) / 100.0;
+            const GpsTrust::Reading limits = gpsLimits();
+            reading.minSatellites = limits.minSatellites;
+            reading.maxHdop = limits.maxHdop;
+            reading.maxHAccM = limits.maxHAccM;
             judgeGps(reading);
             break;
         }
