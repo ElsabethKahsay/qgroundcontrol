@@ -30,6 +30,7 @@
 #include "EscFirmwareCheck.h"
 #include "EscResponsivenessCheck.h"
 #include "GcsFailsafeCheck.h"
+#include "GcsControlParamCheck.h"
 #include "GpsFixCheck.h"
 #include "HeartbeatCheck.h"
 #include "HomePositionCheck.h"
@@ -944,6 +945,7 @@ void PreflightManager::createPhase1Checks() {
   m_checks.append(new BatteryFailsafeParamCheck(m_telemetry, this));
   m_checks.append(new EkfFailsafeCheck(m_telemetry, this));
   m_checks.append(new GcsFailsafeCheck(m_telemetry, this));
+  m_checks.append(new GcsControlParamCheck(m_telemetry, this));
   m_checks.append(new ImuCalCheck(m_telemetry, this));
   m_checks.append(new EscFirmwareCheck(m_telemetry, this));
   m_checks.append(new EscResponsivenessCheck(m_telemetry, 800, 2200, this));

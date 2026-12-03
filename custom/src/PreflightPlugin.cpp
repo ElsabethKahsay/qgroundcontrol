@@ -57,6 +57,7 @@ int qInitResources_qmlcache_VehicleSetupModule();
 #include "core/MotorTableCheck.h"
 #include "core/MotorTable.h"
 #include "core/SessionRecorder.h"
+#include "controllers/RcFailsafeController.h"
 #include "Vehicle/VehicleLinkManager.h"
 #include "core/ChecklistEngine.h"
 #include "core/ChecklistItemModel.h"
@@ -470,6 +471,15 @@ void PreflightPlugin::init()
     // SessionRecorder is the only writer of connection and
     // flight rows. It opens the connection once the vehicle UID resolves.
     _sessionRecorder = new SessionRecorder(DatabaseManager::instance(), this);
+
+    // Phase 2 GCS failsafe: asks when RC is lost; flies from the GCS only
+    // after the pilot confirms. Its steps go into the flight record.
+    _rcFailsafe = new RcFailsafeController(this);
+    _rcFailsafe->setTelemetryBridge(_telemetryBridge);
+    _rcFailsafe->setEventSink([this](const QString &event, const QString &detail) {
+        if (_sessionRecorder)
+            _sessionRecorder->flightEvent(event, detail);
+    });
     _sessionRecorder->setSampleProvider([this]() {
         SessionRecorder::Sample s;
         if (_telemetryBridge && _telemetryBridge->vehicle()) {
@@ -677,6 +687,9 @@ QQmlApplicationEngine *PreflightPlugin::createQmlApplicationEngine(QObject *pare
     }
     if (_checklistItemModel) {
         qmlEngine->rootContext()->setContextProperty(QStringLiteral("PreflightModel"), _checklistItemModel);
+    }
+    if (_rcFailsafe) {
+        qmlEngine->rootContext()->setContextProperty(QStringLiteral("RcFailsafe"), _rcFailsafe);
     }
     if (_checklistEngine) {
         qmlEngine->rootContext()->setContextProperty(QStringLiteral("ChecklistEngine"), _checklistEngine);

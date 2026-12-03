@@ -887,6 +887,7 @@ void PreflightManagerTest::testMandatorySetPerAirframe()
         QStringLiteral("safety.failsafe.battery"), QStringLiteral("safety.failsafe.battery_param"),
         QStringLiteral("safety.failsafe.ekf"), QStringLiteral("safety.failsafe.gcs"),
         QStringLiteral("safety.failsafe.radio"),
+        QStringLiteral("safety.gcs_control"),     // warns only (Warning never blocks arming)
     };
     auto mandatorySet = [](PreflightManager &mgr) {
         QStringList ids;

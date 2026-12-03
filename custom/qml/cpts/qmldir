@@ -16,3 +16,7 @@ FlyQuickActions 1.0 FlyQuickActions.qml
 FcStatusPanel 1.0 FcStatusPanel.qml
 EventLogPanel 1.0 EventLogPanel.qml
 CustomButton 1.0 CustomButton.qml
+RcLostDialog 1.0 RcLostDialog.qml
+RcHandoverDialog 1.0 RcHandoverDialog.qml
+RcFailsafeBanner 1.0 RcFailsafeBanner.qml
+GcsFlightControls 1.0 GcsFlightControls.qml

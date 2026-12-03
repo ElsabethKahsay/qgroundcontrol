@@ -159,6 +159,8 @@ void TelemetryBridge::judgeGps(const GpsTrust::Reading &reading)
     const double dtS = _gpsJudgedMs >= 0 ? (now - _gpsJudgedMs) / 1000.0 : 0.0;
     _gpsJudgedMs = now;
     const bool wasPoor = gpsPoor();
+    if (!GpsTrust::readingGood(reading))
+        _gpsPoorWhy = QString::fromLatin1(GpsTrust::whyNotGood(reading));
     GpsTrust::step(_gpsTrust, reading, dtS);
     if (gpsPoor() == wasPoor)
         return;
@@ -307,6 +309,7 @@ void TelemetryBridge::setVehicle(Vehicle* vehicle) {
     // The GPS is judged per vehicle too.
     const bool hadPoorGps = gpsPoor();
     _gpsTrust = GpsTrust::State();
+    _gpsPoorWhy.clear();
     _gpsJudgedMs = -1;
     _ekfGpsGlitching = false;
     if (hadPoorGps)

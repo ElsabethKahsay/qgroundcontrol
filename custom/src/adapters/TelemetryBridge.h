@@ -215,6 +215,7 @@ class TelemetryBridge : public QObject {
     Q_PROPERTY(double groundSpeed READ groundSpeed NOTIFY groundSpeedChanged)
 
     /// Vertical (climb/descent) speed in m/s, positive = ascending.
+    /// m/s, + DOWN (GLOBAL_POSITION_INT vz, NED as ArduPilot sends it)
     Q_PROPERTY(double verticalSpeed READ verticalSpeed NOTIFY verticalSpeedChanged)
 
     /// Vehicle heading / yaw in degrees (0-360).
@@ -646,6 +647,8 @@ public:
 
     uint estimatorFlags() const { return _estimatorFlags; }
     virtual bool gpsPoor() const { return _gpsTrust.known && !_gpsTrust.trusted; }
+    /// Why the last bad GPS reading was bad ("too few satellites"); "" before any.
+    QString gpsPoorReason() const { return _gpsPoorWhy; }
     /// The autopilot's own GPS limits, in a Reading's minSatellites / maxHdop /
     /// maxHAccM: its AHRS_GPS_MINSATS, GPS_HDOP_GOOD / 100 and EKF3's 5 m ×
     /// EK3_CHECK_SCALE / 100; ArduPilot's defaults until the parameters load;
@@ -1076,6 +1079,7 @@ private:
     uint _vibrationClipping = 0;
 
     uint _estimatorFlags = 0;
+    QString _gpsPoorWhy;                  ///< GpsTrust::whyNotGood of the last bad reading
     GpsTrust::State _gpsTrust;            ///< this vehicle's GPS, judged per reading
     qint64 _gpsJudgedMs = -1;             ///< when the last reading was judged
     bool _ekfGpsGlitching = false;        ///< EKF_STATUS_REPORT's EKF_GPS_GLITCHING

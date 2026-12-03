@@ -277,6 +277,22 @@ public:
                                       qMax(0, s.gpsSats), s.flightMode);
     }
 
+    /// A flight event with no state of its own here (the GCS failsafe's steps:
+    /// rc_lost, rc_gcs_control, rc_handover, ...). Logged like a trainer
+    /// handover: on the open flight and its Flight History row.
+    void flightEvent(const QString &event, const QString &detail)
+    {
+        const Sample s = sample();
+        if (m_flightId > 0)
+            noteAltitude(s.altitudeM);
+        m_db.logSessionEvent(m_connId, m_flightId, event, detail);
+        if (m_historyId > 0)
+            m_db.insertTelemetryEvent(m_historyId, event, detail,
+                                      std::isfinite(s.voltage) ? s.voltage : 0.0,
+                                      std::isfinite(s.altitudeM) ? s.altitudeM : 0.0,
+                                      qMax(0, s.gpsSats), s.flightMode);
+    }
+
     void linkLost()
     {
         if (m_linkLost)

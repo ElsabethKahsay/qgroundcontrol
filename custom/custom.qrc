@@ -78,6 +78,10 @@
         <file alias="SessionStartDialog.qml">qml/cpts/SessionStartDialog.qml</file>
         <file alias="SessionStatusChip.qml">qml/cpts/SessionStatusChip.qml</file>
         <file alias="ArmGateDialogLoader.qml">qml/cpts/ArmGateDialogLoader.qml</file>
+        <file alias="RcLostDialog.qml">qml/cpts/RcLostDialog.qml</file>
+        <file alias="RcHandoverDialog.qml">qml/cpts/RcHandoverDialog.qml</file>
+        <file alias="RcFailsafeBanner.qml">qml/cpts/RcFailsafeBanner.qml</file>
+        <file alias="GcsFlightControls.qml">qml/cpts/GcsFlightControls.qml</file>
         <file alias="WizardStepBar.qml">qml/cpts/WizardStepBar.qml</file>
         <file alias="WizardStep1Operator.qml">qml/cpts/WizardStep1Operator.qml</file>
         <file alias="WizardStep3Hardware.qml">qml/cpts/WizardStep3Hardware.qml</file>
