@@ -35,6 +35,7 @@
 
 #include "UnitTest.h"
 #include "PreflightPlugin.h"
+#include "controllers/RcFailsafeController.h"
 #include "FlightSession.h"
 #include "OperatorManager.h"
 #include "VehicleRegistry.h"
@@ -79,6 +80,7 @@ private slots:
     void testOneVehicleRowWhenBoardIdArrivesLate();
     void testUid2GivesHardwareIdentity();
     void testExistingFallbackRowIsNotMerged();
+    void testRcFailsafeEventsReachTheFlightRecord();
 
 private:
     // Connects a mock ArduCopter quad whose AUTOPILOT_VERSION reports board
@@ -604,6 +606,50 @@ void FlightSessionLifecycleTest::testExistingFallbackRowIsNotMerged()
     int s = 0, par = 0, mah = 0; double res = 0; QString type;
     QVERIFY(DatabaseManager::instance().vehicleBatteryConfig(fallbackKey, &s, &par, &mah, &res, &type));
     QCOMPARE(par, 3);
+}
+
+// PHASE2_TEST_CASES J1: the GCS failsafe's steps reach the open flight's
+// record (Flight History events), through the plugin's own wiring
+// (RcFailsafeController -> SessionRecorder::flightEvent).
+void FlightSessionLifecycleTest::testRcFailsafeEventsReachTheFlightRecord()
+{
+    int vid = 0; QString fp;
+    if (!_connectAndRegister(&vid, &fp)) QSKIP("MockLink vehicle did not register a vehicle id");
+    RcFailsafeController *rc = PreflightPlugin::instance() ? PreflightPlugin::instance()->rcFailsafe() : nullptr;
+    if (!rc) QSKIP("the plugin's RC failsafe controller is not there in this run");
+
+    int opId = OperatorManager::instance()->addOperator(QStringLiteral("RC Op"), QStringLiteral("pilot"));
+    OperatorManager::instance()->selectOperator(opId);
+    FlightSession *fs = FlightSession::instance();
+    fs->setVehicle(_vehicle);
+    fs->setMode(QStringLiteral("FLIGHT"));
+    fs->startFlightSession(QStringLiteral("rc events"), QStringLiteral("loc"), QStringLiteral("notes"));
+    _vehicle->setArmed(true, false);
+    QVERIFY(_waitArmed(true));
+    QTest::qWait(300);
+
+    // RC lost, then the pilot flies from the GCS (fed directly: the mock
+    // vehicle does not lose RC by itself).
+    RcFailsafe::Inputs in;
+    in.linkUp = true; in.armed = true; in.rcKnown = true; in.gpsGood = true;
+    in.mode = QStringLiteral("Loiter"); in.throttle = 0.5; in.climbMs = 0.0; in.linkAgeMs = 50;
+    in.nowMs = 1000; in.rcHealthy = true;
+    rc->feedForTest(in);
+    in.nowMs = 1200; in.rcHealthy = false; in.mode = QStringLiteral("RTL");
+    rc->feedForTest(in);
+    rc->takeControl(false);
+    rc->resetForTest();
+
+    _vehicle->setArmed(false, false);
+    QVERIFY(_waitArmed(false));
+    QTest::qWait(300);
+
+    const QVariantMap row = _formRow(vid, QStringLiteral("rc events"));
+    QVERIFY2(!row.isEmpty(), "flight row missing");
+    const int id = row.value(QStringLiteral("id")).toInt();
+    QVERIFY2(_eventCount(id, QStringLiteral("rc_lost")) >= 1, "rc_lost not in the flight record");
+    QVERIFY2(_eventCount(id, QStringLiteral("rc_gcs_control")) >= 1, "rc_gcs_control not in the flight record");
+    QCOMPARE(_eventCount(id, QStringLiteral("ARM")), 1);      // the same flight as the arm (J2)
 }
 
 UT_REGISTER_TEST(FlightSessionLifecycleTest)

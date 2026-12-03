@@ -120,6 +120,12 @@ inline const QVector<ParameterDef> &all()
         {"FS_BATT_ENABLE",  "SAF", "Battery failsafe enable",         0.0f,   1.0f,    0.0f},
         {"FS_THR_ENABLE",   "SAF", "Throttle failsafe enable",        0.0f,   2.0f,    0.0f},
         {"FS_GCS_ENABLE",   "SAF", "GCS failsafe enable",             0.0f,   2.0f,    0.0f},
+        // GCS control after RC loss (Phase 2, GcsControlParamCheck)
+        {"RC_OPTIONS",       "SAF", "RC options bitmask (bit 1 ignores GCS overrides)", 0.0f, 65535.0f, 0.0f},
+        {"RC_OVERRIDE_TIME", "SAF", "How long GCS controls are used after the last one (s)", -1.0f, 120.0f, 3.0f},
+        {"MAV_GCS_SYSID",    "SAF", "System id accepted as the GCS (ArduPilot 4.7+)", 1.0f, 255.0f, 255.0f},
+        {"MAV_GCS_SYSID_HI", "SAF", "Upper end of the GCS system ids (ArduPilot 4.7+)", 0.0f, 255.0f, 0.0f},
+        {"SYSID_MYGCS",      "SAF", "System id accepted as the GCS (before ArduPilot 4.7)", 1.0f, 255.0f, 255.0f},
         // ArduPlane names (and the related timeouts / actions) that the GCS
         // failsafe, radio failsafe and airspeed checks read. Only parameters
         // listed here are exposed to the checks, so a check whose parameter is

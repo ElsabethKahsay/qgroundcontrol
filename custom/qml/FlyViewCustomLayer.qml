@@ -108,6 +108,34 @@ Item {
     }
 
     // ═══════════════════════════════════════════════════════════════════
+    //  GCS FAILSAFE (Phase 2) — when the RC remote's signal is lost: the
+    //  banner (top-centre, under the terrain banner when both show), the
+    //  RC-lost dialog and the hand-over dialog with its waiver.
+    //  RcFailsafeController decides; nothing is sent to the copter until
+    //  the pilot confirms flying from the GCS.
+    // ═══════════════════════════════════════════════════════════════════
+    RcFailsafeBanner {
+        id:     rcFailsafeBanner
+        width:  implicitWidth
+        x:      (parent.width - width) / 2
+        y:      terrainBanner.visible ? terrainBanner.y + terrainBanner.height + ScreenTools.defaultFontPixelHeight * 0.4
+                                      : ScreenTools.defaultFontPixelHeight * 0.6
+        z:      QGroundControl.zOrderWidgets + 4
+    }
+    RcLostDialog { id: rcLostDialog }
+    RcHandoverDialog { id: rcHandoverDialog }
+    // The pitch/roll/yaw/throttle controls, bottom-centre, only while flying
+    // from the GCS.
+    GcsFlightControls {
+        id:     gcsFlightControls
+        width:  implicitWidth
+        height: implicitHeight
+        x:      (parent.width - width) / 2
+        y:      parent.height - height - Math.max(_toolInsets.bottomEdgeCenterInset, 0) - ScreenTools.defaultFontPixelHeight
+        z:      QGroundControl.zOrderWidgets + 4
+    }
+
+    // ═══════════════════════════════════════════════════════════════════
     //  TERRAIN BANNER — top-center, red, while the mission on the copter
     //  comes closer to the ground than the margin somewhere
     //  (VehicleProfileManager.terrainWarning: set by each mission

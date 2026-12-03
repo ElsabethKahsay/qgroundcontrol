@@ -57,6 +57,7 @@ private slots:
     void testTerrainWarningText();
     void testFlightAlertNotMoving();
     void testFlightAlertCrashText();
+    void testFlightAlertUpDownFromTheBridge();
     void testGroundAtPosition();
     void testMotorTableChargerPlausibleAgainstPackCapacity();
     void testBatteryReserveBounds();
@@ -465,6 +466,20 @@ void VehicleProfileManagerTest::testFlightAlertNotMoving()
 
 // A crash the copter reports is said with what it means, where it was, and
 // what to do; kept after it disarms, until the next arm.
+// The bridge's vertical speed is + down (GLOBAL_POSITION_INT vz): a drone
+// falling at 2.5 m/s reads +2.5 there and must be said to be coming down.
+void VehicleProfileManagerTest::testFlightAlertUpDownFromTheBridge()
+{
+    FlightAlert::Input in;
+    in.groundSpeedMs = 4.0;
+    in.climbMs = FlightAlert::climbFromVerticalSpeed(2.5);
+    QCOMPARE(FlightAlert::movingText(in), QStringLiteral("Moving: 4 m/s, coming down at 2.5 m/s."));
+    in.climbMs = FlightAlert::climbFromVerticalSpeed(-1.0);
+    QCOMPARE(FlightAlert::movingText(in), QStringLiteral("Moving: 4 m/s, going up at 1.0 m/s."));
+    in.climbMs = FlightAlert::climbFromVerticalSpeed(0.0);
+    QCOMPARE(FlightAlert::movingText(in), QStringLiteral("Moving: 4 m/s."));
+}
+
 void VehicleProfileManagerTest::testFlightAlertCrashText()
 {
     using namespace FlightAlert;

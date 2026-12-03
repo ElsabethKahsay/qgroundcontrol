@@ -65,6 +65,8 @@ set(CUSTOM_SOURCE_REL
     src/controllers/HardwareTestController.h
     src/controllers/HardwareTestProfile.cpp
     src/controllers/HardwareTestProfile.h
+    src/controllers/RcFailsafeController.cpp
+    src/controllers/RcFailsafeController.h
     src/core/AbstractCheck.cpp
     src/core/AbstractCheck.h
     src/core/AmbientTemperatureCheck.cpp
@@ -93,6 +95,8 @@ set(CUSTOM_SOURCE_REL
     src/core/EscResponsivenessCheck.h
     src/core/GcsFailsafeCheck.cpp
     src/core/GcsFailsafeCheck.h
+    src/core/GcsControlParamCheck.cpp
+    src/core/GcsControlParamCheck.h
     src/core/GpsFixCheck.cpp
     src/core/GpsFixCheck.h
     src/core/HeartbeatCheck.cpp

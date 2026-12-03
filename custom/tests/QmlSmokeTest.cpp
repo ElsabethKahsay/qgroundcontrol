@@ -48,6 +48,7 @@
 #include "UnitTest.h"
 #include "QGCCorePlugin.h"
 #include "PreflightPlugin.h"
+#include "controllers/RcFailsafeController.h"
 #include "utils/DatabaseManager.h"
 #include "detection/VehicleRegistry.h"
 #include "utils/MonotonicClock.h"
@@ -1507,6 +1508,10 @@ private slots:
     void testSafetyCardsFillTheirRows();
     void testReviewNotReadyWhileChecksWait();
     void testVehiclesPageEmptyWithoutVehicles();
+    void testRcFailsafeScreens();
+    void testGcsFlightControls();
+    void testRcLimitedModeBanner();
+    void testRcFailsafeScreenDetails();
     void testChecklistButtonOpensPreflightPage();
 
 private:
@@ -1813,6 +1818,475 @@ void ChecklistPagesSmokeTest::testVehiclesPageEmptyWithoutVehicles()
     QVERIFY(msg->property("visible").toBool());
     QVERIFY(!details->property("visible").toBool());
     QCOMPARE(_root->property("_selectedIndex").toInt(), -1);
+}
+
+// Phase 2 GCS failsafe: the RC-lost dialog asks and confirms before the GCS
+// flies; the hand-over dialog's button needs the waiver ticked and a name;
+// the banner says who is flying. Driven through the real controller.
+void ChecklistPagesSmokeTest::testRcFailsafeScreens()
+{
+    _load(QStringLiteral("custom/qml/cpts/StatBox.qml"));        // the engine and window
+    auto *ctrl = qobject_cast<RcFailsafeController *>(
+        _engine->rootContext()->contextProperty(QStringLiteral("RcFailsafe")).value<QObject *>());
+    QVERIFY2(ctrl, "RcFailsafe context property missing");
+    ctrl->resetForTest();
+    const auto cleanup = qScopeGuard([ctrl]() { ctrl->resetForTest(); });
+
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString wrapper = dir.filePath(QStringLiteral("RcScreens.qml"));
+    {
+        QFile f(wrapper);
+        QVERIFY(f.open(QIODevice::WriteOnly));
+        f.write("import QtQuick\nimport \"qrc:/qml/cpts\"\n"
+                "Item { width: 1400; height: 900\n"
+                "  RcFailsafeBanner { width: 800 }\n"
+                "  RcLostDialog { }\n"
+                "  RcHandoverDialog { }\n"
+                "}\n");
+    }
+    if (_root) _root->setParentItem(nullptr);
+    _root.clear();
+    QString err;
+    _root.reset(createComponent(_engine, _window.data(), QUrl::fromLocalFile(wrapper).toString().toUtf8().constData(), &err));
+    QVERIFY2(_root, qPrintable(err));
+    pumpQml(200);
+
+    QObject *lost = _root->findChild<QObject *>(QStringLiteral("rcLostDialog"));
+    QObject *hand = _root->findChild<QObject *>(QStringLiteral("rcHandoverDialog"));
+    QObject *banner = _root->findChild<QObject *>(QStringLiteral("rcFailsafeBanner"));
+    QVERIFY(lost && hand && banner);
+    auto find = [](QObject *in, const char *name) { return in->findChild<QObject *>(QLatin1String(name)); };
+    auto click = [](QObject *b) { QVERIFY(b); QVERIFY(b->property("enabled").toBool()); QMetaObject::invokeMethod(b, "clicked"); };
+
+    auto in = [](qint64 t, bool rc, const QString &mode) {
+        RcFailsafe::Inputs i;
+        i.nowMs = t; i.linkUp = true; i.armed = true; i.rcKnown = true; i.rcHealthy = rc;
+        i.mode = mode; i.gpsGood = true; i.throttle = 0.5; i.climbMs = 0.0;
+        return i;
+    };
+
+    // Nothing wrong: nothing shown.
+    ctrl->feedForTest(in(1000, true, QStringLiteral("Loiter")));
+    pumpQml(100);
+    QVERIFY(!lost->property("opened").toBool());
+    QVERIFY(!banner->property("visible").toBool());
+
+    // RC lost: the dialog asks; the banner says so; nothing is sent.
+    ctrl->feedForTest(in(1200, false, QStringLiteral("RTL")));
+    pumpQml(300);
+    QVERIFY(lost->property("opened").toBool());
+    QVERIFY(banner->property("visible").toBool());
+    QVERIFY2(find(banner, "rcBannerText")->property("text").toString().contains(QStringLiteral("RC LOST")),
+             qPrintable(find(banner, "rcBannerText")->property("text").toString()));
+    QVERIFY(!ctrl->sendingForTest());
+
+    // "Fly from the GCS" only opens the confirmation; Cancel goes back.
+    click(find(lost, "rcFlyFromGcsButton"));
+    pumpQml(100);
+    QVERIFY(lost->property("confirming").toBool());
+    QVERIFY(!ctrl->sendingForTest());
+    click(find(lost, "rcCancelButton"));
+    pumpQml(100);
+    QVERIFY(!lost->property("confirming").toBool());
+    click(find(lost, "rcFlyFromGcsButton"));
+    pumpQml(100);
+    click(find(lost, "rcConfirmButton"));
+    pumpQml(300);
+    QCOMPARE(ctrl->state(), QStringLiteral("gcsFlying"));
+    QVERIFY(ctrl->sendingForTest());
+    QVERIFY(ctrl->actionsForTest().contains(QStringLiteral("mode:Loiter")));
+    QVERIFY(!lost->property("opened").toBool());
+    QVERIFY(find(banner, "rcBannerText")->property("text").toString().contains(QStringLiteral("FLYING FROM THE GCS")));
+
+    // RC back: the hand-over dialog; its button waits for the waiver and a name.
+    ctrl->feedForTest(in(1400, false, QStringLiteral("Loiter")));
+    RcFailsafe::Inputs back = in(1600, true, QStringLiteral("Loiter"));
+    back.remoteMoved = true;                                   // the remote's pilot flipped a switch
+    ctrl->feedForTest(back);
+    pumpQml(300);
+    QVERIFY(hand->property("opened").toBool());
+    QObject *handBtn = find(hand, "rcHandOverButton");
+    QVERIFY(handBtn);
+    QVERIFY(!handBtn->property("enabled").toBool());
+    find(hand, "rcWaiverCheck")->setProperty("checked", true);
+    pumpQml(50);
+    if (hand->property("operatorName").toString().isEmpty()) {
+        QVERIFY(!handBtn->property("enabled").toBool());          // ticked, but no name yet
+        find(hand, "rcWaiverName")->setProperty("text", QStringLiteral("Test Pilot"));
+        pumpQml(50);
+    }
+    // Step 5: ticked and named, but the remote's throttle is not checked yet.
+    QVERIFY(!handBtn->property("enabled").toBool());
+    click(find(hand, "rcStickCheckButton"));
+    pumpQml(50);
+    QCOMPARE(ctrl->stickCheck(), QStringLiteral("checking"));
+    QVERIFY(!find(hand, "rcStickCheckButton")->property("enabled").toBool());
+    RcFailsafe::Inputs low = in(1700, true, QStringLiteral("Loiter"));
+    low.throttle = 0.04; low.throttleAtMs = 1700;              // left at the bottom
+    ctrl->feedForTest(low);
+    pumpQml(100);
+    QVERIFY2(find(hand, "rcStickCheckText")->property("text").toString().contains(QStringLiteral("4 %")),
+             qPrintable(find(hand, "rcStickCheckText")->property("text").toString()));
+    QVERIFY(!handBtn->property("enabled").toBool());
+    click(find(hand, "rcStickCheckButton"));                    // "Check again", centred now
+    RcFailsafe::Inputs mid = in(1800, true, QStringLiteral("Loiter"));
+    mid.throttle = 0.52; mid.throttleAtMs = 1800;
+    ctrl->feedForTest(mid);
+    pumpQml(100);
+    QVERIFY(find(hand, "rcStickCheckText")->property("text").toString().contains(QStringLiteral("52 %: centred")));
+    QVERIFY(handBtn->property("enabled").toBool());
+    click(handBtn);
+    pumpQml(300);
+    QCOMPARE(ctrl->state(), QStringLiteral("watch"));
+    QVERIFY(!ctrl->sendingForTest());
+    QVERIFY(ctrl->actionsForTest().contains(QStringLiteral("release")));
+    QVERIFY(!hand->property("opened").toBool());
+    QVERIFY(find(banner, "rcBannerText")->property("text").toString().contains(QStringLiteral("REMOTE HAS CONTROL")));
+}
+
+// Phase 2 GCS failsafe, step 4: the banner's GPS hint while RC is lost, the
+// limited-mode offer when the GPS goes bad, the Loiter offer when it is back,
+// each with a confirmation, and the pilot's own choice.
+// PHASE2_TEST_CASES B8, D11, D13, F3, F5, G7: what the screens say and do in
+// the less common states.
+void ChecklistPagesSmokeTest::testRcFailsafeScreenDetails()
+{
+    _load(QStringLiteral("custom/qml/cpts/StatBox.qml"));
+    auto *ctrl = qobject_cast<RcFailsafeController *>(
+        _engine->rootContext()->contextProperty(QStringLiteral("RcFailsafe")).value<QObject *>());
+    QVERIFY(ctrl);
+    ctrl->resetForTest();
+    const auto cleanup = qScopeGuard([ctrl]() { ctrl->resetForTest(); });
+
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString wrapper = dir.filePath(QStringLiteral("Details.qml"));
+    {
+        QFile f(wrapper);
+        QVERIFY(f.open(QIODevice::WriteOnly));
+        f.write("import QtQuick\nimport \"qrc:/qml/cpts\"\n"
+                "Item { width: 1400; height: 900\n"
+                "  RcFailsafeBanner { width: 800 }\n"
+                "  RcLostDialog { }\n"
+                "  GcsFlightControls { width: implicitWidth; height: implicitHeight; x: 100; y: 500 }\n"
+                "}\n");
+    }
+    if (_root) _root->setParentItem(nullptr);
+    _root.clear();
+    QString err;
+    _root.reset(createComponent(_engine, _window.data(), QUrl::fromLocalFile(wrapper).toString().toUtf8().constData(), &err));
+    QVERIFY2(_root, qPrintable(err));
+    pumpQml(200);
+    auto item = [this](const char *name) { return _root->findChild<QQuickItem *>(QLatin1String(name)); };
+    auto obj = [this](const char *name) { return _root->findChild<QObject *>(QLatin1String(name)); };
+    auto in = [](qint64 t, bool rc, bool gps, const QString &mode) {
+        RcFailsafe::Inputs i;
+        i.nowMs = t; i.linkUp = true; i.armed = true; i.rcKnown = true; i.rcHealthy = rc;
+        i.mode = mode; i.gpsGood = gps; i.gpsWhy = gps ? QString() : QStringLiteral("no 3D fix");
+        i.throttle = 0.5; i.climbMs = 0.0; i.linkAgeMs = 50;
+        return i;
+    };
+
+    // B8: RC lost with a bad GPS: the dialog says so and pre-ticks limited mode.
+    ctrl->feedForTest(in(1000, true, false, QStringLiteral("Loiter")));
+    ctrl->feedForTest(in(1200, false, false, QStringLiteral("RTL")));
+    pumpQml(300);
+    QObject *lost = obj("rcLostDialog");
+    QVERIFY(lost && lost->property("opened").toBool());
+    bool saysNotReliable = false;
+    for (QObject *t : lost->findChildren<QObject *>())
+        if (t->property("text").toString().contains(QStringLiteral("NOT reliable (no 3D fix)")))
+            saysNotReliable = true;
+    QVERIFY2(saysNotReliable, "the RC-lost dialog does not say the GPS is not reliable");
+    QMetaObject::invokeMethod(obj("rcFlyFromGcsButton"), "clicked");
+    pumpQml(100);
+    QVERIFY(obj("rcLimitedCheck")->property("checked").toBool());
+    QMetaObject::invokeMethod(obj("rcConfirmButton"), "clicked");
+    pumpQml(300);
+    QVERIFY(ctrl->limited());
+
+    // F5: the pad says what a click does in limited mode.
+    QVERIFY2(obj("gcsHelpText")->property("text").toString().startsWith(QStringLiteral("LIMITED")),
+             qPrintable(obj("gcsHelpText")->property("text").toString()));
+    // D13: the status line: GPS satellites and the app's verdict.
+    const QString status = obj("gcsFlightStatus")->property("text").toString();
+    QVERIFY2(status.contains(QStringLiteral("GPS")) && status.contains(QStringLiteral("NOT reliable: no 3D fix")),
+             qPrintable(status));
+
+    // F3: the copter lands by itself with a bad GPS: the notice offers limited
+    // mode and "Let it", not "Back to Loiter".
+    ctrl->setLimited(false);                                   // refused: bad GPS (stays limited)
+    QVERIFY(ctrl->limited());
+    ctrl->feedForTest(in(1400, false, false, QStringLiteral("Altitude Hold")));
+    ctrl->feedForTest(in(9000, false, false, QStringLiteral("Land")));
+    pumpQml(200);
+    QCOMPARE(ctrl->droneModeNotice(), QStringLiteral("Land"));
+    QVERIFY(item("rcDroneModeNotice")->isVisible());
+    QVERIFY(!item("rcNoticeLoiter")->isVisible());
+    QVERIFY(item("rcNoticeLimited")->isVisible());
+    QVERIFY(item("rcNoticeAccept")->isVisible());
+    ctrl->answerDroneMode(true, true);
+    ctrl->feedForTest(in(9200, false, false, QStringLiteral("Altitude Hold")));
+    pumpQml(100);
+
+    // D11: the app loses focus while a key is held: let go.
+    QQuickItem *pad = item("gcsFlightControls");
+    QQuickItem *keys = item("gcsKeyCatcher");
+    QVERIFY(pad && keys);
+    keys->forceActiveFocus();
+    pumpQml(50);
+    pad->setProperty("kFwd", true);
+    pumpQml(50);
+    QCOMPARE(ctrl->pitch(), 1.0);
+    keys->setFocus(false);
+    _root->forceActiveFocus();
+    pumpQml(50);
+    if (!keys->hasActiveFocus()) {                              // only meaningful when focus really left
+        QCOMPARE(pad->property("kFwd").toBool(), false);
+        QCOMPARE(ctrl->pitch(), 0.0);
+    }
+
+    // G7: a key held when the link goes quiet is let go, and stays let go
+    // when the link is back (the press is not resumed).
+    pad->setProperty("kFwd", true);
+    pumpQml(50);
+    QCOMPARE(ctrl->pitch(), 1.0);
+    RcFailsafe::Inputs quiet = in(9400, false, false, QStringLiteral("Altitude Hold"));
+    quiet.linkAgeMs = 1500;
+    ctrl->feedForTest(quiet);
+    pumpQml(100);
+    QCOMPARE(pad->property("kFwd").toBool(), false);
+    ctrl->feedForTest(in(9600, false, false, QStringLiteral("Altitude Hold")));
+    pumpQml(300);
+    QCOMPARE(ctrl->pitch(), 0.0);
+    QVERIFY(textOverflows(pad).isEmpty());
+}
+
+void ChecklistPagesSmokeTest::testRcLimitedModeBanner()
+{
+    _load(QStringLiteral("custom/qml/cpts/StatBox.qml"));
+    auto *ctrl = qobject_cast<RcFailsafeController *>(
+        _engine->rootContext()->contextProperty(QStringLiteral("RcFailsafe")).value<QObject *>());
+    QVERIFY(ctrl);
+    ctrl->resetForTest();
+    const auto cleanup = qScopeGuard([ctrl]() { ctrl->resetForTest(); });
+
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString wrapper = dir.filePath(QStringLiteral("Banner.qml"));
+    {
+        QFile f(wrapper);
+        QVERIFY(f.open(QIODevice::WriteOnly));
+        f.write("import QtQuick\nimport \"qrc:/qml/cpts\"\n"
+                "Item { width: 1400; height: 900\n"
+                "  RcFailsafeBanner { width: 800 }\n"
+                "}\n");
+    }
+    if (_root) _root->setParentItem(nullptr);
+    _root.clear();
+    QString err;
+    _root.reset(createComponent(_engine, _window.data(), QUrl::fromLocalFile(wrapper).toString().toUtf8().constData(), &err));
+    QVERIFY2(_root, qPrintable(err));
+    pumpQml(200);
+    auto *banner = _root->findChild<QQuickItem *>(QStringLiteral("rcFailsafeBanner"));
+    QVERIFY(banner);
+    auto item = [banner](const char *name) { return banner->findChild<QQuickItem *>(QLatin1String(name)); };
+    auto shown = [&item](const char *name) { QQuickItem *i = item(name); return i && i->isVisible(); };
+    auto click = [&item](const char *name) {
+        QQuickItem *b = item(name);
+        QVERIFY2(b && b->isVisible() && b->isEnabled(), name);
+        QMetaObject::invokeMethod(b, "clicked");
+    };
+    auto in = [](qint64 t, bool gps, const QString &mode) {
+        RcFailsafe::Inputs i;
+        i.nowMs = t; i.linkUp = true; i.armed = true; i.rcKnown = true; i.rcHealthy = t < 1200;
+        i.mode = mode; i.gpsGood = gps; i.gpsWhy = gps ? QString() : QStringLiteral("too few satellites");
+        i.throttle = 0.5; i.climbMs = 0.0;
+        return i;
+    };
+    const QString bannerText = QStringLiteral("rcBannerText");
+
+    // RC lost with a bad GPS: the banner warns the copter may land by itself.
+    ctrl->feedForTest(in(1000, true, QStringLiteral("Loiter")));
+    ctrl->feedForTest(in(1200, false, QStringLiteral("RTL")));
+    pumpQml(200);
+    QVERIFY(shown("rcBannerGpsHint"));
+    QVERIFY(item("rcBannerGpsHint")->property("text").toString().contains(QStringLiteral("too few satellites")));
+
+    // Flying from the GCS in Loiter with the GPS bad: offered, not switched.
+    ctrl->takeControl(false);
+    ctrl->feedForTest(in(1400, false, QStringLiteral("Loiter")));
+    pumpQml(200);
+    QVERIFY(!shown("rcBannerGpsHint"));
+    QVERIFY(shown("rcGpsOffer"));
+    QVERIFY(shown("rcGpsOfferLimited"));
+    QVERIFY(!shown("rcGpsOfferLoiter"));
+    QVERIFY(!shown("rcBannerModeButton"));
+    QVERIFY(!ctrl->actionsForTest().contains(QStringLiteral("mode:Altitude Hold")));
+    // The offer's button only opens the confirmation; Cancel goes back to the offer.
+    click("rcGpsOfferLimited");
+    pumpQml(100);
+    QVERIFY(shown("rcModeConfirm"));
+    QVERIFY(!shown("rcGpsOffer"));
+    QVERIFY(!shown("rcBannerGiveBackButton"));
+    QVERIFY(!ctrl->actionsForTest().contains(QStringLiteral("mode:Altitude Hold")));
+    click("rcModeCancelButton");
+    pumpQml(100);
+    QVERIFY(shown("rcGpsOffer"));
+    click("rcGpsOfferLimited");
+    pumpQml(100);
+    click("rcConfirmLimitedButton");
+    pumpQml(200);
+    QVERIFY(ctrl->limited());
+    QVERIFY(ctrl->actionsForTest().contains(QStringLiteral("mode:Altitude Hold")));
+    QVERIFY(!shown("rcGpsOffer"));
+    QVERIFY(!shown("rcModeConfirm"));
+    QVERIFY2(banner->findChild<QObject *>(bannerText)->property("text").toString().startsWith(QStringLiteral("LIMITED")),
+             qPrintable(banner->findChild<QObject *>(bannerText)->property("text").toString()));
+    // Limited with a bad GPS: "Back to Loiter" is there but greyed out.
+    ctrl->feedForTest(in(1600, false, QStringLiteral("Altitude Hold")));
+    pumpQml(100);
+    QVERIFY(shown("rcBannerModeButton"));
+    QVERIFY(!item("rcBannerModeButton")->isEnabled());
+
+    // The GPS is trusted again: Loiter offered; "Stay limited" declines.
+    ctrl->feedForTest(in(14000, true, QStringLiteral("Altitude Hold")));
+    pumpQml(200);
+    QVERIFY(shown("rcGpsOfferLoiter"));
+    click("rcGpsOfferDecline");
+    pumpQml(100);
+    QVERIFY(!shown("rcGpsOffer"));
+    QVERIFY(ctrl->limited());
+    // The pilot changes their mind: the banner's own button, confirmed.
+    QVERIFY(item("rcBannerModeButton")->isEnabled());
+    QCOMPARE(item("rcBannerModeButton")->property("text").toString(), QStringLiteral("Back to Loiter"));
+    click("rcBannerModeButton");
+    pumpQml(100);
+    click("rcConfirmLoiterButton");
+    pumpQml(200);
+    QVERIFY(!ctrl->limited());
+    QCOMPARE(ctrl->actionsForTest().last(), QStringLiteral("log:rc_limited_off"));
+    QVERIFY(ctrl->actionsForTest().contains(QStringLiteral("mode:Loiter")));
+    ctrl->feedForTest(in(14200, true, QStringLiteral("Loiter")));
+    pumpQml(100);
+    QCOMPARE(item("rcBannerModeButton")->property("text").toString(), QStringLiteral("Limited mode"));
+}
+
+// Phase 2 GCS failsafe, step 3: the control pad shows only while flying from
+// the GCS; holding a button or a key moves that stick, letting go returns it.
+void ChecklistPagesSmokeTest::testGcsFlightControls()
+{
+    _load(QStringLiteral("custom/qml/cpts/StatBox.qml"));
+    auto *ctrl = qobject_cast<RcFailsafeController *>(
+        _engine->rootContext()->contextProperty(QStringLiteral("RcFailsafe")).value<QObject *>());
+    QVERIFY(ctrl);
+    ctrl->resetForTest();
+    ctrl->setReversedForTest(true, false, false, false);     // like this aircraft: pitch reversed
+    const auto cleanup = qScopeGuard([ctrl]() { ctrl->resetForTest(); });
+
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString wrapper = dir.filePath(QStringLiteral("Pad.qml"));
+    {
+        QFile f(wrapper);
+        QVERIFY(f.open(QIODevice::WriteOnly));
+        f.write("import QtQuick\nimport \"qrc:/qml/cpts\"\n"
+                "Item { width: 1400; height: 900\n"
+                "  GcsFlightControls { width: implicitWidth; height: implicitHeight; x: 100; y: 300 }\n"
+                "}\n");
+    }
+    if (_root) _root->setParentItem(nullptr);
+    _root.clear();
+    QString err;
+    _root.reset(createComponent(_engine, _window.data(), QUrl::fromLocalFile(wrapper).toString().toUtf8().constData(), &err));
+    QVERIFY2(_root, qPrintable(err));
+    pumpQml(200);
+    auto *pad = _root->findChild<QQuickItem *>(QStringLiteral("gcsFlightControls"));
+    QVERIFY(pad);
+    QVERIFY(!pad->isVisible());                                // not flying from the GCS
+
+    RcFailsafe::Inputs i;
+    i.linkUp = true; i.armed = true; i.rcKnown = true; i.gpsGood = true; i.mode = QStringLiteral("Loiter");
+    i.nowMs = 1000; i.rcHealthy = true; ctrl->feedForTest(i);
+    i.nowMs = 1200; i.rcHealthy = false; i.mode = QStringLiteral("RTL"); ctrl->feedForTest(i);
+    ctrl->takeControl(false);
+    pumpQml(300);
+    QVERIFY(pad->isVisible());
+    QVERIFY(textOverflows(pad).isEmpty());
+
+    // Hold "forward" with the mouse: pitch +1; sent reversed for this aircraft.
+    auto *fwd = _root->findChild<QQuickItem *>(QStringLiteral("gcsForward"));
+    QVERIFY(fwd);
+    const QPoint c = fwd->mapToScene(QPointF(fwd->width() / 2, fwd->height() / 2)).toPoint();
+    QTest::mousePress(_window.data(), Qt::LeftButton, Qt::NoModifier, c);
+    pumpQml(50);
+    QCOMPARE(ctrl->pitch(), 1.0);
+    QCOMPARE(ctrl->manualNow().x, -500);
+    QTest::mouseRelease(_window.data(), Qt::LeftButton, Qt::NoModifier, c);
+    pumpQml(50);
+    QCOMPARE(ctrl->pitch(), 0.0);
+
+    // Keys: E held = turn right; released = stop. Focus lost = let go.
+    pad->setProperty("kYawR", true);
+    pumpQml(50);
+    QCOMPARE(ctrl->yaw(), 1.0);
+    pad->setProperty("kYawR", false);
+    pumpQml(50);
+    QCOMPARE(ctrl->yaw(), 0.0);
+    QQuickItem *keys = nullptr;
+    for (QQuickItem *ch : pad->childItems())
+        if (ch->property("activeFocusOnTab").isValid() && ch->hasActiveFocus()) keys = ch;
+    if (_window->isActive() && keys) {
+        QTest::keyPress(_window.data(), Qt::Key_R);
+        pumpQml(50);
+        QCOMPARE(ctrl->throttle(), 1.0);
+        QTest::keyRelease(_window.data(), Qt::Key_R);
+        pumpQml(50);
+        QCOMPARE(ctrl->throttle(), 0.0);
+    }
+
+    // Step 6: the link line; slow = amber note; stale = greyed out, presses do nothing.
+    auto *linkLine = _root->findChild<QObject *>(QStringLiteral("gcsLinkStatus"));
+    QVERIFY(linkLine);
+    QVERIFY2(linkLine->property("text").toString().contains(QStringLiteral("measuring")),
+             qPrintable(linkLine->property("text").toString()));
+    i.nowMs = 1400; i.linkRttMs = 700; i.linkLossPct = 2; i.linkAgeMs = 100;
+    ctrl->feedForTest(i);
+    pumpQml(100);
+    QVERIFY(linkLine->property("text").toString().contains(QStringLiteral("700 ms")));
+    QVERIFY(_root->findChild<QQuickItem *>(QStringLiteral("gcsSlowNote"))->isVisible());
+    QVERIFY(!_root->findChild<QQuickItem *>(QStringLiteral("gcsStaleNote"))->isVisible());
+    QVERIFY(textOverflows(pad).isEmpty());
+    i.nowMs = 1600; i.linkAgeMs = 1300;
+    ctrl->feedForTest(i);
+    pumpQml(100);
+    QVERIFY(_root->findChild<QQuickItem *>(QStringLiteral("gcsStaleNote"))->isVisible());
+    QVERIFY(fwd->opacity() < 0.5);
+    QTest::mousePress(_window.data(), Qt::LeftButton, Qt::NoModifier, c);
+    pumpQml(50);
+    QCOMPARE(ctrl->pitch(), 0.0);                                // the press does nothing
+    QCOMPARE(ctrl->manualNow().x, 0);
+    QTest::mouseRelease(_window.data(), Qt::LeftButton, Qt::NoModifier, c);
+    pad->setProperty("kFwd", true);                              // a key held from before
+    pumpQml(50);
+    QCOMPARE(ctrl->manualNow().x, 0);                            // still neutral while stale
+    pad->setProperty("kFwd", false);
+    i.nowMs = 1800; i.linkRttMs = 200; i.linkLossPct = 0; i.linkAgeMs = 60;
+    ctrl->feedForTest(i);
+    pumpQml(100);
+    QVERIFY(!_root->findChild<QQuickItem *>(QStringLiteral("gcsStaleNote"))->isVisible());
+    QCOMPARE(fwd->opacity(), 1.0);
+    QTest::mousePress(_window.data(), Qt::LeftButton, Qt::NoModifier, c);
+    pumpQml(50);
+    QCOMPARE(ctrl->pitch(), 1.0);                                // works again
+    QTest::mouseRelease(_window.data(), Qt::LeftButton, Qt::NoModifier, c);
+    pumpQml(50);
+
+    // Not flying from the GCS any more: the pad goes.
+    ctrl->giveBackToFailsafe();
+    pumpQml(100);
+    QVERIFY(!pad->isVisible());
 }
 
 // The Final Review step says "Ready to Arm" only when the arming gate would

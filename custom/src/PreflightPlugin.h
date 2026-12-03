@@ -40,6 +40,7 @@ class ChecklistItemModel;
 class VehicleRegistry;
 class NoFlyZoneModel;
 class SessionRecorder;
+class RcFailsafeController;
 class VehicleListModel;
 class MissionController;
 
@@ -115,6 +116,9 @@ public:
     ~PreflightPlugin();
 
     static PreflightPlugin *instance();
+    /// Phase 2 GCS failsafe controller (tests drive it like the pilot does).
+    RcFailsafeController *rcFailsafe() const { return _rcFailsafe; }
+    TelemetryBridge *telemetryBridgeForTest() const { return _telemetryBridge; }
 
     void init() override;
 
@@ -188,6 +192,7 @@ private:
     PowerModel *_powerModel = nullptr;                      // Battery/power estimation model
     HardwareTestController *_hardwareTestController = nullptr;     // Controls hardware test sequences (servo, motor)
     ControlSurfaceTestController *_controlSurfaceTestController = nullptr; // Controls surface sweep tests
+    RcFailsafeController *_rcFailsafe = nullptr;  // Phase 2: flying from the GCS when RC is lost
     VehicleProfileManager *_vehicleProfileManager = nullptr;      // Loads/saves per-vehicle configuration profiles
     ChecklistItemModel *_checklistItemModel = nullptr;      // Flattened checklist items for the QML ChecklistEngine
     ChecklistEngine *_checklistEngine = nullptr;            // Drives checklist evaluation using TelemetryBridge data

@@ -73,12 +73,17 @@ inline QString crashMeaning(const QString &text)
     return QStringLiteral("it hit something or tipped over");
 }
 
+/// TelemetryBridge::verticalSpeed is GLOBAL_POSITION_INT's vz, which is + DOWN
+/// (ArduPilot: "Z speed cm/s (+ve Down)"); Input::climbMs is + up. Before this
+/// the alert said "going up" for a drone coming down (review of 2 Dec 2026).
+inline double climbFromVerticalSpeed(double vzDownMs) { return -vzDownMs; }
+
 struct Input {
     qint64 nowMs = 0;
     bool armed = false;
     QString mode;                    ///< the flight mode as the drone names it
     double groundSpeedMs = 0.0;
-    double climbMs = 0.0;
+    double climbMs = 0.0;            ///< + up (from the bridge: climbFromVerticalSpeed)
     double altRelM = std::numeric_limits<double>::quiet_NaN();
     /// Where it is going: the mission item (seq, >= 0) or home (-1), and how
     /// far over the ground; distM < 0 when not known.

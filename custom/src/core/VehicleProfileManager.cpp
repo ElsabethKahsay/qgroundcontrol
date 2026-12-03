@@ -1044,7 +1044,7 @@ FlightAlert::Input VehicleProfileManager::flightAlertInput() const
     in.armed = m_telemetry->armed();
     in.mode = m_telemetry->flightMode();
     in.groundSpeedMs = m_telemetry->groundSpeed();
-    in.climbMs = m_telemetry->verticalSpeed();
+    in.climbMs = FlightAlert::climbFromVerticalSpeed(m_telemetry->verticalSpeed());   // the bridge's is + down
     in.altRelM = m_telemetry->altitudeRelative();
     const QVariant thr = v->throttlePct()->rawValue();
     if (thr.isValid())
