@@ -22,6 +22,7 @@ import QtQuick.Layouts
 import com.uav.preflight 1.0
 
 import QGroundControl
+import QGroundControl.Controls
 import QGroundControl.ScreenTools
 
 Rectangle {
@@ -38,6 +39,11 @@ Rectangle {
     // Pack waived for this flight: the stored S/P/mAh may be another pack's,
     // so no flight-time estimate is shown, only the charge.
     readonly property bool _packWaived: _profile ? _profile.batteryPackWaived : false
+    // No pack selected for this flight (none entered, or waived): no estimate
+    // at all; the % is the autopilot's own, as stock QGC shows it, and the
+    // chip says so. The default pack (6S 1P 5000 mAh) is never assumed.
+    readonly property bool _noPack: !!_profile && _profile.packEntered === false
+    readonly property bool _noEstimate: _noPack || _packWaived
     // SOC + estimated time come from VehicleProfileManager (the shared live
     // estimate refreshed every 2 s) so the chip always agrees with the panel.
     readonly property int _soc: {
@@ -59,7 +65,7 @@ Rectangle {
     readonly property var  _pl: _profile ? _profile.powerLive : ({})
     // The mission estimate in flight (empty on the ground or with no mission).
     readonly property var  _ml: _profile ? _profile.missionLive : ({})
-    readonly property bool _plActive: !!_pl && _pl.active === true && !_packWaived
+    readonly property bool _plActive: !!_pl && _pl.active === true && !_noEstimate
     // The GCS joined an armed copter whose current sensor reads 0 A: the
     // charge (and so the % and time left) is unknown — the FC's 100 % is not
     // a real reading. Advice only; nothing here holds the arm.
@@ -77,7 +83,8 @@ Rectangle {
     readonly property int    _series:       _profile ? _profile.batterySeriesCells : 0
     readonly property int    _parallel:     _profile ? _profile.batteryParallelCells : 0
     readonly property int    _cellMah:      _profile ? _profile.batteryCellMah : 0
-    readonly property double _capacityAh:   (_profile && _profile.capacityAh > 0)
+    readonly property double _capacityAh:   _noEstimate ? 0
+        : (_profile && _profile.capacityAh > 0)
         ? _profile.capacityAh
         : (_parallel > 0 && _cellMah > 0 ? (_parallel * _cellMah) / 1000.0 : 0)
 
@@ -99,7 +106,7 @@ Rectangle {
     // minute, learned from its past flights or a per-airframe default.
     // It is refreshed every few seconds while connected and disarmed.
     property var _preEst: null
-    readonly property bool _preEstShown: _connected && !_armed && !_packWaived && !!_preEst && _preEst.configured
+    readonly property bool _preEstShown: _connected && !_armed && !_noEstimate && !!_preEst && _preEst.configured
                                          && !_preEst.atReserve
     function _refreshPreEst() {
         if (typeof PowerModel === "undefined" || !PowerModel || !_profile || !_connected || _armed) {
@@ -153,6 +160,9 @@ Rectangle {
 
     // Detail popover toggling (opened by chip tap or the Flight-time quick action).
     property bool detailOpen: false
+    /// The detail panel is pinned: a click elsewhere does not close it (only its ✕).
+    property bool detailPinned: false
+    onDetailOpenChanged: if (detailOpen) detailPinned = false
     function toggleDetail() { detailOpen = !detailOpen }
 
     // Freshness. Primary source is the bridge's BATTERY_STATUS age
@@ -183,7 +193,7 @@ Rectangle {
         if (_voltageEmpty)          return "0% · LOW VOLTAGE \u2014 LAND"
         if (_chargeUnknown)         return "? · charge unknown"   // joined in flight, dead sensor
         if (_soc < 0)               return "? · —"   // FC not configured
-        if (_packWaived)            return _soc + "% · no est."
+        if (_noEstimate)            return _soc + "% · autopilot"
         if (_returnNow)             return "RETURN NOW"
         if (_landingOnReserve)      return _soc + "% · ON RESERVE"
         // The time left is in the Fly view's info box ("Left"); the chip
@@ -191,7 +201,7 @@ Rectangle {
         if (!_plActive && _gateOk && _atReserve) return _soc + "% · RESERVE \u2014 LAND"
         return _soc + "%"
     }
-    readonly property bool _timeShown: _socKnown && _timeMin >= 0 && !_packWaived
+    readonly property bool _timeShown: _socKnown && _timeMin >= 0 && !_noEstimate
 
     // A distance from the live estimate; "-- km" while it is not known (no
     // mission speed read from the copter yet).
@@ -201,7 +211,10 @@ Rectangle {
         if (!_connected)            return "No vehicle connected"
         if (!_fresh)                return "No battery telemetry (stale)"
         if (_soc < 0)               return "Battery SOC not reported by flight controller"
-        if (_packWaived)            return "Battery pack waived by " + _profile.batteryPackWaivedBy + " \u2014 no flight-time estimate for this flight"
+        if (_packWaived)            return "Battery pack waived by " + _profile.batteryPackWaivedBy
+                                           + ": the charge shown is the autopilot's own (as stock QGC), no estimate for this flight"
+        if (_noPack)                return "Battery pack not entered: the charge shown is the autopilot's own (as stock QGC). "
+                                           + "Select the pack in the checklist for the charge, time left and RETURN NOW estimate"
         if (_landingOnReserve)      return "Returning: the way home and the landing need " + Number(_pl.tripNeedAh).toFixed(1)
                                            + " Ah, " + Number(_pl.usableAh).toFixed(1) + " Ah left above the reserve: "
                                            + "the landing will use the reserve"
@@ -347,16 +360,16 @@ Rectangle {
         }
     }
 
+    // Hover shows where the % comes from; a click does nothing (the Fly
+    // view's "Flight time" button opens the battery detail).
     MouseArea {
         anchors.fill: parent
         hoverEnabled: true
-        cursorShape: Qt.PointingHandCursor
+        acceptedButtons: Qt.NoButton
 
         ToolTip.visible: containsMouse && !root.detailOpen
         ToolTip.text: root._tooltip
         ToolTip.delay: 400
-
-        onClicked: root.toggleDetail()
     }
 
     // ── Detail popover (lightweight; may coexist with FC/Events panels) ──
@@ -392,6 +405,26 @@ Rectangle {
                     font.weight: Font.DemiBold
                     color: Colors.textSecondary
                     Layout.fillWidth: true
+                }
+                Item {
+                    objectName: "batteryDetailPin"
+                    implicitWidth: Config.fontSizeSmall
+                    implicitHeight: Config.fontSizeSmall
+                    Layout.alignment: Qt.AlignVCenter
+                    // Pinned: only the ✕ closes the panel; unpinned: a click elsewhere does too.
+                    QGCColoredImage {
+                        anchors.fill: parent
+                        source: "/InstrumentValueIcons/pin.svg"
+                        sourceSize.height: height
+                        fillMode: Image.PreserveAspectFit
+                        color: root.detailPinned ? Colors.accentCyan : Colors.textSecondary
+                        rotation: root.detailPinned ? 0 : 45
+                    }
+                    MouseArea {
+                        anchors.fill: parent
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: root.detailPinned = !root.detailPinned
+                    }
                 }
                 Text {
                     text: qsTr("\u2715")
@@ -494,10 +527,12 @@ Rectangle {
             // depends on it.
             DetailRow { label: qsTr("Pack");
                         objectName: "chipPack"
-                        value: root._packIsDefault
+                        value: root._noPack ? qsTr("not entered: no estimate, the autopilot's charge is shown")
+                               : root._packWaived ? qsTr("waived: no estimate, the autopilot's charge is shown")
+                               : root._packIsDefault
                                ? qsTr("default 6S 1P 5 Ah: set it on the Vehicles page")
                                : root._packText
-                        valueColor: root._packIsDefault ? Colors.warning : Colors.textPrimary }
+                        valueColor: root._noEstimate || root._packIsDefault ? Colors.warning : Colors.textPrimary }
             DetailRow { label: qsTr("Motor table");
                         objectName: "chipEstimateSource"
                         visible: root._plActive

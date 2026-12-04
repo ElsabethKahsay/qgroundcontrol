@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import com.uav.preflight 1.0
+import QGroundControl.Controls
 
 QtObject {
     property string viewMode: "analyze"
@@ -518,19 +519,69 @@ QtObject {
     component MissionEstimateDialog: SkyDialog {
         id: meDialog
         title:            qsTr("Mission Estimate")
-        header: Label {
-            text: meDialog.title
-            visible: text.length > 0
-            font.bold: true
-            font.pixelSize: Config.fontSizeDialogTitle
-            color: Colors.textPrimary
-            elide: Label.ElideRight
-            padding: Config.spacingMedium
-            bottomPadding: 0
-            background: Rectangle { color: "transparent" }
+        /// Opened from the Fly view: a pin and a ✕ in the header. Unpinned, a
+        /// press outside closes it; pinned, only the ✕ does. (The checklist
+        /// page's copy keeps pinnable false and its old behaviour.)
+        property bool pinnable: false
+        property bool pinned: false
+        header: Item {
+            implicitHeight: meTitle.implicitHeight
+            RowLayout {
+                anchors.fill: parent
+                anchors.rightMargin: Config.spacingMedium
+                spacing: Config.spacingSmall
+                Label {
+                    id: meTitle
+                    text: meDialog.title
+                    visible: text.length > 0
+                    font.bold: true
+                    font.pixelSize: Config.fontSizeDialogTitle
+                    color: Colors.textPrimary
+                    elide: Label.ElideRight
+                    padding: Config.spacingMedium
+                    bottomPadding: 0
+                    background: Rectangle { color: "transparent" }
+                    Layout.fillWidth: true
+                }
+                Item {
+                    objectName: "missionEstimatePin"
+                    visible: meDialog.pinnable
+                    implicitWidth: Config.fontSizeBody
+                    implicitHeight: Config.fontSizeBody
+                    Layout.alignment: Qt.AlignBottom
+                    QGCColoredImage {
+                        anchors.fill: parent
+                        source: "/InstrumentValueIcons/pin.svg"
+                        sourceSize.height: height
+                        fillMode: Image.PreserveAspectFit
+                        color: meDialog.pinned ? Colors.accentCyan : Colors.textSecondary
+                        rotation: meDialog.pinned ? 0 : 45
+                    }
+                    MouseArea {
+                        anchors.fill: parent
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: meDialog.pinned = !meDialog.pinned
+                    }
+                }
+                Text {
+                    objectName: "missionEstimateClose"
+                    visible: meDialog.pinnable
+                    text: "\u2715"
+                    font.pixelSize: Config.fontSizeBody
+                    color: Colors.textSecondary
+                    Layout.alignment: Qt.AlignBottom
+                    MouseArea {
+                        anchors.fill: parent
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: meDialog.close()
+                    }
+                }
+            }
         }
         modal:            true
-        closePolicy:      Popup.CloseOnEscape
+        closePolicy:      !pinnable ? Popup.CloseOnEscape
+                        : pinned ? Popup.NoAutoClose
+                        : (Popup.CloseOnEscape | Popup.CloseOnPressOutside)
         anchors.centerIn: Overlay.overlay
         width:            Math.min(560, (parent ? parent.width : 560) - 32)
 
@@ -546,6 +597,7 @@ QtObject {
         }
 
         onAboutToShow: {
+            pinned = false
             var kg = _vpm ? _vpm.emptyWeightKg() : -1
             meWeightField.text = kg > 0 ? Number(kg).toFixed(2) : ""
             refresh()

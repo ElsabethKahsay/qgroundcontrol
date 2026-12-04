@@ -90,7 +90,8 @@ QVariantMap PowerModel::preflightEstimate(const QString &deviceUid, double paylo
 {
     QVariantMap m;
     VehicleProfileManager *vpm = VehicleProfileManager::instance();
-    if (!vpm || vpm->capacityAh() <= 0.0 || vpm->batterySeriesCells() <= 0) {
+    // No pack entered for this flight: no estimate (the default pack is never assumed).
+    if (!vpm || vpm->estimateCapacityAh() <= 0.0 || vpm->batterySeriesCells() <= 0) {
         m[QStringLiteral("configured")] = false;
         return m;
     }

@@ -1,10 +1,8 @@
-// Phase 2 GCS failsafe: the strip at the top of the Fly view while RC is lost,
-// while the GCS is flying, during the 3 s after a hand-over, and for a message
-// afterwards. It also carries the notice when the drone changes mode by itself
-// (EKF or battery failsafe) while the GCS flies, and limited mode (step 4):
-// the GPS offers (limited mode when it becomes unreliable, Loiter when it is
-// good again) and the pilot's own choice, each confirmed. See
-// RcFailsafeController.
+// The strip at the top of the Fly view while the RC is lost, while the GCS is
+// flying, during the watch after a hand-over, and for one message after that.
+// While the GCS flies it also carries the notice when the drone changes mode
+// by itself (EKF or battery failsafe) and the switch between Loiter and
+// limited mode (AltHold), which always needs the pilot to confirm.
 
 import QtQuick
 import QtQuick.Controls
@@ -63,9 +61,11 @@ Rectangle {
                     if (!c) return ""
                     switch (root._state) {
                     case "rcLost":
+                        if (c.missionContinued)
+                            return qsTr("RC LOST · flying the mission without the remote · now %1").arg(c.mode || "—")
                         return c.lostReason === "gcsLink"
-                               ? qsTr("GCS LINK WAS LOST · RC still lost · the drone flies its failsafe (%1) · now %2").arg(c.failsafeAction).arg(c.mode || "—")
-                               : qsTr("RC LOST · the drone flies its failsafe (%1) · now %2").arg(c.failsafeAction).arg(c.mode || "—")
+                               ? qsTr("GCS LINK WAS LOST · RC still lost · its failsafe: %1 · now %2").arg(c.failsafeAction).arg(c.mode || "—")
+                               : qsTr("RC LOST · its failsafe: %1 · now %2").arg(c.failsafeAction).arg(c.mode || "—")
                     case "gcsFlying":
                         return c.limited
                                ? qsTr("LIMITED · drifts with the wind · FLYING FROM THE GCS (AltHold) · now %1").arg(c.mode || "—")
@@ -134,7 +134,7 @@ Rectangle {
                   .arg(root.controller ? (root.controller.gpsReason || qsTr("no fix")) : "")
         }
 
-        // What the GPS calls for while the GCS flies (step 4); never switched without the pilot
+        // What the GPS calls for while the GCS flies. Never switched without the pilot.
         RowLayout {
             objectName: "rcGpsOffer"
             visible: root._offer !== "" && root._confirmMode === ""

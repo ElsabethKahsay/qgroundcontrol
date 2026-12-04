@@ -1,4 +1,4 @@
-"""Phase 2, step 7: everything at once in the real app.
+"""everything at once in the real app.
 
 SITL with the 22-inch copter's own parameters; this script plays the remote,
 the simulator and the radio link, and runs the app's RcFailsafeSitlTest in
@@ -97,7 +97,7 @@ def run():
                 r.note("app: " + line[:300])
         totals = [l for l in out_lines if l.startswith("Totals:")]
         r.check("app test passed", proc.returncode == 0 and totals and " 0 failed" in totals[-1]
-                and " 4 skipped" in totals[-1], totals[-1] if totals else "no totals (exit %s)" % proc.returncode)
+                and " 5 skipped" in totals[-1], totals[-1] if totals else "no totals (exit %s)" % proc.returncode)
         r.check("every step reached", "DONE" in steps, str(steps))
 
         r.relay.delay_s, r.relay.loss, r.relay.blackout = 0.0, 0.0, False

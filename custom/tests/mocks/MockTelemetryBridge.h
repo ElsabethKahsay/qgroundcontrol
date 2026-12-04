@@ -81,6 +81,7 @@ public:
     void emitParameterUpdated(const QString &name, float value) { emit parameterUpdated(name, value); }
     void setConnectionQuality(int v) { m_connectionQuality = v; emit connectionQualityChanged(); }
     void setBatteryVoltage(double v) { m_batteryVoltage = v; emit batteryVoltageChanged(); }
+    void setBatterySocPct(int v) { m_batterySocPct = v; emit batterySocPctChanged(); }
     void setBatteryPercent(int v) { m_batteryPercent = v; emit batteryPercentChanged(); }
     void setBatteryCurrent(double v) { m_batteryCurrent = v; emit batteryCurrentChanged(); }
     void setBatteryTemperature(double v) { m_batteryTemperature = v; emit batteryTemperatureChanged(); }
@@ -192,6 +193,7 @@ public:
     // -- Getters (return mock values) --
     bool armed() const { return m_armed; }
     double batteryVoltage() const { return m_batteryVoltage; }
+    int batterySocPct() const override { return m_batterySocPct; }
     int batteryPercent() const { return m_batteryPercent; }
     double batteryCurrent() const { return m_batteryCurrent; }
     double batteryTemperature() const { return m_batteryTemperature; }
@@ -346,6 +348,7 @@ private:
     int m_connectionQuality = 0;
     bool m_skipArmInterceptorInstall = true;
     double m_batteryVoltage = 0.0;
+    int m_batterySocPct = -1;
     int m_batteryPercent = 0;
     double m_batteryCurrent = 0.0;
     double m_batteryTemperature = qQNaN();

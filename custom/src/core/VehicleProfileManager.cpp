@@ -951,7 +951,9 @@ void VehicleProfileManager::_updateLiveEstimate()
             }
         }
     }
-    int    soc = packSocPct(m_telemetry->batterySocPct(), mahUsed, capacityAh());
+    // No pack entered: estimateCapacityAh() is 0, so this is the autopilot's
+    // own % (packSocPct) and no time left is worked out below.
+    int    soc = packSocPct(m_telemetry->batterySocPct(), mahUsed, estimateCapacityAh());
     double cur = m_telemetry->batteryCurrentAmps();
     bool   armed = m_telemetry->armed();
     bool   connected = m_telemetry->isConnected();
@@ -968,7 +970,7 @@ void VehicleProfileManager::_updateLiveEstimate()
     }
 
     double timeMin = -1.0;
-    if (connected && soc >= 0 && capacityAh() > 0.0
+    if (connected && soc >= 0 && estimateCapacityAh() > 0.0
             && armed && m_liveSmoothAmps >= kMinGateA) {
         const double usableAh = usableAhAboveReserve(capacityAh(), soc, m_batteryReserve);
         timeMin = (usableAh / m_liveSmoothAmps) * 60.0;   // 0 at/below the reserve
@@ -985,7 +987,9 @@ void VehicleProfileManager::_updateLiveEstimate()
     // when its current is not measured. After a mid-flight join with a dead
     // sensor the FC's % is 100 all flight: never let the mission cost a charge
     // the GCS cannot know (its RETURN NOW would disappear).
-    if (chargeUnknown(m_telemetry && armed, m_fcCurrent.dead, m_gcsCountKnown)) {
+    // Without a pack there is no charge to estimate from at all: the mission
+    // estimate says so itself ("Battery pack not entered") on the else path.
+    if (packEntered() && chargeUnknown(m_telemetry && armed, m_fcCurrent.dead, m_gcsCountKnown)) {
         _updateMissionLive(-1, true);
     } else {
         // This update's charge comes from the same function _updatePowerLive
@@ -1147,6 +1151,8 @@ QVariantMap VehicleProfileManager::missionLiveChargeUnknown()
 
 bool VehicleProfileManager::displaySocFromCount() const
 {
+    if (!packEntered())
+        return false;                         // the autopilot's own figure
     const bool armed = m_telemetry && m_telemetry->armed();
     return socFromGcsCount(powerLiveActive(), armed, m_fcCurrent.dead, m_gcsCountKnown,
                            m_powerLive.value(QStringLiteral("socNowPct"), -1.0).toDouble())
@@ -1155,6 +1161,9 @@ bool VehicleProfileManager::displaySocFromCount() const
 
 int VehicleProfileManager::displaySocPct() const
 {
+    // No pack entered: no estimate, the autopilot's own figure (as stock QGC).
+    if (!packEntered())
+        return m_telemetry ? m_telemetry->batterySocPct() : -1;
     return displaySocPctFor(powerLiveActive(), m_telemetry && m_telemetry->armed(),
                             m_fcCurrent.dead, m_gcsCountKnown,
                             m_powerLive.value(QStringLiteral("socNowPct"), -1.0).toDouble(),
@@ -1171,7 +1180,7 @@ double VehicleProfileManager::displayRestingSocPct() const
 
 QPair<double, double> VehicleProfileManager::recordedGcsCharge() const
 {
-    if (!m_fcCurrent.dead || !m_gcsCountKnown)
+    if (!m_fcCurrent.dead || !m_gcsCountKnown || !packEntered())
         return {-1.0, -1.0};
     const double mah = m_gcsUsedAh * 1000.0;   // raw count, as stored in motor_table_flights
     const double capAh = capacityAh();
@@ -1560,7 +1569,7 @@ void VehicleProfileManager::_updatePowerLive(double fcMahUsed, int socPct)
     const bool armed = m_telemetry && m_telemetry->armed();
     Vehicle *v = m_telemetry ? m_telemetry->vehicle() : nullptr;
     const MotorTable::Table *table = m_kind == VehicleKind::Multirotor ? MotorTable::byId(m_motorTableId) : nullptr;
-    const bool applicable = v && m_kind == VehicleKind::Multirotor && !batteryPackWaived() && table;
+    const bool applicable = v && m_kind == VehicleKind::Multirotor && packEntered() && table;
 
     const QVariantMap target = applicable ? DatabaseManager::instance().vehicleTarget(m_currentDeviceUid) : QVariantMap();
     const QGeoCoordinate pos = v ? v->coordinate() : QGeoCoordinate();
@@ -2051,6 +2060,7 @@ void VehicleProfileManager::_updatePowerLive(double fcMahUsed, int socPct)
             : m_kind == VehicleKind::Unknown ? QStringLiteral("vehicle type not known yet")
             : m_kind != VehicleKind::Multirotor ? QStringLiteral("not a copter")
             : table ? (batteryPackWaived() ? QStringLiteral("pack waived")
+                       : !packEntered() ? QStringLiteral("battery pack not entered")
                        : setup.value(QStringLiteral("off")).toBool()
                              ? QStringLiteral("motor table: ") + [&setup]() {
                                    for (const QVariant &i : setup.value(QStringLiteral("issues")).toList())
@@ -2549,7 +2559,7 @@ QVariantMap VehicleProfileManager::missionCheck()
     out[QStringLiteral("source")] = QStringLiteral("motor table");
     out[QStringLiteral("typeName")] = table->name;
     out[QStringLiteral("validated")] = false;
-    if (batteryPackWaived())
+    if (!packEntered())
         return out;
     const QVariantMap setup = motorTableSetup();
     // Proven on this copter by its charger numbers (the trip's figures
@@ -3009,6 +3019,9 @@ QVariantMap VehicleProfileManager::missionEstimateFrom(const LiveStart *live)
     out[QStringLiteral("payloadCount")] = drop.payloads;
     if (m_kind != VehicleKind::Multirotor)
         return notReady(QStringLiteral("Copters only"));
+    if (!packEntered())
+        return notReady(batteryPackWaived() ? QStringLiteral("Battery pack waived: no estimate")
+                                            : QStringLiteral("Battery pack not entered: no estimate"));
     const MotorTable::Table *table = MotorTable::byId(m_motorTableId);
     if (!table || !m_telemetry)
         return notReady(QStringLiteral("No motor table linked to this copter"));

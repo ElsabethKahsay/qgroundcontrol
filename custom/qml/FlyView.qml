@@ -78,6 +78,15 @@ Item {
     property rect _centerViewport: Qt.rect(0, 0, width, height)
     property real _rightPanelWidth: ScreenTools.defaultFontPixelWidth * 30
     property var _mapControl: mapControl
+    // Landing from the GCS (RcFailsafeController): the point tapped on the
+    // map, waiting for its confirmation (null = none).
+    readonly property var _rc: typeof RcFailsafe !== "undefined" ? RcFailsafe : null
+    property var _landPending: null
+    // How the last landing ended ("Landed.", "Landing stopped: ..."), shown for 8 s.
+    property string _landEndMsg: ""
+    readonly property string _landingNow: _rc ? _rc.landing : ""
+    on_LandingNowChanged: if (_landingNow === "" && _rc && _rc.landMessage !== "") { _landEndMsg = _rc.landMessage; landEndTimer.restart() }
+    Timer { id: landEndTimer; interval: 8000; onTriggered: _root._landEndMsg = "" }
 
     property real _fullItemZorder: 0
     property real _pipItemZorder: QGroundControl.zOrderWidgets
@@ -259,6 +268,34 @@ Item {
                     }
                 }
             }
+            // The landing point: the one tapped (waiting for its confirmation)
+            // or the one the drone is flying to.
+            MapQuickItem {
+                objectName:     "landPointMarker"
+                readonly property bool _going: !!_root._rc && _root._rc.landing === "goingTo"
+                visible:        _going || !!_root._landPending
+                coordinate:     _going ? QtPositioning.coordinate(_root._rc.landLat, _root._rc.landLon)
+                                       : (_root._landPending ? _root._landPending : QtPositioning.coordinate())
+                anchorPoint.x:  landMark.width / 2
+                anchorPoint.y:  landMark.height / 2
+                z:              QGroundControl.zOrderMapItems + 2
+                sourceItem: Rectangle {
+                    id:           landMark
+                    width:        ScreenTools.defaultFontPixelHeight * 2
+                    height:       width
+                    radius:       width / 2
+                    color:        Qt.rgba(Colors.warning.r, Colors.warning.g, Colors.warning.b, 0.35)
+                    border.color: Colors.warning
+                    border.width: 2
+                    Text {
+                        anchors.centerIn: parent
+                        text:             "H"
+                        font.bold:        true
+                        font.pixelSize:   ScreenTools.defaultFontPixelHeight
+                        color:            Colors.textPrimary
+                    }
+                }
+            }
             readonly property int _missionTurnBackSeq: {
                 var m = typeof VehicleProfileManager !== "undefined" ? VehicleProfileManager.missionLive : ({})
                 return m.turnBackSeq !== undefined ? m.turnBackSeq : -2
@@ -278,6 +315,85 @@ Item {
             onDoubleClicked: function(mouse) {
                 _swapPanels()
                 mouse.accepted = true
+            }
+        }
+
+        // ── Landing at a point: the next tap on the map picks it ─────────
+        MouseArea {
+            objectName:   "landPickArea"
+            parent:       mapControl
+            anchors.fill: parent
+            z:            QGroundControl.zOrderTopMost
+            visible:      !!_root._rc && _root._rc.landPicking
+            cursorShape:  Qt.CrossCursor
+            onClicked: function(mouse) {
+                _root._landPending = mapControl.toCoordinate(Qt.point(mouse.x, mouse.y), false)
+                _root._rc.landPicking = false
+                landAtDialog.open()
+            }
+        }
+        Rectangle {
+            objectName:     "landPickHint"
+            parent:         mapControl
+            visible:        !!_root._rc && _root._rc.landPicking
+            z:              QGroundControl.zOrderTopMost + 1
+            anchors.top:    parent.top
+            anchors.topMargin: ScreenTools.defaultFontPixelHeight * 4
+            anchors.horizontalCenter: parent.horizontalCenter
+            width:          pickHintRow.implicitWidth + ScreenTools.defaultFontPixelWidth * 3
+            height:         ScreenTools.defaultFontPixelHeight * 2.4
+            radius:         height / 2
+            color:          Qt.rgba(Colors.surface.r, Colors.surface.g, Colors.surface.b, 0.94)
+            border.color:   Colors.warning
+            border.width:   2
+            Row {
+                id:               pickHintRow
+                anchors.centerIn: parent
+                spacing:          ScreenTools.defaultFontPixelWidth * 1.5
+                Text {
+                    anchors.verticalCenter: parent.verticalCenter
+                    text:           qsTr("Tap the map where to land (up to %1 m away)").arg(_root._rc ? Math.round(_root._rc.landAtMaxM) : 1000)
+                    font.pixelSize: Config.fontSizeSmall
+                    font.bold:      true
+                    color:          Colors.textPrimary
+                }
+                QGCButton {
+                    objectName: "landPickCancel"
+                    text:       qsTr("Cancel")
+                    onClicked:  _root._rc.landPicking = false
+                }
+            }
+        }
+
+        // ── Landing under way (or how it ended) ───────────────────────────
+        Rectangle {
+            id:             landStatusChip
+            objectName:     "landStatusChip"
+            parent:         mapControl
+            readonly property string _landing: _root._rc ? _root._rc.landing : ""
+            readonly property string _text: _landing === "goingTo"
+                                            ? (_root._rc.landDistanceM >= 0 ? qsTr("Flying to the landing point: %1 m").arg(Math.round(_root._rc.landDistanceM))
+                                                                            : qsTr("Flying to the landing point"))
+                                            : _landing === "landing" ? qsTr("Landing")
+                                            : _root._landEndMsg
+            visible:        _text !== "" && !(_root._rc && _root._rc.landPicking)
+            z:              QGroundControl.zOrderTopMost + 1
+            anchors.top:    parent.top
+            anchors.topMargin: ScreenTools.defaultFontPixelHeight * 4
+            anchors.horizontalCenter: parent.horizontalCenter
+            width:          landStatusText.implicitWidth + ScreenTools.defaultFontPixelWidth * 3
+            height:         ScreenTools.defaultFontPixelHeight * 2.2
+            radius:         height / 2
+            color:          Qt.rgba(Colors.surface.r, Colors.surface.g, Colors.surface.b, 0.94)
+            border.color:   _landing !== "" ? Colors.warning : Colors.textSecondary
+            border.width:   2
+            Text {
+                id:               landStatusText
+                anchors.centerIn: parent
+                text:             landStatusChip._text
+                font.pixelSize:   Config.fontSizeSmall
+                font.bold:        true
+                color:            Colors.textPrimary
             }
         }
 
@@ -459,6 +575,83 @@ Item {
         Viewer3D {
             id: viewer3DWindow
             anchors.fill: parent
+        }
+    }
+
+    // The tapped landing point: confirm (fly there and land), pick again, or cancel.
+    Dialog {
+        id:              landAtDialog
+        objectName:      "landAtDialog"
+        parent:          Overlay.overlay
+        title:           qsTr("Land at this point?")
+        header: Label {
+            text:           landAtDialog.title
+            font.bold:      true
+            font.pixelSize: Config.fontSizeDialogTitle
+            color:          Colors.textPrimary
+            padding:        Config.spacingMedium
+            bottomPadding:  0
+            background:     Rectangle { color: "transparent" }
+        }
+        modal:           true
+        closePolicy:     Popup.CloseOnEscape
+        anchors.centerIn: Overlay.overlay
+        width:           ScreenTools.defaultFontPixelWidth * 48
+        readonly property double _dist: _root._landPending && _root._rc
+                                        ? _root._rc.distanceToM(_root._landPending.latitude, _root._landPending.longitude) : -1
+        readonly property bool _tooFar: _dist > (_root._rc ? _root._rc.landAtMaxM : 1000)
+        onRejected: _root._landPending = null
+
+        ColumnLayout {
+            width:   parent.width
+            spacing: Config.spacingMedium
+            Text {
+                objectName:       "landAtText"
+                Layout.fillWidth: true
+                wrapMode:         Text.WordWrap
+                text:             landAtDialog._dist < 0 ? qsTr("The drone's position is not known.")
+                                  : landAtDialog._tooFar ? qsTr("Too far: %1 m away (at most %2 m). Pick a nearer point.")
+                                                               .arg(Math.round(landAtDialog._dist)).arg(Math.round(_root._rc.landAtMaxM))
+                                  : qsTr("%1 m away. The drone flies there at its current height (Guided), then lands and disarms.")
+                                        .arg(Math.round(landAtDialog._dist))
+                font.pixelSize:   Config.fontSizeSmall
+                color:            landAtDialog._tooFar || landAtDialog._dist < 0 ? Colors.warning : Colors.textPrimary
+            }
+            Text {
+                Layout.fillWidth: true
+                wrapMode:         Text.WordWrap
+                text:             qsTr("Check the point is clear and flat. The way there is a straight line: nothing is avoided.")
+                font.pixelSize:   Config.fontSizeSmall
+                color:            Colors.textSecondary
+            }
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: Config.spacingMedium
+                QGCButton {
+                    objectName:       "landAtCancel"
+                    text:             qsTr("Cancel")
+                    Layout.fillWidth: true
+                    onClicked:        landAtDialog.reject()
+                }
+                QGCButton {
+                    objectName:       "landAtPickAgain"
+                    text:             qsTr("Pick again")
+                    Layout.fillWidth: true
+                    onClicked:        { _root._landPending = null; landAtDialog.close(); _root._rc.landPicking = true }
+                }
+                QGCButton {
+                    objectName:       "landAtConfirm"
+                    text:             qsTr("Fly there and land")
+                    primary:          true
+                    enabled:          landAtDialog._dist >= 0 && !landAtDialog._tooFar && !!_root._rc && _root._rc.canLandAt
+                    Layout.fillWidth: true
+                    onClicked: {
+                        _root._rc.landAt(_root._landPending.latitude, _root._landPending.longitude)
+                        _root._landPending = null
+                        landAtDialog.close()
+                    }
+                }
+            }
         }
     }
 }

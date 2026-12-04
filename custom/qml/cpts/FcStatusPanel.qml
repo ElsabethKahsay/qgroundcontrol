@@ -9,12 +9,16 @@
 import QtQuick
 import QtQuick.Layouts
 import com.uav.preflight 1.0
+import QGroundControl.Controls
 
 Rectangle {
     id: root
 
     property bool visiblePanel: true
     signal closeRequested()
+    /// Pinned: a click elsewhere does not close the panel (only its ✕).
+    property bool pinned: false
+    onVisibleChanged: if (visible) pinned = false
 
     readonly property var _tel: typeof TelemetryProvider !== "undefined" ? TelemetryProvider : null
     readonly property bool _connected: _tel ? _tel.isConnected : false
@@ -178,6 +182,26 @@ Rectangle {
                 color: Colors.textSecondary
                 Layout.fillWidth: true
                 Layout.alignment: Qt.AlignVCenter
+            }
+            Item {
+                objectName: "fcStatusPin"
+                implicitWidth: Config.fontSizeSmall
+                implicitHeight: Config.fontSizeSmall
+                Layout.alignment: Qt.AlignVCenter
+                // Pinned: only the ✕ closes the panel; unpinned: a click elsewhere does too.
+                QGCColoredImage {
+                    anchors.fill: parent
+                    source: "/InstrumentValueIcons/pin.svg"
+                    sourceSize.height: height
+                    fillMode: Image.PreserveAspectFit
+                    color: root.pinned ? Colors.accentCyan : Colors.textSecondary
+                    rotation: root.pinned ? 0 : 45
+                }
+                MouseArea {
+                    anchors.fill: parent
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: root.pinned = !root.pinned
+                }
             }
             Text {
                 text: qsTr("\u2715")

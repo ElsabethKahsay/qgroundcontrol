@@ -1,4 +1,4 @@
-"""Phase 2, step 7: every GCS-failsafe SITL scenario, one after the other.
+"""every GCS-failsafe SITL scenario, one after the other.
 
 Runs each script below on its own SITL instance (the 22-inch copter's own
 parameters) and prints one line per scenario, then the total. Each writes its
@@ -19,13 +19,14 @@ import time
 HERE = os.path.dirname(os.path.abspath(__file__))
 
 SCENARIOS = [
-    ("proof", "sc_rc_failsafe.py", "step 1: ArduCopter takes the GCS controls during its RC failsafe"),
+    ("proof", "sc_rc_failsafe.py", "ArduCopter takes the GCS controls during its RC failsafe"),
     ("lost", "sc_rc_lost_gcs.py", "RC lost: the GCS asks, never takes over by itself; RC back"),
     ("fly", "sc_rc_gcs_fly.py", "flying from the GCS; the remote asks; the throttle check; the watch; the hand-over"),
     ("limited", "sc_rc_limited.py", "GPS lost (answered late and at once), limited mode, GPS back to Loiter"),
     ("link", "sc_rc_link.py", "slow and lossy link, 0.8 s / 2 s / 7 s cuts, the GCS link lost"),
     ("paths", "sc_rc_paths.py", "let the failsafe continue, the mode switch, give back, land with the GCS"),
     ("adverse", "sc_rc_adverse.py", "slow link + bad GPS + RC cut: limited mode, landed with the GCS"),
+    ("land", "sc_rc_land.py", "flying from the GCS, land at a point picked on the map (Guided, then LAND)"),
 ]
 
 

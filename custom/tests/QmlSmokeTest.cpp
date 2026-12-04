@@ -1074,8 +1074,16 @@ void FlyQuickActionsSmokeTest::testReturnWiredToSingleFunction()
     // Return button (behind its confirm dialog) and the stock FlyViewToolStrip
     // Return button (GuidedActionsController.actionRTL) both call it; nothing
     // in the custom bar sets the RTL mode any other way.
-    QFile f(_filePath);
-    QVERIFY2(f.open(QIODevice::ReadOnly), "cannot read FlyQuickActions.qml");
+    // Since 4 Dec 2026 the custom Return button is on the top toolbar, next
+    // to the flight mode (FlyViewToolBar.qml); the left column has none.
+    QFile qa(_filePath);
+    QVERIFY2(qa.open(QIODevice::ReadOnly), "cannot read FlyQuickActions.qml");
+    const QString quick = QString::fromUtf8(qa.readAll());
+    qa.close();
+    QVERIFY2(!quick.contains(QStringLiteral("returnToLaunch")) && !quick.contains(QStringLiteral("rtlAction")),
+             "the left column must not have a Return button any more");
+    QFile f(QDir(QFileInfo(_filePath).absolutePath()).filePath(QStringLiteral("../QGroundControl/Controls/FlyViewToolBar.qml")));
+    QVERIFY2(f.open(QIODevice::ReadOnly), "cannot read FlyViewToolBar.qml");
     const QString qml = QString::fromUtf8(f.readAll());
     f.close();
 
@@ -1193,37 +1201,25 @@ void FlyQuickActionsSmokeTest::testSingleForceArmPath()
              "the custom bar's force-arm confirm dialog must be gone");
 }
 
-// The Return button (the stock one stays grey unless guided-mode conditions
-// hold): first in the column, on whenever a copter is connected, and it asks
-// before sending RTL.
+// Return moved to the top toolbar: the left column starts with
+// the Checklist and has no Return button (the toolbar's is tested in
+// LivePluginBenchTest::testToolbarReturnNextToFlightMode).
 void FlyQuickActionsSmokeTest::testReturnButtonAsksThenSendsRtl()
 {
     _loadComponent();
-    QQuickItem *rtl = _root->findChild<QQuickItem *>(QStringLiteral("rtlAction"));
-    QVERIFY(rtl);
-    QCOMPARE(QQmlProperty(rtl, "action").read().toString(), QStringLiteral("rtl"));
-    QQmlProperty(_root.data(), "hasVehicle").write(false);
-    pumpQml(10);
-    QVERIFY(!rtl->isEnabled());
     QQmlProperty(_root.data(), "hasVehicle").write(true);
     pumpQml(10);
-    QVERIFY(rtl->isEnabled());
-    // First button: above the Checklist.
+    QVERIFY2(!_root->findChild<QQuickItem *>(QStringLiteral("rtlAction")), "the left column still has a Return button");
+    QVERIFY2(!_root->findChild<QObject *>(QStringLiteral("rtlConfirmDialog")), "the left column still has the RTL dialog");
     QQuickItem *checklist = _root->findChild<QQuickItem *>(QStringLiteral("checklistAction"));
     QVERIFY(checklist);
-    QVERIFY(rtl->mapToScene(QPointF(0, 0)).y() < checklist->mapToScene(QPointF(0, 0)).y());
-
-    QSignalSpy triggered(_root.data(), SIGNAL(actionTriggered(QString)));
-    const QPointF centre = rtl->mapToScene(QPointF(rtl->width() / 2, rtl->height() / 2));
-    QTest::mouseClick(_window.data(), Qt::LeftButton, Qt::NoModifier, centre.toPoint());
-    pumpQml(50);
-    QCOMPARE(triggered.count(), 1);
-    QCOMPARE(triggered.at(0).at(0).toString(), QStringLiteral("rtl"));
-    QObject *dialog = _root->findChild<QObject *>(QStringLiteral("rtlConfirmDialog"));
-    QVERIFY(dialog);
-    QVERIFY2(dialog->property("opened").toBool() || dialog->property("visible").toBool(), "RTL asks before it is sent");
-    QMetaObject::invokeMethod(dialog, "close");
-    pumpQml(50);
+    for (const QString &other : {QStringLiteral("Flight time"), QStringLiteral("FC status"), QStringLiteral("Mission"),
+                                 QStringLiteral("Events")}) {
+        QQuickItem *o = findItemByText(_root.data(), other);
+        QVERIFY2(o, qPrintable(other));
+        QVERIFY2(checklist->mapToScene(QPointF(0, 0)).y() < o->mapToScene(QPointF(0, 0)).y(),
+                 qPrintable(QStringLiteral("Checklist is not first, above ") + other));
+    }
 }
 
 // The stock Return action (QGC's tool strip, rtl.svg) is hidden by
@@ -1509,6 +1505,7 @@ private slots:
     void testReviewNotReadyWhileChecksWait();
     void testVehiclesPageEmptyWithoutVehicles();
     void testRcFailsafeScreens();
+    void testRcLostDuringMission();
     void testGcsFlightControls();
     void testRcLimitedModeBanner();
     void testRcFailsafeScreenDetails();
@@ -1820,9 +1817,72 @@ void ChecklistPagesSmokeTest::testVehiclesPageEmptyWithoutVehicles()
     QCOMPARE(_root->property("_selectedIndex").toInt(), -1);
 }
 
-// Phase 2 GCS failsafe: the RC-lost dialog asks and confirms before the GCS
+// GCS failsafe: the RC-lost dialog asks and confirms before the GCS
 // flies; the hand-over dialog's button needs the waiver ticked and a name;
 // the banner says who is flying. Driven through the real controller.
+// RC lost during a mission (Auto; the copter's failsafe already flies RTL):
+// the dialog offers "Continue the mission"; it sends Auto, closes the dialog
+// and keeps the banner; with a bad GPS the button is off and says why.
+void ChecklistPagesSmokeTest::testRcLostDuringMission()
+{
+    _load(QStringLiteral("custom/qml/cpts/StatBox.qml"));
+    auto *ctrl = qobject_cast<RcFailsafeController *>(
+        _engine->rootContext()->contextProperty(QStringLiteral("RcFailsafe")).value<QObject *>());
+    QVERIFY(ctrl);
+    ctrl->resetForTest();
+    const auto cleanup = qScopeGuard([ctrl]() { ctrl->resetForTest(); });
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString wrapper = dir.filePath(QStringLiteral("RcMission.qml"));
+    {
+        QFile f(wrapper);
+        QVERIFY(f.open(QIODevice::WriteOnly));
+        f.write("import QtQuick\nimport \"qrc:/qml/cpts\"\n"
+                "Item { width: 1400; height: 900\n  RcFailsafeBanner { width: 800 }\n  RcLostDialog { }\n}\n");
+    }
+    if (_root) _root->setParentItem(nullptr);
+    _root.clear();
+    QString err;
+    _root.reset(createComponent(_engine, _window.data(), QUrl::fromLocalFile(wrapper).toString().toUtf8().constData(), &err));
+    QVERIFY2(_root, qPrintable(err));
+    pumpQml(200);
+    QObject *lost = _root->findChild<QObject *>(QStringLiteral("rcLostDialog"));
+    QObject *banner = _root->findChild<QObject *>(QStringLiteral("rcFailsafeBanner"));
+    QVERIFY(lost && banner);
+    auto in = [](qint64 t, bool rc, const QString &mode, bool gps = true) {
+        RcFailsafe::Inputs i;
+        i.nowMs = t; i.linkUp = true; i.armed = true; i.rcKnown = true; i.rcHealthy = rc;
+        i.mode = mode; i.gpsGood = gps; i.gpsWhy = gps ? QString() : QStringLiteral("no 3D fix");
+        i.throttle = 0.5; i.climbMs = 0.0;
+        return i;
+    };
+    ctrl->feedForTest(in(1000, true, QStringLiteral("Auto")));
+    ctrl->feedForTest(in(1200, false, QStringLiteral("RTL")));
+    pumpQml(300);
+    QVERIFY(lost->property("opened").toBool());
+    QObject *cont = lost->findChild<QObject *>(QStringLiteral("rcContinueMissionButton"));
+    QObject *note = lost->findChild<QObject *>(QStringLiteral("rcContinueMissionNote"));
+    QVERIFY(cont && note);
+    QVERIFY(cont->property("visible").toBool());
+    QVERIFY(cont->property("enabled").toBool());
+    QVERIFY(textOverflows(qobject_cast<QQuickItem *>(lost->property("contentItem").value<QObject *>())).isEmpty());
+
+    // Bad GPS: off, and the note says why.
+    ctrl->feedForTest(in(1400, false, QStringLiteral("RTL"), false));
+    pumpQml(100);
+    QVERIFY(!cont->property("enabled").toBool());
+    QVERIFY(note->property("text").toString().contains(QStringLiteral("good GPS")));
+
+    ctrl->feedForTest(in(1600, false, QStringLiteral("RTL")));
+    pumpQml(100);
+    QMetaObject::invokeMethod(cont, "clicked");
+    pumpQml(300);
+    QVERIFY(ctrl->actionsForTest().contains(QStringLiteral("mode:Auto")));
+    QVERIFY(!ctrl->sendingForTest());
+    QVERIFY(!lost->property("opened").toBool());
+    QVERIFY(banner->property("visible").toBool());          // the GCS can still take over
+}
+
 void ChecklistPagesSmokeTest::testRcFailsafeScreens()
 {
     _load(QStringLiteral("custom/qml/cpts/StatBox.qml"));        // the engine and window
@@ -1876,6 +1936,7 @@ void ChecklistPagesSmokeTest::testRcFailsafeScreens()
     ctrl->feedForTest(in(1200, false, QStringLiteral("RTL")));
     pumpQml(300);
     QVERIFY(lost->property("opened").toBool());
+    QVERIFY2(!find(lost, "rcContinueMissionButton")->property("visible").toBool(), "lost in Loiter: no mission to continue");
     QVERIFY(banner->property("visible").toBool());
     QVERIFY2(find(banner, "rcBannerText")->property("text").toString().contains(QStringLiteral("RC LOST")),
              qPrintable(find(banner, "rcBannerText")->property("text").toString()));
@@ -1916,7 +1977,7 @@ void ChecklistPagesSmokeTest::testRcFailsafeScreens()
         find(hand, "rcWaiverName")->setProperty("text", QStringLiteral("Test Pilot"));
         pumpQml(50);
     }
-    // Step 5: ticked and named, but the remote's throttle is not checked yet.
+    // Ticked and named, but the remote's throttle is not checked yet.
     QVERIFY(!handBtn->property("enabled").toBool());
     click(find(hand, "rcStickCheckButton"));
     pumpQml(50);
@@ -1945,10 +2006,10 @@ void ChecklistPagesSmokeTest::testRcFailsafeScreens()
     QVERIFY(find(banner, "rcBannerText")->property("text").toString().contains(QStringLiteral("REMOTE HAS CONTROL")));
 }
 
-// Phase 2 GCS failsafe, step 4: the banner's GPS hint while RC is lost, the
+// GCS failsafe: the banner's GPS hint while RC is lost, the
 // limited-mode offer when the GPS goes bad, the Loiter offer when it is back,
 // each with a confirmation, and the pilot's own choice.
-// PHASE2_TEST_CASES B8, D11, D13, F3, F5, G7: what the screens say and do in
+// What the GCS-failsafe screens say and do in
 // the less common states.
 void ChecklistPagesSmokeTest::testRcFailsafeScreenDetails()
 {
@@ -1988,7 +2049,7 @@ void ChecklistPagesSmokeTest::testRcFailsafeScreenDetails()
         return i;
     };
 
-    // B8: RC lost with a bad GPS: the dialog says so and pre-ticks limited mode.
+    // RC lost with a bad GPS: the dialog says so and pre-ticks limited mode.
     ctrl->feedForTest(in(1000, true, false, QStringLiteral("Loiter")));
     ctrl->feedForTest(in(1200, false, false, QStringLiteral("RTL")));
     pumpQml(300);
@@ -2006,15 +2067,14 @@ void ChecklistPagesSmokeTest::testRcFailsafeScreenDetails()
     pumpQml(300);
     QVERIFY(ctrl->limited());
 
-    // F5: the pad says what a click does in limited mode.
+    // the pad says what a click does in limited mode.
     QVERIFY2(obj("gcsHelpText")->property("text").toString().startsWith(QStringLiteral("LIMITED")),
              qPrintable(obj("gcsHelpText")->property("text").toString()));
-    // D13: the status line: GPS satellites and the app's verdict.
-    const QString status = obj("gcsFlightStatus")->property("text").toString();
-    QVERIFY2(status.contains(QStringLiteral("GPS")) && status.contains(QStringLiteral("NOT reliable: no 3D fix")),
-             qPrintable(status));
+    QVERIFY(item("gcsHelpText")->isVisible());
+    // The pad has no battery/GPS line (the Fly view shows both; 4 Dec 2026).
+    QVERIFY(!_root->findChild<QObject *>(QStringLiteral("gcsFlightStatus")));
 
-    // F3: the copter lands by itself with a bad GPS: the notice offers limited
+    // the copter lands by itself with a bad GPS: the notice offers limited
     // mode and "Let it", not "Back to Loiter".
     ctrl->setLimited(false);                                   // refused: bad GPS (stays limited)
     QVERIFY(ctrl->limited());
@@ -2030,7 +2090,7 @@ void ChecklistPagesSmokeTest::testRcFailsafeScreenDetails()
     ctrl->feedForTest(in(9200, false, false, QStringLiteral("Altitude Hold")));
     pumpQml(100);
 
-    // D11: the app loses focus while a key is held: let go.
+    // the app loses focus while a key is held: let go.
     QQuickItem *pad = item("gcsFlightControls");
     QQuickItem *keys = item("gcsKeyCatcher");
     QVERIFY(pad && keys);
@@ -2047,7 +2107,7 @@ void ChecklistPagesSmokeTest::testRcFailsafeScreenDetails()
         QCOMPARE(ctrl->pitch(), 0.0);
     }
 
-    // G7: a key held when the link goes quiet is let go, and stays let go
+    // a key held when the link goes quiet is let go, and stays let go
     // when the link is back (the press is not resumed).
     pad->setProperty("kFwd", true);
     pumpQml(50);
@@ -2173,7 +2233,7 @@ void ChecklistPagesSmokeTest::testRcLimitedModeBanner()
     QCOMPARE(item("rcBannerModeButton")->property("text").toString(), QStringLiteral("Limited mode"));
 }
 
-// Phase 2 GCS failsafe, step 3: the control pad shows only while flying from
+// GCS failsafe: the control pad shows only while flying from
 // the GCS; holding a button or a key moves that stick, letting go returns it.
 void ChecklistPagesSmokeTest::testGcsFlightControls()
 {
@@ -2246,7 +2306,22 @@ void ChecklistPagesSmokeTest::testGcsFlightControls()
         QCOMPARE(ctrl->throttle(), 0.0);
     }
 
-    // Step 6: the link line; slow = amber note; stale = greyed out, presses do nothing.
+    // The legend: two short lists side by side (what a click does, what
+    // holding does); no limited-mode line, no battery/GPS line.
+    QQuickItem *legend = _root->findChild<QQuickItem *>(QStringLiteral("gcsHelpLegend"));
+    QVERIFY(legend && legend->isVisible());
+    for (const QString &line : {QStringLiteral("One click"), QStringLiteral("\u2022 Forward, back, sideways: 1 m"),
+                                QStringLiteral("\u2022 Up or down: 1 m"), QStringLiteral("\u2022 Turn: 15\u00B0"),
+                                QStringLiteral("Hold the button"), QStringLiteral("\u2022 Let go: stops and holds")})
+        QVERIFY2(findItemByText(legend, line), qPrintable(QStringLiteral("legend line missing: ") + line));
+    QQuickItem *clickCol = findItemByText(legend, QStringLiteral("One click"));
+    QQuickItem *holdCol = findItemByText(legend, QStringLiteral("Hold the button"));
+    QVERIFY2(holdCol->mapToScene(QPointF(0, 0)).x() > clickCol->mapToScene(QPointF(0, 0)).x() + clickCol->width(),
+             "the two lists are not side by side");
+    QVERIFY(!_root->findChild<QQuickItem *>(QStringLiteral("gcsHelpText"))->isVisible());
+    QVERIFY(!_root->findChild<QObject *>(QStringLiteral("gcsFlightStatus")));
+
+    // The link line; slow = amber note; stale = greyed out, presses do nothing.
     auto *linkLine = _root->findChild<QObject *>(QStringLiteral("gcsLinkStatus"));
     QVERIFY(linkLine);
     QVERIFY2(linkLine->property("text").toString().contains(QStringLiteral("measuring")),
@@ -2282,6 +2357,43 @@ void ChecklistPagesSmokeTest::testGcsFlightControls()
     QCOMPARE(ctrl->pitch(), 1.0);                                // works again
     QTest::mouseRelease(_window.data(), Qt::LeftButton, Qt::NoModifier, c);
     pumpQml(50);
+
+    // Landing from the pad: "Land here" needs a second click; "Land at a
+    // point" only with a known position and a good GPS; while landing the
+    // row shows it and "Stop landing" holds (Loiter); the controls go on.
+    {
+        QQuickItem *here = _root->findChild<QQuickItem *>(QStringLiteral("gcsLandHere"));
+        QQuickItem *landAt = _root->findChild<QQuickItem *>(QStringLiteral("gcsLandAt"));
+        QVERIFY(here && landAt && here->isVisible() && landAt->isVisible());
+        QVERIFY2(!landAt->isEnabled(), "Land at a point without a known position");
+        i.nowMs = 2000; i.lat = 9.0481706; i.lon = 38.8186616; i.groundSpeedMs = 0.0;
+        ctrl->feedForTest(i);
+        pumpQml(100);
+        QVERIFY(landAt->isEnabled());
+        QMetaObject::invokeMethod(landAt, "clicked");
+        pumpQml(50);
+        QVERIFY(ctrl->landPicking());
+        ctrl->setLandPicking(false);
+        const int before = ctrl->actionsForTest().size();
+        QMetaObject::invokeMethod(here, "clicked");
+        pumpQml(50);
+        QCOMPARE(ctrl->actionsForTest().size(), before);              // first click: asks
+        QVERIFY(here->property("text").toString().startsWith(QStringLiteral("Confirm")));
+        QMetaObject::invokeMethod(here, "clicked");
+        pumpQml(100);
+        QVERIFY(ctrl->actionsForTest().contains(QStringLiteral("mode:Land")));
+        QCOMPARE(ctrl->landing(), QStringLiteral("landing"));
+        QVERIFY(ctrl->sendingForTest());                             // still sending
+        QQuickItem *status = _root->findChild<QQuickItem *>(QStringLiteral("gcsLandStatus"));
+        QQuickItem *stop = _root->findChild<QQuickItem *>(QStringLiteral("gcsLandStop"));
+        QVERIFY(status && stop && status->isVisible() && stop->isVisible() && !here->isVisible());
+        QVERIFY(textOverflows(pad).isEmpty());
+        QMetaObject::invokeMethod(stop, "clicked");
+        pumpQml(100);
+        QCOMPARE(ctrl->landing(), QString());
+        QCOMPARE(ctrl->actionsForTest().mid(ctrl->actionsForTest().lastIndexOf(QStringLiteral("mode:Land")) + 1).count(QStringLiteral("mode:Loiter")), 1);
+        QVERIFY(here->isVisible());
+    }
 
     // Not flying from the GCS any more: the pad goes.
     ctrl->giveBackToFailsafe();
@@ -2617,6 +2729,8 @@ private slots:
     void testFlyViewTargetDistanceFromVehicle();
     void testPayloadEnteredIsOnTheFlightRecord();
     void testToolbarShowsOneSharpLogo();
+    void testToolbarReturnNextToFlightMode();
+    void testLeftPanelsPinAndClickElsewhere();
     void testMotorTableLinkFollowsTheVehicle();
     void testMotorTableAndMissionItemsLive();
     void testPowerDialogsDriveTheItems();
@@ -2960,6 +3074,191 @@ static void collectImages(QQuickItem *item, QList<QQuickItem *> &out)
     if (!item) return;
     if (item->inherits("QQuickImage")) out << item;
     for (QQuickItem *c : item->childItems()) collectImages(c, out);
+}
+
+// Return on the top toolbar: right after the status indicator,
+// so just left of the flight mode (the first indicator); on with a copter
+// connected; asks before anything is sent.
+void LivePluginBenchTest::testToolbarReturnNextToFlightMode()
+{
+    QVERIFY2(_connectPlane(), "mock copter did not connect / resolve its UID");
+    QSharedPointer<QQmlApplicationEngine> engine(QGCCorePlugin::instance()->createQmlApplicationEngine(nullptr));
+    QVERIFY(engine);
+    QGCPalette palette;
+    engine->rootContext()->setContextProperty(QStringLiteral("qgcPal"), &palette);
+    QSharedPointer<QQuickWindow> window(createWindow(engine, 1280, 600));
+    QDir src(QCoreApplication::applicationDirPath());
+    const QString rel = QStringLiteral("custom/qml/QGroundControl/Controls/FlyViewToolBar.qml");
+    for (int i = 0; i < 4 && !QFileInfo::exists(src.filePath(rel)); ++i)
+        src.cdUp();
+    QString err;
+    QSharedPointer<QQuickItem> bar(createComponent(engine, window.data(), src.filePath(rel).toUtf8().constData(), &err));
+    QVERIFY2(bar, qPrintable(err));
+    bar->setWidth(1280);
+    pumpQml(800);
+
+    QQuickItem *rtl = bar->findChild<QQuickItem *>(QStringLiteral("rtlToolbarButton"));
+    QVERIFY2(rtl, "no Return button on the toolbar");
+    QVERIFY(rtl->isVisible());
+    QVERIFY2(rtl->isEnabled(), "Return is off with a copter connected");
+    // Placed after the status indicator and before the indicators (flight mode first).
+    QQuickItem *status = nullptr, *tools = nullptr;
+    for (QQuickItem *c : bar->findChildren<QQuickItem *>()) {
+        if (!status && QString::fromLatin1(c->metaObject()->className()).startsWith(QLatin1String("MainStatusIndicator")))
+            status = c;
+        if (!tools && QString::fromLatin1(c->metaObject()->className()).contains(QLatin1String("Flickable")))
+            tools = c;
+    }
+    QVERIFY(status && tools);
+    const double rtlX = rtl->mapToScene(QPointF(0, 0)).x();
+    QVERIFY2(rtlX > status->mapToScene(QPointF(0, 0)).x(), "Return is not right of the status indicator");
+    QVERIFY2(rtlX + rtl->width() <= tools->mapToScene(QPointF(0, 0)).x() + 1, "Return is not left of the flight mode");
+
+    QObject *dialog = bar->findChild<QObject *>(QStringLiteral("rtlConfirmDialog"));
+    QVERIFY(dialog);
+    QVERIFY(!dialog->property("opened").toBool());
+    QMetaObject::invokeMethod(rtl, "clicked");
+    pumpQml(300);
+    QVERIFY2(dialog->property("opened").toBool() || dialog->property("visible").toBool(), "Return asks before RTL is sent");
+    QMetaObject::invokeMethod(dialog, "close");
+    pumpQml(100);
+
+    // Land: right of Return; off on the ground (the mock copter is not armed).
+    QQuickItem *land = bar->findChild<QQuickItem *>(QStringLiteral("landToolbarButton"));
+    QVERIFY2(land && land->isVisible(), "no Land button on the toolbar");
+    QVERIFY(land->mapToScene(QPointF(0, 0)).x() > rtl->mapToScene(QPointF(0, 0)).x() + rtl->width() - 1);
+    QVERIFY2(land->mapToScene(QPointF(0, 0)).x() + land->width() <= tools->mapToScene(QPointF(0, 0)).x() + 1,
+             "Land is not left of the flight mode");
+    QCOMPARE(land->property("text").toString(), QStringLiteral("Land"));
+    QVERIFY2(!land->isEnabled(), "Land is on while the copter is on the ground");
+    QVERIFY(bar->findChild<QObject *>(QStringLiteral("landDialog")));
+    QVERIFY(bar->findChild<QObject *>(QStringLiteral("stopLandDialog")));
+    bar->setParentItem(nullptr);
+}
+
+// The left side of the Fly view: the battery % does nothing on a
+// click (Flight time opens the battery detail); each panel the buttons open
+// (Flight time, FC status, Mission, Events) has a pin. Unpinned, a click
+// elsewhere closes it; pinned, only its ✕ does; the pin resets on reopening.
+void LivePluginBenchTest::testLeftPanelsPinAndClickElsewhere()
+{
+    QVERIFY2(_connectPlane(), "mock copter did not connect / resolve its UID");
+    QSharedPointer<QQmlApplicationEngine> engine(QGCCorePlugin::instance()->createQmlApplicationEngine(nullptr));
+    QVERIFY(engine);
+    QGCPalette palette;
+    engine->rootContext()->setContextProperty(QStringLiteral("qgcPal"), &palette);
+    QSharedPointer<QQuickWindow> window(createWindow(engine, 1400, 900));
+    QDir src(QCoreApplication::applicationDirPath());
+    for (int i = 0; i < 4 && !QFileInfo::exists(src.filePath(QStringLiteral("custom/qml/FlyViewCustomLayer.qml"))); ++i)
+        src.cdUp();
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString wrapper = dir.filePath(QStringLiteral("Layer.qml"));
+    {
+        QFile f(wrapper);
+        QVERIFY(f.open(QIODevice::WriteOnly));
+        // Loaded from its resource folder, as the app does: its siblings
+        // (FlyViewTelemetryStrip, ...) are found there, not in the source folder.
+        f.write(QStringLiteral("import QtQuick\nimport \"%1\" as L\n"
+                               "Item { width: 1400; height: 900\n"
+                               "  L.FlyViewCustomLayer { anchors.fill: parent\n"
+                               "    parentToolInsets: QtObject { property real topEdgeLeftInset: 0; property real topEdgeCenterInset: 0;\n"
+                               "      property real topEdgeRightInset: 0; property real leftEdgeTopInset: 0; property real leftEdgeCenterInset: 0;\n"
+                               "      property real leftEdgeBottomInset: 0; property real rightEdgeTopInset: 0; property real rightEdgeCenterInset: 0;\n"
+                               "      property real rightEdgeBottomInset: 0; property real bottomEdgeLeftInset: 0; property real bottomEdgeCenterInset: 0;\n"
+                               "      property real bottomEdgeRightInset: 0 } } }\n")
+                    .arg(QStringLiteral("qrc:/qml/QGroundControl/FlightDisplay")).toUtf8());
+    }
+    QString err;
+    QSharedPointer<QQuickItem> root(createComponent(engine, window.data(), QUrl::fromLocalFile(wrapper).toString().toUtf8().constData(), &err));
+    QVERIFY2(root, qPrintable(err));
+    pumpQml(800);
+
+    auto click = [&window](QQuickItem *item) {
+        QVERIFY(item);
+        QTest::mouseClick(window.data(), Qt::LeftButton, Qt::NoModifier,
+                          item->mapToScene(QPointF(item->width() / 2, item->height() / 2)).toPoint());
+        pumpQml(150);
+    };
+    auto clickElsewhere = [&window]() {
+        QTest::mouseClick(window.data(), Qt::LeftButton, Qt::NoModifier, QPoint(1100, 650));
+        pumpQml(150);
+    };
+    auto find = [&root](const char *name) { return root->findChild<QQuickItem *>(QLatin1String(name)); };
+    auto findObj = [&root](const char *name) { return root->findChild<QObject *>(QLatin1String(name)); };
+
+    // The battery %: a click does nothing.
+    QQuickItem *chip = find("batteryChip");
+    QVERIFY(chip);
+    click(chip);
+    QCOMPARE(chip->property("detailOpen").toBool(), false);
+
+    // Flight time: opens the battery detail; a click elsewhere closes it.
+    QQuickItem *flightTime = findItemByText(root.data(), QStringLiteral("Flight time"));
+    click(flightTime);
+    QCOMPARE(chip->property("detailOpen").toBool(), true);
+    clickElsewhere();
+    QCOMPARE(chip->property("detailOpen").toBool(), false);
+    // Pinned: a click elsewhere leaves it open; the pin resets on reopening.
+    click(flightTime);
+    click(find("batteryDetailPin"));
+    QCOMPARE(chip->property("detailPinned").toBool(), true);
+    clickElsewhere();
+    QCOMPARE(chip->property("detailOpen").toBool(), true);
+    chip->setProperty("detailOpen", false);
+    pumpQml(50);
+    click(flightTime);
+    QCOMPARE(chip->property("detailPinned").toBool(), false);
+    chip->setProperty("detailOpen", false);
+    pumpQml(50);
+
+    // FC status and Events: the same.
+    for (const auto &p : {std::make_pair("FC status", "fcStatusPanel"), std::make_pair("Events", "eventLogPanel")}) {
+        const QString which = QString::fromLatin1(p.first);
+        QQuickItem *button = findItemByText(root.data(), which);
+        QQuickItem *panel = find(p.second);
+        QVERIFY2(button && panel, p.second);
+        click(button);
+        QVERIFY2(panel->isVisible(), p.second);
+        clickElsewhere();
+        QVERIFY2(!panel->isVisible(), qPrintable(which + QStringLiteral(": a click elsewhere did not close it")));
+        click(button);
+        QCOMPARE(panel->property("pinned").toBool(), false);
+        click(find(which == QLatin1String("Events") ? "eventsPin" : "fcStatusPin"));
+        QCOMPARE(panel->property("pinned").toBool(), true);
+        clickElsewhere();
+        QVERIFY2(panel->isVisible(), qPrintable(which + QStringLiteral(": pinned, but a click elsewhere closed it")));
+        click(button);                                      // its own button closes it
+        QVERIFY(!panel->isVisible());
+    }
+
+    // Mission: its dialog closes on a click elsewhere unless pinned; ✕ closes it.
+    QObject *dialog = findObj("flyMissionEstimateDialog");
+    QVERIFY(dialog);
+    QQuickItem *mission = findItemByText(root.data(), QStringLiteral("Mission"));
+    click(mission);
+    QVERIFY(dialog->property("opened").toBool());
+    clickElsewhere();
+    pumpQml(300);
+    QVERIFY2(!dialog->property("visible").toBool(), "Mission: a click elsewhere did not close it");
+    click(mission);
+    pumpQml(200);
+    QCOMPARE(dialog->property("pinned").toBool(), false);
+    QQuickItem *pin = nullptr, *close = nullptr;
+    for (QQuickItem *c : dialog->findChildren<QQuickItem *>()) {
+        if (c->objectName() == QLatin1String("missionEstimatePin")) pin = c;
+        if (c->objectName() == QLatin1String("missionEstimateClose")) close = c;
+    }
+    QVERIFY(pin && close);
+    click(pin);
+    QCOMPARE(dialog->property("pinned").toBool(), true);
+    clickElsewhere();
+    pumpQml(300);
+    QVERIFY2(dialog->property("visible").toBool(), "Mission: pinned, but a click elsewhere closed it");
+    click(close);
+    pumpQml(300);
+    QVERIFY(!dialog->property("visible").toBool());
+    root->setParentItem(nullptr);
 }
 
 void LivePluginBenchTest::testToolbarShowsOneSharpLogo()
@@ -3461,6 +3760,7 @@ void LivePluginBenchTest::testPowerLiveInFlyView()
     const int seriesBefore = vpm->batterySeriesCells(), parallelBefore = vpm->batteryParallelCells(),
               mahBefore = vpm->batteryCellMah();
     vpm->setBatterySeriesCells(6);
+    vpm->setBatterySerial(QStringLiteral("BENCH-PACK"), QStringLiteral("Bench pack"));   // a pack entered: the estimate runs
     vpm->setBatteryParallelCells(1);
     vpm->setBatteryCellMah(20000);
     const auto paramsBefore = setMockParams(_vehicle, bridge, {{QStringLiteral("SERVO5_FUNCTION"), 0.0},
@@ -3790,6 +4090,7 @@ void LivePluginBenchTest::testMotorTableLiveEstimate()
     const int seriesBefore = vpm->batterySeriesCells(), parallelBefore = vpm->batteryParallelCells(),
               mahBefore = vpm->batteryCellMah();
     vpm->setBatterySeriesCells(6);
+    vpm->setBatterySerial(QStringLiteral("BENCH-PACK"), QStringLiteral("Bench pack"));   // a pack entered: the estimate runs
     vpm->setBatteryParallelCells(1);
     vpm->setBatteryCellMah(20000);
 
@@ -3971,6 +4272,7 @@ void LivePluginBenchTest::testChargeUnknownAfterJoin()
     const int seriesBefore = vpm->batterySeriesCells(), parallelBefore = vpm->batteryParallelCells(),
               mahBefore = vpm->batteryCellMah();
     vpm->setBatterySeriesCells(6);
+    vpm->setBatterySerial(QStringLiteral("BENCH-PACK"), QStringLiteral("Bench pack"));   // a pack entered: the estimate runs
     vpm->setBatteryParallelCells(1);
     vpm->setBatteryCellMah(20000);
     const auto quadBefore = setMockParams(_vehicle, bridge, {{QStringLiteral("SERVO5_FUNCTION"), 0.0},
@@ -4062,6 +4364,7 @@ void LivePluginBenchTest::testMotorTableBeforeTakeoff()
     const int seriesBefore = vpm->batterySeriesCells(), parallelBefore = vpm->batteryParallelCells(),
               mahBefore = vpm->batteryCellMah();
     vpm->setBatterySeriesCells(6);
+    vpm->setBatterySerial(QStringLiteral("BENCH-PACK"), QStringLiteral("Bench pack"));   // a pack entered: the estimate runs
     vpm->setBatteryParallelCells(1);
     vpm->setBatteryCellMah(20000);
     const auto paramsBefore = setMockParams(_vehicle, bridge, {{QStringLiteral("SERVO5_FUNCTION"), 0.0},
@@ -4349,6 +4652,7 @@ void LivePluginBenchTest::testMotorTableCountsEveryReading()
     const int seriesBefore = vpm->batterySeriesCells(), parallelBefore = vpm->batteryParallelCells(),
               mahBefore = vpm->batteryCellMah();
     vpm->setBatterySeriesCells(6);
+    vpm->setBatterySerial(QStringLiteral("BENCH-PACK"), QStringLiteral("Bench pack"));   // a pack entered: the estimate runs
     vpm->setBatteryParallelCells(1);
     vpm->setBatteryCellMah(20000);
     const auto paramsBefore = setMockParams(_vehicle, bridge, {{QStringLiteral("SERVO5_FUNCTION"), 0.0},
@@ -4650,6 +4954,7 @@ void LivePluginBenchTest::testMotorTableInTheApp()
     const int seriesBefore = vpm->batterySeriesCells(), parallelBefore = vpm->batteryParallelCells(),
               mahBefore = vpm->batteryCellMah();
     vpm->setBatterySeriesCells(6);
+    vpm->setBatterySerial(QStringLiteral("BENCH-PACK"), QStringLiteral("Bench pack"));   // a pack entered: the estimate runs
     vpm->setBatteryParallelCells(1);
     vpm->setBatteryCellMah(20000);
     const auto paramsBefore = setMockParams(_vehicle, bridge, {{QStringLiteral("SERVO5_FUNCTION"), 0.0},
@@ -4854,6 +5159,7 @@ void LivePluginBenchTest::testMissionEstimateLive()
     const int seriesBefore = vpm->batterySeriesCells(), parallelBefore = vpm->batteryParallelCells(),
               mahBefore = vpm->batteryCellMah();
     vpm->setBatterySeriesCells(6);
+    vpm->setBatterySerial(QStringLiteral("BENCH-PACK"), QStringLiteral("Bench pack"));   // a pack entered: the estimate runs
     vpm->setBatteryParallelCells(1);
     vpm->setBatteryCellMah(20000);
     auto *settings = PreflightSettingsManager::instance();

@@ -1,4 +1,4 @@
-"""Phase 2, step 2: the real GCS app sees RC loss and does not take over by itself.
+"""the real GCS app sees RC loss and does not take over by itself.
 
 The 22-inch copter in SITL (its own parameters) and the Skywin GCS built in
 build/Debug (offscreen, throw-away data folder). The remote is cut with

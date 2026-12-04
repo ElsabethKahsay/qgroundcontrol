@@ -1,7 +1,7 @@
-// Phase 2 GCS failsafe: the decisions (RcFailsafe::Flow) and the controller
-// that carries them out (RcFailsafeController, fed directly, no vehicle).
-// The rules are PHASE2_PLAN.md's; the SITL proof is
-// custom/tools/sitl/sc_rc_failsafe.py.
+// GCS failsafe: the decisions (RcFailsafe::Flow) and the controller that
+// carries them out (RcFailsafeController, fed directly, no vehicle). The same
+// paths against ArduCopter's simulator are in RcFailsafeSitlTest and
+// custom/tools/sitl/sc_rc_*.py.
 
 #include <QTest>
 
@@ -109,6 +109,17 @@ class RcFailsafeFlowTest : public UnitTest
 
 private slots:
     void testRcLostAsksAndNeverTakesControlAlone();
+    void testMissionContinueOfferedAfterAutoLoss();
+    void testLandHere();
+    void testLandAtAPoint();
+    void testLandAtRefusedAndStopped();
+    void testLandingWhileGcsFlies();
+    void testFailsafeModeBackAfterTheGcsChangedIt();
+    void testLandingWaitsOutTheModeRetries();
+    void testLandingIgnoresAStaleLink();
+    void testGoToSentAgainWhenNotMoving();
+    void testLandingMessagesStayOutOfTheBanner();
+    void testMissionContinueNotOfferedOutsideAMission();
     void testNoAskOnTheGround();
     void testNoAskWithoutRcEverSeen();
     void testLetFailsafeContinueKeepsTheBanner();
@@ -141,7 +152,7 @@ private slots:
     void testStrengthIsBounded();
     void testStaleSticksCountAsLetGo();
     void testSticksStartAndEndNeutral();
-    // step 4: limited mode
+    // limited mode
     void testBadGpsOffersLimitedAndNeverSwitchesAlone();
     void testLimitedThenLoiterWhenTheGpsIsBack();
     void testLoiterRefusedWithABadGps();
@@ -150,7 +161,7 @@ private slots:
     void testCopterLandingReplacesTheGpsOffer();
     void testNoGpsOfferUnlessFlyingFromTheGcs();
     void testControllerGpsOffer();
-    // step 5: the stick check
+    // the stick check
     void testStickCheckReleasesOnlyTheThrottleUntilAReading();
     void testStickCheckLowThrottleBlocksTheHandOver();
     void testStickCheckWaitsTheRoundTripForAnEqualReading();
@@ -160,7 +171,7 @@ private slots:
     void testNewRequestOrKeepControlVoidsTheCheck();
     void testStickCheckOnlyWhenAsked();
     void testControllerPeeksAndLogs();
-    // step 6: the link
+    // the link
     void testLinkMeterRoundTrip();
     void testLinkMeterLoss();
     void testLinkQualityLoggedOnlyWhileInvolved();
@@ -169,7 +180,7 @@ private slots:
     void testControllerStaleLinkReleasesTheSticks();
     void testControllerLinkFigures();
     void testCompassPoint();
-    // step 7 (found in SITL)
+    // after the GCS stops; lost mode requests
     void testGiveBackIsNotRcBack();
     void testGiveBackThenTheRemoteReallyIsBack();
     void testGcsLinkLostIsNotRcBack();
@@ -177,7 +188,7 @@ private slots:
     void testLostModeRequestIsRepeated();
     void testModeRequestNotRepeatedOverSomeoneElse();
     void testModeRequestGivesUp();
-    // review of steps 1-7
+    // edge cases
     void testClimbSignFromTheBridge();
     void testCheckIgnoresTheGcssOwnRecentThrottle();
     void testNoticeLoiterNeedsAGoodGps();
@@ -202,6 +213,231 @@ void RcFailsafeFlowTest::testRcLostAsksAndNeverTakesControlAlone()
         QVERIFY(!has(c, Command::Kind::SetMode));
     }
     QCOMPARE(f.state(), State::RcLost);
+}
+
+// RC lost during a mission (Auto): the copter's failsafe already shows RTL;
+// "Continue the mission" is offered, goes back to Auto, closes the dialog and
+// keeps the banner (still RcLost: the GCS can fly). A good GPS is needed.
+namespace {
+/// Flying at a position (RC healthy, good GPS).
+Inputs at(qint64 t, const QString &mode, double lat, double lon, double speed = 0.0, bool rc = true)
+{
+    Inputs in = flying(t, rc, mode);
+    in.lat = lat;
+    in.lon = lon;
+    in.groundSpeedMs = speed;
+    return in;
+}
+constexpr double kLat = 9.0481706, kLon = 38.8186616;
+constexpr double kPerM = 1.0 / 111320.0;      // degrees of latitude per metre
+}
+
+// "Land here": LAND at once, from any mode in flight; landed = done, said so.
+void RcFailsafeFlowTest::testLandHere()
+{
+    Flow f;
+    QVERIFY(f.landHere().isEmpty());                     // not flying: nothing
+    f.update(at(1000, QStringLiteral("Loiter"), kLat, kLon));
+    auto cmds = f.landHere();
+    QVERIFY(has(cmds, Command::Kind::SetMode, QStringLiteral("Land")));
+    QVERIFY(has(cmds, Command::Kind::Log, QStringLiteral("gcs_land")));
+    QCOMPARE(f.landing(), Landing::Landing);
+    QCOMPARE(f.state(), State::Normal);                  // no failsafe involved
+    f.update(at(1500, QStringLiteral("Land"), kLat, kLon));
+    QCOMPARE(f.landing(), Landing::Landing);
+    Inputs down = at(30000, QStringLiteral("Land"), kLat, kLon);
+    down.armed = false;
+    cmds = f.update(down);
+    QVERIFY(has(cmds, Command::Kind::Log, QStringLiteral("gcs_land_done")));
+    QCOMPARE(f.landing(), Landing::None);
+    QCOMPARE(f.landMessage(), QStringLiteral("Landed."));
+}
+
+// "Land at a point": Guided first; the point is sent once Guided is reached
+// (not before), LAND on arrival (close and slow), not while still moving.
+void RcFailsafeFlowTest::testLandAtAPoint()
+{
+    Flow f;
+    f.update(at(1000, QStringLiteral("Loiter"), kLat, kLon));
+    QVERIFY(f.canLandAt());
+    const double tLat = kLat + 200 * kPerM;              // 200 m north
+    auto cmds = f.landAt(tLat, kLon);
+    QVERIFY(has(cmds, Command::Kind::SetMode, QStringLiteral("Guided")));
+    QVERIFY(!has(cmds, Command::Kind::GoTo));
+    QCOMPARE(f.landing(), Landing::GoingTo);
+    QVERIFY(qAbs(f.landDistanceM() - 200.0) < 1.0);
+    cmds = f.update(at(1200, QStringLiteral("Loiter"), kLat, kLon));   // not Guided yet
+    QVERIFY(!has(cmds, Command::Kind::GoTo));
+    cmds = f.update(at(1500, QStringLiteral("Guided"), kLat, kLon));
+    QVERIFY(has(cmds, Command::Kind::GoTo));
+    for (const auto &c : cmds)
+        if (c.kind == Command::Kind::GoTo) {
+            QCOMPARE(c.lat, tLat);
+            QCOMPARE(c.lon, kLon);
+        }
+    cmds = f.update(at(1700, QStringLiteral("Guided"), kLat + 10 * kPerM, kLon, 8.0));
+    QVERIFY(!has(cmds, Command::Kind::GoTo));            // sent once
+    QVERIFY(qAbs(f.landDistanceM() - 190.0) < 1.0);
+    // There, but still moving: not yet.
+    cmds = f.update(at(30000, QStringLiteral("Guided"), tLat - 1 * kPerM, kLon, 2.0));
+    QVERIFY(!has(cmds, Command::Kind::SetMode));
+    // There and still: LAND.
+    cmds = f.update(at(31000, QStringLiteral("Guided"), tLat - 1 * kPerM, kLon, 0.2));
+    QVERIFY(has(cmds, Command::Kind::SetMode, QStringLiteral("Land")));
+    QCOMPARE(f.landing(), Landing::Landing);
+    f.update(at(31500, QStringLiteral("Land"), tLat, kLon));
+    QCOMPARE(f.landing(), Landing::Landing);
+}
+
+void RcFailsafeFlowTest::testLandAtRefusedAndStopped()
+{
+    // Too far, bad GPS, position unknown: refused.
+    Flow f;
+    f.update(at(1000, QStringLiteral("Loiter"), kLat, kLon));
+    QVERIFY(f.landAt(kLat + 1200 * kPerM, kLon).isEmpty());
+    Inputs bad = at(1100, QStringLiteral("Loiter"), kLat, kLon);
+    bad.gpsGood = false;
+    f.update(bad);
+    QVERIFY(!f.canLandAt());
+    QVERIFY(f.landAt(kLat + 100 * kPerM, kLon).isEmpty());
+    QVERIFY(!f.landHere().isEmpty());                    // Land here needs no GPS
+    Flow u;
+    u.update(flying(1000));                              // no position
+    QVERIFY(!u.canLandAt());
+
+    // Another mode on the way (the pilot's switch, a failsafe): stopped, said why.
+    Flow g;
+    g.update(at(1000, QStringLiteral("Loiter"), kLat, kLon));
+    g.landAt(kLat + 100 * kPerM, kLon);
+    g.update(at(1300, QStringLiteral("Guided"), kLat, kLon));
+    auto cmds = g.update(at(5000, QStringLiteral("RTL"), kLat + 30 * kPerM, kLon, 5.0));
+    QVERIFY(has(cmds, Command::Kind::Log, QStringLiteral("gcs_land_stopped")));
+    QCOMPARE(g.landing(), Landing::None);
+    QVERIFY(g.landMessage().contains(QStringLiteral("RTL")));
+    QVERIFY(!has(cmds, Command::Kind::SetMode));         // the pilot's mode is left alone
+
+    // Guided never reached: given up after kLandModeWaitMs.
+    Flow h;
+    h.update(at(1000, QStringLiteral("Loiter"), kLat, kLon));
+    h.landAt(kLat + 100 * kPerM, kLon);
+    h.update(at(1000 + kLandModeWaitMs - 100, QStringLiteral("Loiter"), kLat, kLon));
+    QCOMPARE(h.landing(), Landing::GoingTo);
+    h.update(at(1000 + kLandModeWaitMs + 100, QStringLiteral("Loiter"), kLat, kLon));
+    QCOMPARE(h.landing(), Landing::None);
+    QVERIFY(h.landMessage().contains(QStringLiteral("Guided")));
+
+    // Cancel: hold in Loiter (AltHold without a good GPS).
+    Flow k;
+    k.update(at(1000, QStringLiteral("Loiter"), kLat, kLon));
+    k.landHere();
+    cmds = k.cancelLanding();
+    QVERIFY(has(cmds, Command::Kind::SetMode, QStringLiteral("Loiter")));
+    QCOMPARE(k.landing(), Landing::None);
+    QVERIFY(k.cancelLanding().isEmpty());
+    Inputs kb = at(1200, QStringLiteral("Land"), kLat, kLon);
+    kb.gpsGood = false;
+    k.update(kb);
+    k.landHere();
+    QVERIFY(has(k.cancelLanding(), Command::Kind::SetMode, QStringLiteral("Altitude Hold")));
+}
+
+// While the GCS flies: Guided and Land are the GCS's own requests (no "the
+// copter chose" notice), the controls keep being sent, and landing ends the
+// failsafe with "Landed.".
+void RcFailsafeFlowTest::testLandingWhileGcsFlies()
+{
+    Flow f = gcsFlow();
+    Inputs in = at(1600, QStringLiteral("Loiter"), kLat, kLon, 0.0, false);
+    f.update(in);
+    auto cmds = f.landAt(kLat + 50 * kPerM, kLon);
+    QVERIFY(!has(cmds, Command::Kind::StopSending));
+    in = at(1900, QStringLiteral("Guided"), kLat, kLon, 0.0, false);
+    cmds = f.update(in);
+    QVERIFY(has(cmds, Command::Kind::GoTo));
+    QVERIFY(f.droneModeNotice().isEmpty());
+    in = at(20000, QStringLiteral("Guided"), kLat + 50 * kPerM, kLon, 0.1, false);
+    cmds = f.update(in);
+    QVERIFY(has(cmds, Command::Kind::SetMode, QStringLiteral("Land")));
+    in = at(20400, QStringLiteral("Land"), kLat + 50 * kPerM, kLon, 0.0, false);
+    f.update(in);
+    QVERIFY(f.droneModeNotice().isEmpty());
+    QCOMPARE(f.state(), State::GcsFlying);               // still sending: no RC failsafe again
+    in.nowMs = 40000;
+    in.armed = false;
+    cmds = f.update(in);
+    QVERIFY(has(cmds, Command::Kind::StopSending));
+    QCOMPARE(f.state(), State::Normal);
+    QCOMPARE(f.landMessage(), QStringLiteral("Landed."));
+}
+
+void RcFailsafeFlowTest::testMissionContinueOfferedAfterAutoLoss()
+{
+    Flow f;
+    f.update(flying(1000, true, QStringLiteral("Auto")));
+    // The failsafe's RTL and the lost RC in the same sample.
+    auto cmds = f.update(flying(1200, false, QStringLiteral("RTL")));
+    QCOMPARE(f.state(), State::RcLost);
+    QCOMPARE(f.lostFromMode(), QStringLiteral("Auto"));
+    QVERIFY(f.missionOffered());
+    QCOMPARE(logDetail(cmds, QStringLiteral("rc_lost")), QStringLiteral("mode RTL (was Auto)"));
+
+    // The RTL shown a sample before the RC bit (HEARTBEAT before SYS_STATUS).
+    Flow g;
+    g.update(flying(1000, true, QStringLiteral("Auto")));
+    g.update(flying(1100, true, QStringLiteral("RTL")));
+    g.update(flying(1300, false, QStringLiteral("RTL")));
+    QVERIFY(g.missionOffered());
+
+    // Bad GPS: not possible (Auto needs it).
+    Inputs bad = flying(1400, false, QStringLiteral("RTL"));
+    bad.gpsGood = false;
+    f.update(bad);
+    QVERIFY(f.continueMission().isEmpty());
+    QVERIFY(f.askOpen());
+
+    f.update(flying(1600, false, QStringLiteral("RTL")));
+    cmds = f.continueMission();
+    QVERIFY(has(cmds, Command::Kind::SetMode, QStringLiteral("Auto")));
+    QVERIFY(has(cmds, Command::Kind::Log, QStringLiteral("rc_mission_continues")));
+    QVERIFY(!has(cmds, Command::Kind::StartSending));
+    QVERIFY(!f.askOpen());
+    QCOMPARE(f.state(), State::RcLost);             // the banner stays: the GCS can still fly
+    f.update(flying(1800, false, QStringLiteral("Auto")));
+    QVERIFY(!f.missionOffered());                    // in Auto: nothing to offer
+    // The banner's "Fly from the GCS" still works.
+    f.reopenAsk();
+    QVERIFY(f.askOpen());
+    QVERIFY(has(f.takeControl(false), Command::Kind::StartSending));
+    QVERIFY(!f.missionOffered());
+
+    // A later loss of the copter's failsafe mode (RTL -> Land) does not
+    // change what was flown; a new flight forgets it.
+    f.reset();
+    QVERIFY(f.lostFromMode().isEmpty());
+}
+
+void RcFailsafeFlowTest::testMissionContinueNotOfferedOutsideAMission()
+{
+    // Lost in Loiter: no mission to continue.
+    Flow f = lostFlow();
+    QCOMPARE(f.lostFromMode(), QStringLiteral("Loiter"));
+    QVERIFY(!f.missionOffered());
+    QVERIFY(f.continueMission().isEmpty());
+
+    // Auto long ago, then RTL chosen by the pilot, then the RC lost: RTL was flown.
+    Flow g;
+    g.update(flying(1000, true, QStringLiteral("Auto")));
+    g.update(flying(2000, true, QStringLiteral("RTL")));
+    g.update(flying(9000, false, QStringLiteral("RTL")));
+    QCOMPARE(g.lostFromMode(), QStringLiteral("RTL"));
+    QVERIFY(!g.missionOffered());
+
+    // FS_OPTIONS "continue in Auto": the copter stays in Auto: nothing to offer.
+    Flow h;
+    h.update(flying(1000, true, QStringLiteral("Auto")));
+    h.update(flying(1200, false, QStringLiteral("Auto")));
+    QCOMPARE(h.state(), State::RcLost);
+    QVERIFY(!h.missionOffered());
 }
 
 void RcFailsafeFlowTest::testNoAskOnTheGround()
@@ -422,8 +658,8 @@ void RcFailsafeFlowTest::testRcBackDuringTheFailsafe()
 void RcFailsafeFlowTest::testRcGoesAgainBeforeTheHandOver()
 {
     // While the GCS flies, ArduPilot reports RC "healthy" (its failsafe
-    // cleared on the GCS controls) even with the remote still gone (SITL
-    // step 3): that alone must not offer the hand-over.
+    // cleared on the GCS controls) even with the remote still gone: that
+    // alone must not offer the hand-over.
     Flow f = gcsFlow();
     f.update(flying(2000, true));
     QCOMPARE(f.handover(), HandoverReason::None);
@@ -652,7 +888,7 @@ void RcFailsafeFlowTest::testStepEndsWithTheGcsOrTheLink()
 void RcFailsafeFlowTest::testReversedChannelIsFlipped()
 {
     // This aircraft: RC2_REVERSED = 1; ArduPilot applies it to MANUAL_CONTROL
-    // too, so forward must be sent as negative x (SITL step 1).
+    // too, so forward must be sent as negative x.
     RcFailsafeController c;
     flyFromGcs(c);
     c.setReversedForTest(true, false, false, false);
@@ -705,7 +941,7 @@ void RcFailsafeFlowTest::testSticksStartAndEndNeutral()
     QCOMPARE(c.manualNow().x, 0);              // starts again from neutral, not the old stick
 }
 
-// ---- step 4: limited mode
+// ---- Limited mode
 
 void RcFailsafeFlowTest::testBadGpsOffersLimitedAndNeverSwitchesAlone()
 {
@@ -864,7 +1100,7 @@ void RcFailsafeFlowTest::testControllerGpsOffer()
                                   QStringLiteral("rc_gps_good"), QStringLiteral("rc_gps_offer_declined")}));
 }
 
-// ---- step 5: the stick check
+// ---- The stick check
 
 namespace {
 /// A reading of the remote's throttle arriving at t.
@@ -1043,7 +1279,7 @@ void RcFailsafeFlowTest::testControllerPeeksAndLogs()
     QVERIFY(events.contains(QStringLiteral("rc_stick_check_result")));
 }
 
-// ---- step 6: the link
+// ---- The link
 
 void RcFailsafeFlowTest::testLinkMeterRoundTrip()
 {
@@ -1206,7 +1442,7 @@ void RcFailsafeFlowTest::testCompassPoint()
     QCOMPARE(RcFailsafeController::compassPoint(200), QStringLiteral("S"));
 }
 
-// ---- step 7: after the GCS stops, the RC bit stays "healthy" until the copter's failsafe trips
+// ---- After the GCS stops, the RC bit stays "healthy" until the copter's failsafe trips
 
 void RcFailsafeFlowTest::testGiveBackIsNotRcBack()
 {
@@ -1328,7 +1564,7 @@ void RcFailsafeFlowTest::testModeRequestGivesUp()
     QCOMPARE(f.state(), State::GcsFlying);                    // still flying from the GCS
 }
 
-// ---- review of steps 1-7
+// ---- Edge cases
 
 void RcFailsafeFlowTest::testClimbSignFromTheBridge()
 {
@@ -1429,7 +1665,7 @@ void RcFailsafeFlowTest::testFastRcChannelsOnlyForTheHandOver()
     QCOMPARE(c.actionsForTest().count(QStringLiteral("rcrate:default")), 2);
 }
 
-// PHASE2_TEST_CASES D1-D4: one click in each of the 8 directions: the right
+// One click in each of the 8 directions: the right
 // stick, the right sign (pitch reversed on this aircraft), the right length.
 void RcFailsafeFlowTest::testStepEveryDirection()
 {
@@ -1468,5 +1704,129 @@ void RcFailsafeFlowTest::testStepEveryDirection()
 }
 
 UT_REGISTER_TEST(RcFailsafeFlowTest)
+
+
+// After "Continue the mission" or a landing, "Let the failsafe continue" puts
+// the failsafe's own mode back. Without a GCS change it touches nothing, and
+// a later mode change by the copter itself (RTL -> Land at home) is not undone.
+void RcFailsafeFlowTest::testFailsafeModeBackAfterTheGcsChangedIt()
+{
+    Flow f;
+    f.update(at(1000, QStringLiteral("Auto"), kLat, kLon));
+    f.update(at(1200, QStringLiteral("RTL"), kLat, kLon, 0.0, false));
+    QVERIFY(f.missionOffered());
+    f.continueMission();
+    f.update(at(1500, QStringLiteral("Auto"), kLat, kLon, 5.0, false));
+    QVERIFY(f.missionContinued());
+    f.reopenAsk();
+    auto cmds = f.letFailsafeContinue();
+    QVERIFY(has(cmds, Command::Kind::SetMode, QStringLiteral("RTL")));
+    QCOMPARE(logDetail(cmds, QStringLiteral("rc_failsafe_continues")), QStringLiteral("pilot's choice: back to RTL"));
+    f.update(at(1800, QStringLiteral("RTL"), kLat, kLon, 5.0, false));
+    QVERIFY(!f.missionContinued());
+    QVERIFY(f.missionOffered());                         // can go back again
+
+    // The failsafe mode showing a sample after the RC bit is still recognised.
+    Flow g;
+    g.update(at(1000, QStringLiteral("Auto"), kLat, kLon));
+    g.update(at(1200, QStringLiteral("Auto"), kLat, kLon, 0.0, false));
+    g.update(at(1400, QStringLiteral("RTL"), kLat, kLon, 0.0, false));
+    g.landHere();
+    g.update(at(1600, QStringLiteral("Land"), kLat, kLon, 0.0, false));
+    // Landing stopped from the GCS while nobody flies: hold, and ask again.
+    QVERIFY(!g.askOpen());
+    cmds = g.cancelLanding();
+    QVERIFY(has(cmds, Command::Kind::SetMode, QStringLiteral("Loiter")));
+    QVERIFY(g.askOpen());
+    g.update(at(1800, QStringLiteral("Loiter"), kLat, kLon, 0.0, false));
+    QVERIFY(has(g.letFailsafeContinue(), Command::Kind::SetMode, QStringLiteral("RTL")));
+
+    // No GCS change: nothing to put back. The copter's own RTL -> Land stays.
+    Flow h = lostFlow();
+    h.update(flying(5000, false, QStringLiteral("Land")));
+    QVERIFY(!has(h.letFailsafeContinue(), Command::Kind::SetMode));
+}
+
+// QGC sends a mode once; the flow repeats it. The landing must not give up
+// before the last repeat could have arrived.
+void RcFailsafeFlowTest::testLandingWaitsOutTheModeRetries()
+{
+    QVERIFY(kLandModeWaitMs > kModeRetryMs * kModeTries);
+    Flow f = gcsFlow();
+    f.update(at(1600, QStringLiteral("Loiter"), kLat, kLon, 0.0, false));
+    f.landHere();
+    qint64 t = 1600;
+    int sets = 0;
+    while (t < 1600 + kModeRetryMs * kModeTries + 200) {
+        t += 200;
+        const auto c = f.update(at(t, QStringLiteral("Loiter"), kLat, kLon, 0.0, false));
+        if (has(c, Command::Kind::SetMode, QStringLiteral("Land")))
+            ++sets;
+    }
+    QCOMPARE(sets, kModeTries - 1);                     // the repeats went out
+    QCOMPARE(f.landing(), Landing::Landing);             // and we are still waiting
+    f.update(at(1600 + kLandModeWaitMs + 200, QStringLiteral("Loiter"), kLat, kLon, 0.0, false));
+    QCOMPARE(f.landing(), Landing::None);
+    QVERIFY(f.landMessage().contains(QStringLiteral("did not switch to Land")));
+}
+
+// With the link down the mode we hold is old news: no conclusions from it.
+void RcFailsafeFlowTest::testLandingIgnoresAStaleLink()
+{
+    Flow f;
+    f.update(at(1000, QStringLiteral("Loiter"), kLat, kLon));
+    f.landHere();
+    f.update(at(1200, QStringLiteral("Land"), kLat, kLon));
+    Inputs down = at(1400, QStringLiteral("Loiter"), kLat, kLon);
+    down.linkUp = false;
+    for (qint64 t = 1400; t < 1400 + 2 * kLandModeWaitMs; t += 500) {
+        down.nowMs = t;
+        f.update(down);
+    }
+    QCOMPARE(f.landing(), Landing::Landing);
+}
+
+// A go-to lost on a bad link: no progress for kGoToStallMs, so it is sent
+// again, up to kGoToTries; then the landing stops and says why.
+void RcFailsafeFlowTest::testGoToSentAgainWhenNotMoving()
+{
+    Flow f;
+    f.update(at(1000, QStringLiteral("Loiter"), kLat, kLon));
+    f.landAt(kLat + 100 * kPerM, kLon);
+    int gotos = 0;
+    qint64 t = 1000;
+    for (; t < 1000 + kGoToStallMs * (kGoToTries + 1) + 1000 && f.landing() == Landing::GoingTo; t += 500)
+        if (has(f.update(at(t, QStringLiteral("Guided"), kLat, kLon)), Command::Kind::GoTo))
+            ++gotos;
+    QCOMPARE(gotos, kGoToTries);
+    QCOMPARE(f.landing(), Landing::None);
+    QVERIFY(f.landMessage().contains(QStringLiteral("not flying to the point")));
+
+    // Moving towards it: sent once.
+    Flow g;
+    g.update(at(1000, QStringLiteral("Loiter"), kLat, kLon));
+    g.landAt(kLat + 100 * kPerM, kLon);
+    gotos = 0;
+    for (int i = 0; i < 40; ++i)
+        if (has(g.update(at(1500 + i * 500, QStringLiteral("Guided"), kLat + i * 2.5 * kPerM, kLon, 5.0)), Command::Kind::GoTo))
+            ++gotos;
+    QCOMPARE(gotos, 1);
+}
+
+// A normal landing must not bring up the RC failsafe banner.
+void RcFailsafeFlowTest::testLandingMessagesStayOutOfTheBanner()
+{
+    Flow f;
+    f.update(at(1000, QStringLiteral("Loiter"), kLat, kLon));
+    f.landHere();
+    QVERIFY(f.message().isEmpty());
+    QCOMPARE(f.landMessage(), QStringLiteral("Landing."));
+    f.update(at(1200, QStringLiteral("Land"), kLat, kLon));
+    Inputs down = at(20000, QStringLiteral("Land"), kLat, kLon);
+    down.armed = false;
+    f.update(down);
+    QVERIFY(f.message().isEmpty());
+    QCOMPARE(f.landMessage(), QStringLiteral("Landed."));
+}
 
 #include "RcFailsafeFlowTest.moc"

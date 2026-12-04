@@ -1,4 +1,4 @@
-"""Phase 2, step 1: can the GCS fly the copter when its RC is lost?
+"""can the GCS fly the copter when its RC is lost?
 
 The 22-inch copter in ArduPilot's simulator, with its own parameters
 (custom/tools/22Inches.params: RC failsafe = RTL after 1 s, GCS controls
