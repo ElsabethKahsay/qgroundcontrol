@@ -1,8 +1,8 @@
-// Phase 2 GCS failsafe: the RC remote's signal is lost (or the GCS link was
-// lost while flying from the GCS). Asks the pilot: let the copter's own
-// failsafe continue, or fly from the GCS. Flying from the GCS needs a second
-// confirmation. No answer = the failsafe continues; the GCS never takes over
-// by itself. See RcFailsafeController / PHASE2_PLAN.md.
+// Asks the pilot what to do when the RC remote's signal is lost, or when the
+// GCS link drops while flying from the GCS: let the copter's own failsafe
+// carry on, go back to the mission if one was interrupted, or fly from the
+// GCS (which needs a second confirmation). With no answer the failsafe
+// simply carries on; the GCS never takes over by itself.
 
 import QtQuick
 import QtQuick.Controls
@@ -76,9 +76,9 @@ Dialog {
             font.pixelSize: Config.fontSizeBody
             color: Colors.textPrimary
             text: root._linkCase
-                  ? qsTr("The GCS controls stopped reaching the drone, and the RC signal is still lost. It is flying its own failsafe: %1.")
+                  ? qsTr("The GCS controls stopped reaching the drone, and the RC signal is still lost. The drone's RC failsafe: %1.")
                         .arg(root.controller ? root.controller.failsafeAction : "")
-                  : qsTr("The remote's signal is lost. The drone is flying its own failsafe: %1.")
+                  : qsTr("The remote's signal is lost. The drone's RC failsafe: %1.")
                         .arg(root.controller ? root.controller.failsafeAction : "")
         }
         Text {
@@ -90,6 +90,26 @@ Dialog {
             text: qsTr("Now: %1 · GPS %2").arg(root.controller && root.controller.mode ? root.controller.mode : "—")
                   .arg(root.controller && root.controller.gpsGood ? qsTr("good")
                        : qsTr("NOT reliable (%1): limited mode is advised").arg(root.controller && root.controller.gpsReason ? root.controller.gpsReason : qsTr("no fix")))
+        }
+        // Lost during a mission: back to the plan, without the remote.
+        CustomButton {
+            objectName: "rcContinueMissionButton"
+            visible: !root.confirming && !!root.controller && root.controller.missionOffered
+            enabled: !!root.controller && root.controller.gpsGood
+            Layout.fillWidth: true
+            text: qsTr("Continue the mission")
+            onClicked: if (root.controller) root.controller.continueMission()
+        }
+        Text {
+            objectName: "rcContinueMissionNote"
+            visible: !root.confirming && !!root.controller && root.controller.missionOffered
+            Layout.fillWidth: true
+            wrapMode: Text.Wrap
+            font.pixelSize: Config.fontSizeSmall
+            color: root.controller && root.controller.gpsGood ? Colors.textSecondary : Colors.warning
+            text: root.controller && root.controller.gpsGood
+                  ? qsTr("The drone goes back to the plan (Auto) and flies it to its end without the remote. You can still fly from the GCS.")
+                  : qsTr("Not possible: the mission needs a good GPS.")
         }
         RowLayout {
             visible: !root.confirming

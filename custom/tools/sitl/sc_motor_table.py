@@ -39,6 +39,11 @@ from pymavlink import mavutil
 
 import sitl_common as c
 
+# The estimates need a pack selected for the flight (no default pack is
+# assumed); the app is offscreen here, so a debug-build hook selects it as
+# an operator would (PreflightPlugin, SKYWIN_SITL_PACK_SERIAL).
+os.environ["SKYWIN_SITL_PACK_SERIAL"] = "SITL-6S-20AH"
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 MODEL = os.path.join(HERE, "models", "skywin_m6215_6s.json")
 TABLE_ID = "m6215-320kv-msc22x7.8-6s"

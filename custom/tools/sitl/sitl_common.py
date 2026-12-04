@@ -232,6 +232,23 @@ class Run:
     # -- processes
 
     def start_sitl(self):
+        # A SITL left over from an earlier run on the same instance takes the
+        # same ports: the two collide (the new copter gets no GPS fix and never
+        # arms). Stop here with the PIDs to end instead.
+        busy = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        try:
+            in_use = busy.connect_ex(("127.0.0.1", self.ports["sitl"])) == 0
+        finally:
+            busy.close()
+        if in_use:
+            try:
+                pids = subprocess.run(["pgrep", "-f", "--", "-I ?%d( |$)" % self.instance], capture_output=True,
+                                      text=True).stdout.split()
+            except Exception:
+                pids = []
+            raise RuntimeError("SITL instance %d is already running (port %d in use), left over from an earlier "
+                               "run: stop it first with  kill %s" % (self.instance, self.ports["sitl"],
+                                                                    " ".join(pids) or "<its PIDs>"))
         sitl_dir = os.path.join(self.work, "sitl")
         os.makedirs(sitl_dir)
         cmd = [sys.executable, SIM_VEHICLE, "-v", self.vehicle, "-N", "--no-mavproxy",

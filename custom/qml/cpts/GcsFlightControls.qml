@@ -1,22 +1,18 @@
-// Phase 2 GCS failsafe: the controls while flying from the GCS (RC lost and
-// the pilot confirmed). A click is one step (about 1 m, 1 m up or down, 15
-// degrees: RcFailsafeController's measured pushes); press and hold to keep
-// moving, let go to stop: in Loiter the
-// drone then stops and holds its position and height; in limited mode
-// (AltHold) it levels and holds its height but drifts with the wind.
+// The on-screen controls while flying from the GCS. A click is one step
+// (about 1 m sideways or forward, 1 m up or down, 15 degrees of turn); hold
+// to keep moving; let go and the drone stops. In Loiter it then holds its
+// position, in limited mode (AltHold) only its height.
 //
-// Laid out like a Mode 2 remote: left = throttle (up/down) and yaw (turn),
-// right = pitch (forward/back) and roll (left/right). Keyboard: W/S or ↑/↓
-// pitch, A/D or ←/→ roll, Q/E yaw, R/F throttle. The sticks are sent again
-// every 200 ms; RcFailsafeController treats anything older than 600 ms as let
-// go, so a lost key-release cannot keep the drone moving.
+// Laid out like a Mode 2 remote: throttle and yaw on the left, pitch and roll
+// on the right. Keys: W/S or arrows up/down for pitch, A/D or left/right for
+// roll, Q/E yaw, R/F throttle. Held input is re-sent every 200 ms and the
+// controller drops anything older than 600 ms, so a lost key-release cannot
+// keep the drone moving.
 //
-// Step 6: a status line always shows the link (round trip, packets lost), GPS,
-// height, home and battery. A slow or lossy link turns it amber; no message
-// for 1 s ("stale") greys the controls out and the controller sends neutral.
-// If the GCS controls stop reaching the drone for RC_FS_TIMEOUT (1 s on this
-// aircraft) it flies its own RC failsafe (SITL step 6); the banner then offers
-// Loiter again.
+// The top line shows the link. Slow or lossy turns it amber; nothing for 1 s
+// greys the controls out while neutral is sent. If our controls stop
+// reaching the drone for RC_FS_TIMEOUT it flies its own failsafe again and
+// the RC-lost question comes back.
 
 import QtQuick
 import QtQuick.Controls
@@ -30,19 +26,12 @@ Rectangle {
 
     property var controller: (typeof RcFailsafe !== "undefined") ? RcFailsafe : null
     readonly property bool active: !!controller && controller.state === "gcsFlying"
+    /// Every text on the pad is this much larger than the app's standard sizes.
+    readonly property real fontScale: 1.05
     readonly property bool stale: !!controller && controller.linkQuality === "stale"
     readonly property bool slow: !!controller && controller.linkQuality === "bad"
     readonly property var telemetry: (typeof TelemetryProvider !== "undefined") ? TelemetryProvider : null
     readonly property var profile: (typeof VehicleProfileManager !== "undefined") ? VehicleProfileManager : null
-    // Battery: the GCS's own figures, the same as the Fly view's battery chip
-    // (BatteryStatusChip): the counted charge, then the live estimate, then the FC's %;
-    // time left from the motor table when linked, else the live estimate.
-    readonly property int _soc: profile && profile.displaySocPct >= 0 ? profile.displaySocPct
-                              : profile && profile.liveSOC >= 0 ? profile.liveSOC
-                              : telemetry && telemetry.batterySocPct >= 0 ? telemetry.batterySocPct : -1
-    readonly property var _pl: profile ? profile.powerLive : ({})
-    readonly property double _minLeft: !!_pl && _pl.active === true && _pl.armed ? _pl.timeLeftMin
-                                     : profile && profile.liveTimeMins >= 0 ? profile.liveTimeMins : -1
 
     visible: active
     implicitWidth: row.implicitWidth + 2 * Config.spacingMedium
@@ -137,7 +126,7 @@ Rectangle {
         Text {
             anchors.centerIn: parent
             text: hb.label
-            font.pixelSize: Config.fontSizeH3
+            font.pixelSize: Math.round(Config.fontSizeH3 * root.fontScale)
             font.bold: true
             color: (hb.held || hb.lit) ? Colors.textInverse : Colors.textPrimary
         }
@@ -158,7 +147,7 @@ Rectangle {
         Text {
             objectName: "gcsLinkStatus"
             Layout.alignment: Qt.AlignHCenter
-            font.pixelSize: Config.fontSizeSmall
+            font.pixelSize: Math.round(Config.fontSizeSmall * root.fontScale)
             font.bold: root.slow || root.stale
             color: root.stale ? Colors.error : root.slow ? Colors.warning : Colors.textPrimary
             text: {
@@ -172,29 +161,10 @@ Rectangle {
             }
         }
         Text {
-            objectName: "gcsFlightStatus"
-            Layout.alignment: Qt.AlignHCenter
-            font.pixelSize: Config.fontSizeSmall
-            color: Colors.textSecondary
-            text: {
-                var c = root.controller, t = root.telemetry
-                if (!c) return ""
-                // GPS: the fix and satellites, and the app's own judgement (GpsTrust)
-                var gps = t ? qsTr("GPS %1 sats").arg(t.gpsSatellites) : qsTr("GPS")
-                gps += c.gpsGood ? qsTr(" (good)") : qsTr(" (NOT reliable: %1)").arg(c.gpsReason || qsTr("no fix"))
-                var parts = [gps]
-                if (t) parts.push(qsTr("%1 m up").arg(Math.round(t.altitudeRelative)))
-                if (c.homeDistanceM >= 0) parts.push(qsTr("home %1 m %2").arg(Math.round(c.homeDistanceM)).arg(c.homeDirection))
-                if (root._soc >= 0) parts.push(qsTr("battery %1 %").arg(root._soc))
-                if (root._minLeft >= 0) parts.push(qsTr("%1 min left").arg(Math.round(root._minLeft)))
-                return parts.join(" · ")
-            }
-        }
-        Text {
             objectName: "gcsStaleNote"
             visible: root.stale
             Layout.alignment: Qt.AlignHCenter
-            font.pixelSize: Config.fontSizeBody
+            font.pixelSize: Math.round(Config.fontSizeBody * root.fontScale)
             font.bold: true
             color: Colors.error
             text: qsTr("NO MESSAGES FROM THE DRONE FOR %1 s · controls released")
@@ -207,7 +177,7 @@ Rectangle {
             Layout.maximumWidth: 560
             wrapMode: Text.Wrap
             horizontalAlignment: Text.AlignHCenter
-            font.pixelSize: Config.fontSizeSmall
+            font.pixelSize: Math.round(Config.fontSizeSmall * root.fontScale)
             color: Colors.error
             text: qsTr("If the GCS controls stop reaching the drone for %1 s it flies its own failsafe (%2). When the link is back, the GCS offers Loiter again.")
                   .arg(root.controller ? root.controller.rcFsTimeoutS.toFixed(1) : "1")
@@ -217,21 +187,58 @@ Rectangle {
             objectName: "gcsSlowNote"
             visible: root.slow
             Layout.alignment: Qt.AlignHCenter
-            font.pixelSize: Config.fontSizeSmall
+            font.pixelSize: Math.round(Config.fontSizeSmall * root.fontScale)
             font.bold: true
             color: Colors.warning
             text: qsTr("Slow or lossy link: presses reach the drone late. Use short presses and let go early.")
         }
 
+        // What a click does, as two short lists side by side.
         Text {
             objectName: "gcsHelpText"
+            visible: root.controller && root.controller.limited
             Layout.alignment: Qt.AlignHCenter
-            text: root.controller && root.controller.limited
-                  ? qsTr("LIMITED (AltHold): click = a short lean, it drifts on · let go = level, holds height")
-                  : qsTr("Click = one step (1 m · up/down 1 m · turn 15°) · hold = keep moving · let go = stop and hold")
-            font.pixelSize: Config.fontSizeSmall
+            text: qsTr("LIMITED (AltHold): no GPS hold, the drone drifts")
+            font.pixelSize: Math.round(Config.fontSizeSmall * root.fontScale)
             font.bold: true
-            color: root.controller && root.controller.limited ? Colors.warning : Colors.textPrimary
+            color: Colors.warning
+        }
+        RowLayout {
+            id: helpLegend
+            objectName: "gcsHelpLegend"
+            Layout.alignment: Qt.AlignHCenter
+            spacing: Config.spacingLarge * 2
+            readonly property bool _limited: !!root.controller && root.controller.limited
+            Repeater {
+                model: [
+                    { title: qsTr("One click"),
+                      lines: helpLegend._limited ? [qsTr("A short lean"), qsTr("Then it drifts on")]
+                                             : [qsTr("Forward, back, sideways: 1 m"), qsTr("Up or down: 1 m"), qsTr("Turn: 15°")] },
+                    { title: qsTr("Hold the button"),
+                      lines: helpLegend._limited ? [qsTr("Keeps leaning"), qsTr("Let go: levels, holds height")]
+                                             : [qsTr("Keeps moving"), qsTr("Let go: stops and holds")] }
+                ]
+                delegate: ColumnLayout {
+                    required property var modelData
+                    Layout.alignment: Qt.AlignTop
+                    spacing: 2
+                    Text {
+                        text: modelData.title
+                        font.pixelSize: Math.round(Config.fontSizeSmall * root.fontScale)
+                        font.bold: true
+                        color: Colors.textPrimary
+                    }
+                    Repeater {
+                        model: modelData.lines
+                        delegate: Text {
+                            required property string modelData
+                            text: "\u2022 " + modelData
+                            font.pixelSize: Math.round(Config.fontSizeSmall * root.fontScale)
+                            color: Colors.textSecondary
+                        }
+                    }
+                }
+            }
         }
 
         RowLayout {
@@ -241,7 +248,7 @@ Rectangle {
             // Left pad: throttle and yaw
             ColumnLayout {
                 spacing: 4
-                Text { Layout.alignment: Qt.AlignHCenter; text: qsTr("Height · turn"); font.pixelSize: Config.fontSizeSmall; color: Colors.textSecondary }
+                Text { Layout.alignment: Qt.AlignHCenter; text: qsTr("Height · turn"); font.pixelSize: Math.round(Config.fontSizeSmall * root.fontScale); color: Colors.textSecondary }
                 GridLayout {
                     columns: 3; rowSpacing: 4; columnSpacing: 4
                     Item { implicitWidth: 56; implicitHeight: 48 }
@@ -254,7 +261,7 @@ Rectangle {
                     HoldButton { id: bDown; objectName: "gcsDown"; label: "▼"; lit: root.kDown }
                     Item { implicitWidth: 56; implicitHeight: 48 }
                 }
-                Text { Layout.alignment: Qt.AlignHCenter; text: qsTr("R/F up/down · Q/E turn"); font.pixelSize: Config.fontSizeSmall; color: Colors.textMuted }
+                Text { Layout.alignment: Qt.AlignHCenter; text: qsTr("R/F up/down · Q/E turn"); font.pixelSize: Math.round(Config.fontSizeSmall * root.fontScale); color: Colors.textMuted }
             }
 
             // Middle: strength and status
@@ -262,7 +269,7 @@ Rectangle {
                 spacing: 4
                 Layout.preferredWidth: 170
                 // How hard a button pushes the stick: 50 % = half the drone's top speed and climb rate
-                Text { text: qsTr("Speed %1 %").arg(Math.round((root.controller ? root.controller.strength : 0.5) * 100)); font.pixelSize: Config.fontSizeSmall; color: Colors.textPrimary }
+                Text { text: qsTr("Speed %1 %").arg(Math.round((root.controller ? root.controller.strength : 0.5) * 100)); font.pixelSize: Math.round(Config.fontSizeSmall * root.fontScale); color: Colors.textPrimary }
                 Slider {
                     objectName: "gcsStrength"
                     Layout.fillWidth: true
@@ -273,7 +280,7 @@ Rectangle {
                 Text {
                     Layout.fillWidth: true
                     wrapMode: Text.Wrap
-                    font.pixelSize: Config.fontSizeSmall
+                    font.pixelSize: Math.round(Config.fontSizeSmall * root.fontScale)
                     color: Colors.textSecondary
                     text: qsTr("Now: %1").arg(root.controller && root.controller.mode ? root.controller.mode : "—")
                 }
@@ -282,7 +289,7 @@ Rectangle {
                     visible: !!root.controller && root.controller.reversed.length > 0
                     Layout.fillWidth: true
                     wrapMode: Text.Wrap
-                    font.pixelSize: Config.fontSizeSmall
+                    font.pixelSize: Math.round(Config.fontSizeSmall * root.fontScale)
                     color: Colors.textMuted
                     text: qsTr("Reversed on this aircraft (handled): %1").arg(root.controller ? root.controller.reversed.join(", ") : "")
                 }
@@ -291,7 +298,7 @@ Rectangle {
             // Right pad: pitch and roll
             ColumnLayout {
                 spacing: 4
-                Text { Layout.alignment: Qt.AlignHCenter; text: qsTr("Move"); font.pixelSize: Config.fontSizeSmall; color: Colors.textSecondary }
+                Text { Layout.alignment: Qt.AlignHCenter; text: qsTr("Move"); font.pixelSize: Math.round(Config.fontSizeSmall * root.fontScale); color: Colors.textSecondary }
                 GridLayout {
                     columns: 3; rowSpacing: 4; columnSpacing: 4
                     Item { implicitWidth: 56; implicitHeight: 48 }
@@ -304,7 +311,62 @@ Rectangle {
                     HoldButton { id: bBack; objectName: "gcsBack"; label: "▼"; lit: root.kBack }
                     Item { implicitWidth: 56; implicitHeight: 48 }
                 }
-                Text { Layout.alignment: Qt.AlignHCenter; text: qsTr("W/S or ↑/↓ · A/D or ←/→"); font.pixelSize: Config.fontSizeSmall; color: Colors.textMuted }
+                Text { Layout.alignment: Qt.AlignHCenter; text: qsTr("W/S or ↑/↓ · A/D or ←/→"); font.pixelSize: Math.round(Config.fontSizeSmall * root.fontScale); color: Colors.textMuted }
+            }
+        }
+
+        // Landing: here (a second click within 4 s confirms), or at a point
+        // picked on the map (good GPS). The controls keep being sent: in Land
+        // the pad nudges the position; stopping them would bring the RC
+        // failsafe back.
+        RowLayout {
+            objectName: "gcsLandRow"
+            Layout.alignment: Qt.AlignHCenter
+            spacing: Config.spacingMedium
+            readonly property string _landing: root.controller ? root.controller.landing : ""
+            property bool _confirmHere: false
+            Timer { id: confirmHereTimer; interval: 4000; onTriggered: parent._confirmHere = false }
+            CustomButton {
+                objectName: "gcsLandHere"
+                visible: parent._landing === ""
+                variant: parent._confirmHere ? "primary" : "normal"
+                text: parent._confirmHere ? qsTr("Confirm: land here") : qsTr("Land here")
+                font.pixelSize: Math.round(Config.fontSizeSmall * root.fontScale)
+                onClicked: {
+                    if (parent._confirmHere) {
+                        parent._confirmHere = false
+                        if (root.controller) root.controller.landHere()
+                    } else {
+                        parent._confirmHere = true
+                        confirmHereTimer.restart()
+                    }
+                    keyCatcher.forceActiveFocus()
+                }
+            }
+            CustomButton {
+                objectName: "gcsLandAt"
+                visible: parent._landing === ""
+                enabled: !!root.controller && root.controller.canLandAt
+                text: qsTr("Land at a point on the map…")
+                font.pixelSize: Math.round(Config.fontSizeSmall * root.fontScale)
+                onClicked: { if (root.controller) root.controller.landPicking = true; keyCatcher.forceActiveFocus() }
+            }
+            Text {
+                objectName: "gcsLandStatus"
+                visible: parent._landing !== ""
+                font.pixelSize: Math.round(Config.fontSizeSmall * root.fontScale)
+                font.bold: true
+                color: Colors.warning
+                text: parent._landing === "goingTo"
+                      ? qsTr("Flying to the landing point (%1 m)").arg(root.controller ? Math.round(root.controller.landDistanceM) : 0)
+                      : qsTr("Landing: the pad nudges it sideways")
+            }
+            CustomButton {
+                objectName: "gcsLandStop"
+                visible: parent._landing !== ""
+                text: qsTr("Stop landing")
+                font.pixelSize: Math.round(Config.fontSizeSmall * root.fontScale)
+                onClicked: { if (root.controller) root.controller.cancelLanding(); keyCatcher.forceActiveFocus() }
             }
         }
     }

@@ -555,7 +555,7 @@ public:
     double batteryEnergyConsumedWh() const { return _batteryEnergyWh; }
     double batteryCurrent() const { return _batteryCurrent; }
     double batteryCurrentAmps() const { return _batteryCurrentAmps; }
-    int batterySocPct() const { return _batterySocPct; }
+    virtual int batterySocPct() const { return _batterySocPct; }   ///< virtual: tests set the autopilot's own %
     double batteryCurrentSmoothAmps() const { return _batteryCurrentSmoothAmps; }
     bool batteryDataValid() const { return _batteryDataValid; }
 

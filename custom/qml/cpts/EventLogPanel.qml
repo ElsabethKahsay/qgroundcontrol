@@ -18,6 +18,7 @@ import QtQuick.Layouts
 import com.uav.preflight 1.0
 
 import QGroundControl.ScreenTools
+import QGroundControl.Controls
 
 Rectangle {
     id: root
@@ -26,6 +27,9 @@ Rectangle {
     property var vehicle: null
 
     signal closeRequested()
+    /// Pinned: a click elsewhere does not close the panel (only its ✕).
+    property bool pinned: false
+    onVisibleChanged: if (visible) pinned = false
 
     readonly property int kMaxEvents: 200
     // The panel's text: the app's small size, 10 % larger for reading at a glance.
@@ -164,6 +168,26 @@ Rectangle {
                 font.pixelSize: root._textSize
                 color: Colors.textSecondary
                 Layout.alignment: Qt.AlignVCenter
+            }
+                Item {
+                objectName: "eventsPin"
+                implicitWidth: root._textSize
+                implicitHeight: root._textSize
+                Layout.alignment: Qt.AlignVCenter
+                // Pinned: only the ✕ closes the panel; unpinned: a click elsewhere does too.
+                QGCColoredImage {
+                    anchors.fill: parent
+                    source: "/InstrumentValueIcons/pin.svg"
+                    sourceSize.height: height
+                    fillMode: Image.PreserveAspectFit
+                    color: root.pinned ? Colors.accentCyan : Colors.textSecondary
+                    rotation: root.pinned ? 0 : 45
+                }
+                MouseArea {
+                    anchors.fill: parent
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: root.pinned = !root.pinned
+                }
             }
             Text {
                 text: qsTr("\u2715")

@@ -50,6 +50,13 @@ class VehicleProfileManager : public QObject {
     /// battery flight-time estimate. Cleared by choosing a pack, by the disarm
     /// that ends a flight (bench test arms keep it) and by a vehicle change.
     Q_PROPERTY(bool batteryPackWaived READ batteryPackWaived NOTIFY currentBatteryChanged)
+    /// A battery pack is selected for this flight (the checklist's "Battery
+    /// pack" item). Without one there is no estimate at all: the charge shown
+    /// is the autopilot's own (as stock QGC), no time left, no RETURN NOW, no
+    /// mission estimate; no default pack is ever assumed (4 Dec 2026).
+    Q_PROPERTY(bool packEntered READ packEntered NOTIFY currentBatteryChanged)
+    /// Why there is no estimate ("" when a pack is entered), for the screens.
+    Q_PROPERTY(QString estimateOffWhy READ estimateOffWhy NOTIFY currentBatteryChanged)
     Q_PROPERTY(QString batteryPackWaivedBy READ batteryPackWaivedBy NOTIFY currentBatteryChanged)
     Q_PROPERTY(int currentFlightSessionId READ currentFlightSessionId NOTIFY currentVehicleChanged)
     Q_PROPERTY(double currentPayloadWeightKg READ currentPayloadWeightKg WRITE setPayloadWeightKg NOTIFY payloadWeightChanged)
@@ -177,6 +184,18 @@ public:
     QString currentVehicleHistoryJson() const { return m_currentVehicleHistoryJson; }
     QString currentBatterySerial() const { return m_batterySerial; }
     bool batteryPackWaived() const { return !m_packWaivedBy.isEmpty(); }
+    bool packEntered() const { return !m_batterySerial.isEmpty(); }
+    QString estimateOffWhy() const
+    {
+        if (packEntered())
+            return QString();
+        return batteryPackWaived()
+            ? QStringLiteral("Battery pack waived: the charge shown is the autopilot's own, no estimate")
+            : QStringLiteral("Battery pack not entered: the charge shown is the autopilot's own, no estimate");
+    }
+    /// The pack capacity the estimates may use: 0 when no pack is entered, so
+    /// the default pack (6S 1P 5000 mAh) never stands in for the real one.
+    double estimateCapacityAh() const { return packEntered() ? capacityAh() : 0.0; }
     QString batteryPackWaivedBy() const { return m_packWaivedBy; }
     int currentFlightSessionId() const { return m_flightSessionId; }
     /// Adopt / release the flight_sessions row opened by the arming-gate flow.

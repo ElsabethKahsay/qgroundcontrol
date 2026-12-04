@@ -108,7 +108,7 @@ Item {
     }
 
     // ═══════════════════════════════════════════════════════════════════
-    //  GCS FAILSAFE (Phase 2) — when the RC remote's signal is lost: the
+    //  GCS FAILSAFE: when the RC remote's signal is lost, the
     //  banner (top-centre, under the terrain banner when both show), the
     //  RC-lost dialog and the hand-over dialog with its waiver.
     //  RcFailsafeController decides; nothing is sent to the copter until
@@ -613,6 +613,7 @@ Item {
 
         BatteryStatusChip {
             id:                 batteryChip
+            objectName:         "batteryChip"
         }
 
         // Mission chip: the next waypoint, the time to it, the charge on
@@ -692,8 +693,8 @@ Item {
                     _root.openPreflightDialog()
                 } else if (action === "missionEstimate") {
                     flyMissionEstimateDialog.open()
-                } else if (action === "forceArm" || action === "rtl") {
-                    // Handled inside FlyQuickActions (RTL: its confirm dialog).
+                } else if (action === "forceArm") {
+                    // Handled inside FlyQuickActions.
                 } else {
                     _root.togglePanel(action)
                 }
@@ -717,10 +718,38 @@ Item {
         id:                     flyMissionEstimateDialog
         objectName:             "flyMissionEstimateDialog"
         parent:                 Overlay.overlay
+        pinnable:               true            // pin + ✕; unpinned, a press outside closes it
+    }
+
+    // ── A click elsewhere closes the left-side panels that are not pinned ──
+    // Behind the panels and the left button column (their z is
+    // zOrderWidgets + 1), so a press on them reaches them; a press anywhere
+    // else closes every open, unpinned panel (Flight time = battery detail,
+    // FC status, Events) and still goes on to whatever is underneath, so the
+    // same click works on the map too. Pinned panels close only with their ✕.
+    // The Mission button's dialog is a popup and closes the same way on its own.
+    MouseArea {
+        id:                     panelOutsideCatcher
+        objectName:             "panelOutsideCatcher"
+        anchors.fill:           parent
+        z:                      QGroundControl.zOrderWidgets + 0.5
+        readonly property bool _battery: batteryChip.detailOpen && !batteryChip.detailPinned
+        readonly property bool _fc:      _root._openPanel === "fcStatus" && !fcStatusPanel.pinned
+        readonly property bool _events:  _root._openPanel === "events" && !eventLogPanel.pinned
+        enabled:                _battery || _fc || _events
+        visible:                enabled
+        onPressed: (mouse) => {
+            if (_battery)
+                batteryChip.detailOpen = false
+            if (_fc || _events)
+                _root._openPanel = ""
+            mouse.accepted = false
+        }
     }
 
     FcStatusPanel {
         id:                     fcStatusPanel
+        objectName:             "fcStatusPanel"
         x:                      _qaLeftX
         y:                      leftActionsColumn.y + leftActionsColumn.height + ScreenTools.defaultFontPixelHeight * 0.6
         visiblePanel:           _root._openPanel === "fcStatus"
@@ -733,6 +762,7 @@ Item {
     // about 40 lines), so the messages read without scrolling sideways.
     EventLogPanel {
         id:                     eventLogPanel
+        objectName:             "eventLogPanel"
         vehicle:                _activeVehicle
         x:                      _qaLeftX
         y:                      leftActionsColumn.y + leftActionsColumn.height + ScreenTools.defaultFontPixelHeight * 0.6

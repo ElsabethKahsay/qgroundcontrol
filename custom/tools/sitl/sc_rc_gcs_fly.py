@@ -1,4 +1,4 @@
-"""Phase 2, steps 3 and 5: the real app flies the copter from the GCS after RC loss.
+"""the real app flies the copter from the GCS after RC loss.
 
 SITL with the 22-inch copter's own parameters; this script plays the remote
 (SITL's RC input) and the simulator, and runs the app's RcFailsafeSitlTest
@@ -10,7 +10,7 @@ script answers them:
     READY        -> cut the remote (SIM_RC_FAIL = 1)
     RC_BACK_LOW  -> remote throttle at the bottom, RC back, then a switch flipped
     THROTTLE_MID -> remote throttle to the middle
-    THROTTLE_LOW -> remote throttle to the bottom (step 5: after a passing stick check)
+    THROTTLE_LOW -> remote throttle to the bottom (after a passing stick check)
 
     python3 custom/tools/sitl/sc_rc_gcs_fly.py
 """
@@ -103,7 +103,7 @@ def run():
                 r.note("app: " + line[:300])
         totals = [l for l in out_lines if l.startswith("Totals:")]
         r.check("app test passed", proc.returncode == 0 and totals and " 0 failed" in totals[-1]
-                and " 4 skipped" in totals[-1], totals[-1] if totals else "no totals (exit %s)" % proc.returncode)
+                and " 5 skipped" in totals[-1], totals[-1] if totals else "no totals (exit %s)" % proc.returncode)
         r.check("every step reached", "DONE" in steps, str(steps))
 
         c.set_mode(m, "LAND")

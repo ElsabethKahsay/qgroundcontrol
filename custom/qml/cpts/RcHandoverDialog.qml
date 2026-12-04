@@ -1,10 +1,9 @@
-// Phase 2 GCS failsafe: the GCS is flying and the remote wants control back,
-// because its signal returned or its mode switch was flipped. The GCS keeps
-// the sticks until the pilot checks the remote's throttle (step 5: the GCS
-// gives the remote only the throttle for a moment and reads it), ticks the
-// waiver and hands over; then it watches
-// for 3 s and takes control back if the remote's throttle is far from the
-// middle or the drone drops. See RcFailsafeController / PHASE2_PLAN.md.
+// The GCS is flying and the remote wants control back: its signal returned or
+// its mode switch was flipped. The GCS keeps the sticks until the pilot checks
+// the remote's throttle (the remote gets only the throttle for a moment while
+// the GCS reads it), ticks the waiver and hands over. For 3 s after that the
+// GCS watches and takes control back if the throttle is far from the middle
+// or the drone drops.
 
 import QtQuick
 import QtQuick.Controls

@@ -875,6 +875,20 @@ void PreflightPlugin::_onActiveVehicleChanged(Vehicle *vehicle)
     // the swap), so the operator selects the pack again.
     if (_vehicleProfileManager && !_vehicleProfileManager->currentBatterySerial().isEmpty())
         _vehicleProfileManager->setBatterySerial(QString());
+#ifdef QT_DEBUG
+    // SITL scenarios only (debug builds): the app runs offscreen there and no
+    // operator can pick the pack in the checklist, which the battery and
+    // mission estimates now require. SKYWIN_SITL_PACK_SERIAL selects that
+    // pack, as an operator would; it is logged. Never in a release build.
+    {
+        const QString sitlPack = qEnvironmentVariable("SKYWIN_SITL_PACK_SERIAL");
+        if (vehicle && _vehicleProfileManager && !sitlPack.isEmpty()) {
+            qWarning().noquote() << "SITL test: battery pack" << sitlPack
+                                 << "selected from SKYWIN_SITL_PACK_SERIAL (debug builds only)";
+            _vehicleProfileManager->setBatterySerial(sitlPack, QStringLiteral("SITL test pack"));
+        }
+    }
+#endif
     if (vehicle) {
         _setupForVehicle(vehicle);
     } else {

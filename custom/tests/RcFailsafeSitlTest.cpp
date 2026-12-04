@@ -1,40 +1,46 @@
-// Phase 2 GCS failsafe, end to end: the real app (plugin, controller, Vehicle,
-// MAVLink) flies the 22-inch copter in ArduPilot's SITL after its RC is cut.
+// GCS failsafe end to end: the real app (plugin, controller, Vehicle, MAVLink)
+// against ArduCopter's simulator, with the 22-inch copter's parameters.
 //
-// Runs only from custom/tools/sitl/sc_rc_gcs_fly.py, which starts SITL with
-// the copter's parameters, plays the remote, and answers this test's
-// "SITLTEST <step>" lines on stdout:
-//   READY          -> cut the remote (SIM_RC_FAIL = 1)
-//   RC_BACK_LOW    -> remote throttle at the bottom, then RC back (SIM_RC_FAIL = 0),
-//                     then the remote's pilot flips a switch (channel 6) to ask
-//   THROTTLE_MID   -> remote throttle to the middle
-//   THROTTLE_LOW   -> remote throttle to the bottom (after a passing check)
-// Without SKYWIN_SITL_GCS_PORT it skips (the normal suite never reaches SITL).
+// Each scenario is started by its own script in custom/tools/sitl, which runs
+// SITL, plays the remote and answers the "SITLTEST <step>" lines this test
+// prints. SKYWIN_SITL_SCENARIO picks the scenario; the others skip, and the
+// whole class skips without SKYWIN_SITL_GCS_PORT, so the normal unit run
+// never needs SITL.
 //
-// Step 4, limited mode (SKYWIN_SITL_SCENARIO=limited, from
-// custom/tools/sitl/sc_rc_limited.py):
-//   READY   -> cut the remote
-//   GPS_OFF -> SIM_GPS1_ENABLE = 0 (twice: once left unanswered, once answered at once)
-//   GPS_ON  -> SIM_GPS1_ENABLE = 1
+//   fly (sc_rc_gcs_fly.py): fly from the GCS, the remote asks, the stick
+//   check, the watch, the hand-over
+//     READY          cut the remote (SIM_RC_FAIL = 1)
+//     RC_BACK_LOW    remote throttle at the bottom, RC back, then the remote's
+//                    pilot flips a switch (channel 6) to ask for control
+//     THROTTLE_MID   remote throttle to the middle
+//     THROTTLE_LOW   remote throttle to the bottom (after a passing check)
 //
-// Step 6, the link (SKYWIN_SITL_SCENARIO=link, custom/tools/sitl/sc_rc_link.py):
-//   READY           -> cut the remote
-//   SLOW            -> the relay delays 0.4 s each way and drops 10 %
-//   FAST            -> the relay back to normal
-//   BLACKOUT_BRIEF  -> nothing either way for 0.8 s
-//   BLACKOUT_SHORT  -> nothing either way for 2 s
-//   BLACKOUT_LONG   -> nothing either way for 7 s
+//   limited (sc_rc_limited.py): the GPS goes and comes back
+//     READY          cut the remote
+//     GPS_OFF        SIM_GPS1_ENABLE = 0 (twice: answered late, then at once)
+//     GPS_ON         SIM_GPS1_ENABLE = 1
 //
-// Step 7, the remaining paths (SKYWIN_SITL_SCENARIO=paths, sc_rc_paths.py):
-//   READY             -> cut the remote
-//   SWITCH_RTL        -> remote back, then its mode switch (channel 7) to RTL
-//   SWITCH_LOITER     -> its mode switch back to Loiter
-//   CUT_AGAIN         -> cut the remote again
-// and (SKYWIN_SITL_SCENARIO=adverse, sc_rc_adverse.py) everything at once:
-//   SLOW              -> the relay delays 0.4 s each way and drops 10 %
-//   GPS_OFF           -> SIM_GPS1_ENABLE = 0
-//   READY             -> cut the remote
-// Each SITL script runs its own scenario; the others skip.
+//   link (sc_rc_link.py): slow, lossy and cut links
+//     READY          cut the remote
+//     SLOW           the relay delays 0.4 s each way and drops 10 %
+//     FAST           the relay back to normal
+//     BLACKOUT_BRIEF nothing either way for 0.8 s
+//     BLACKOUT_SHORT nothing either way for 2 s
+//     BLACKOUT_LONG  nothing either way for 7 s
+//
+//   paths (sc_rc_paths.py): let the failsafe continue, the mode switch, give back
+//     READY          cut the remote
+//     SWITCH_RTL     remote back, then its mode switch (channel 7) to RTL
+//     SWITCH_LOITER  its mode switch back to Loiter
+//     CUT_AGAIN      cut the remote again
+//
+//   adverse (sc_rc_adverse.py): everything at once
+//     SLOW           as above
+//     GPS_OFF        as above
+//     READY          cut the remote
+//
+//   land (sc_rc_land.py): fly from the GCS, then land at a point 60 m east
+//     READY          cut the remote
 //
 // This test is the pilot: it calls what the dialogs' buttons call.
 
@@ -93,6 +99,7 @@ private slots:
     void testLinkDelayStaleAndLost();
     void testEveryOtherPath();
     void testEverythingAtOnce();
+    void testLandAtAPointFromTheGcs();
 
 private:
     /// Fly down with the GCS controls only until the copter lands and disarms.
@@ -278,7 +285,7 @@ void RcFailsafeSitlTest::testFlyFromTheGcsAfterRcLoss()
     QCOMPARE(b->flightMode(), QStringLiteral("Loiter"));
     QVERIFY2(qAbs(b->altitudeRelative() - a1) < 1.0, "height not held after RC returned");
 
-    // ---- Step 5: the stick check reads the low throttle; the hand-over is refused
+    // ---- The stick check reads the low throttle; the hand-over is refused
     auto check = [c, b](double &dropM) {
         const double a = b->altitudeRelative();
         QElapsedTimer e;
@@ -333,7 +340,7 @@ void RcFailsafeSitlTest::testFlyFromTheGcsAfterRcLoss()
     say("DONE");
 }
 
-// ---- Step 4: limited mode when the GPS goes, and Loiter when it is back
+// ---- Limited mode when the GPS goes, and Loiter when it is back
 void RcFailsafeSitlTest::testLimitedModeWhenTheGpsGoes()
 {
     RcFailsafeController *c = nullptr;
@@ -417,7 +424,7 @@ void RcFailsafeSitlTest::testLimitedModeWhenTheGpsGoes()
     say("DONE");
 }
 
-// ---- Step 6: the link: measured, slow, stale (controls released), lost (the copter's failsafe)
+// ---- The link: measured, slow, stale (controls released), lost (the copter's failsafe)
 void RcFailsafeSitlTest::testLinkDelayStaleAndLost()
 {
     RcFailsafeController *c = nullptr;
@@ -507,7 +514,7 @@ void RcFailsafeSitlTest::testLinkDelayStaleAndLost()
     say("DONE");
 }
 
-// ---- Step 7: let the failsafe continue then fly; the remote's mode switch
+// ---- Let the failsafe continue, then fly; the remote's mode switch
 // (keep control, then hand over); give back to the failsafe; land with the
 // GCS controls only
 void RcFailsafeSitlTest::testEveryOtherPath()
@@ -599,7 +606,7 @@ void RcFailsafeSitlTest::testEveryOtherPath()
     say("DONE");
 }
 
-// ---- Step 7: a slow, lossy link and a bad GPS, then RC cut: limited mode by
+// ---- A slow, lossy link and a bad GPS, then RC cut: limited mode by
 // default, flown and landed with the GCS controls only
 void RcFailsafeSitlTest::testEverythingAtOnce()
 {
@@ -646,5 +653,57 @@ void RcFailsafeSitlTest::testEverythingAtOnce()
 }
 
 UT_REGISTER_TEST(RcFailsafeSitlTest)
+
+// The GCS flies after the RC is lost, then lands at a point 60 m east picked
+// "on the map": Guided there at the same height, LAND on arrival, disarmed
+// within 3 m of it; the controls keep going so the RC failsafe never comes
+// back (no RTL on the way).
+void RcFailsafeSitlTest::testLandAtAPointFromTheGcs()
+{
+    RcFailsafeController *c = nullptr;
+    TelemetryBridge *b = nullptr;
+    bool run = false;
+    connectToSitl("land", c, b, run);
+    if (QTest::currentTestFailed())
+        return;
+    if (!run)
+        QSKIP("SITL only: run custom/tools/sitl/sc_rc_land.py");
+
+    say("READY");
+    QVERIFY2(waitFor([c]() { return c->state() == QStringLiteral("rcLost"); }, 20000), "RC loss not seen");
+    c->takeControl(false);
+    QVERIFY2(waitFor([b]() { return b->flightMode() == QStringLiteral("Loiter"); }, 10000), qPrintable(b->flightMode()));
+    QVERIFY(waitFor([b]() { return b->groundSpeed() < 0.5; }, 20000));
+    QVERIFY2(c->canLandAt(), "no point can be picked (GPS or position)");
+
+    const double lat0 = b->gpsLatitude(), lon0 = b->gpsLongitude();
+    const double tLat = lat0, tLon = lon0 + 60.0 / (111320.0 * qCos(qDegreesToRadians(lat0)));
+    QVERIFY(qAbs(c->distanceToM(tLat, tLon) - 60.0) < 2.0);
+    c->landAt(tLat, tLon);
+    QCOMPARE(c->landing(), QStringLiteral("goingTo"));
+
+    QStringList modes;
+    auto watch = [&modes, b]() {
+        if (modes.isEmpty() || modes.last() != b->flightMode())
+            modes << b->flightMode();
+    };
+    QVERIFY2(waitFor([&]() { watch(); return b->flightMode() == QStringLiteral("Guided"); }, 10000),
+             qPrintable(modes.join(QStringLiteral(" > "))));
+    QVERIFY2(waitFor([&]() { watch(); return b->flightMode() == QStringLiteral("Land"); }, 90000),
+             qPrintable(QStringLiteral("no Land: %1, %2 m to go").arg(modes.join(QStringLiteral(" > "))).arg(c->landDistanceM())));
+    const QPointF atLand = ne(tLat, tLon, b->gpsLatitude(), b->gpsLongitude());
+    qInfo() << "Land started" << std::hypot(atLand.x(), atLand.y()) << "m from the point";
+    QCOMPARE(c->landing(), QStringLiteral("landing"));
+    QVERIFY2(waitFor([&]() { watch(); return !b->armed(); }, 180000), qPrintable(modes.join(QStringLiteral(" > "))));
+    const QPointF off = ne(tLat, tLon, b->gpsLatitude(), b->gpsLongitude());
+    const double offM = std::hypot(off.x(), off.y());
+    qInfo() << "landed" << offM << "m from the point; modes" << modes;
+    QVERIFY2(offM < 3.0, qPrintable(QStringLiteral("landed %1 m from the point").arg(offM)));
+    QVERIFY2(!modes.contains(QStringLiteral("RTL")), qPrintable(modes.join(QStringLiteral(" > "))));
+    QVERIFY(waitFor([c]() { return c->state() == QStringLiteral("normal"); }, 5000));
+    QCOMPARE(c->landMessage(), QStringLiteral("Landed."));
+    QCOMPARE(c->landing(), QString());
+    say("DONE");
+}
 
 #include "RcFailsafeSitlTest.moc"

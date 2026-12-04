@@ -1,4 +1,4 @@
-"""Phase 2: how far one timed push of a GCS control moves the 22-inch copter.
+"""how far one timed push of a GCS control moves the 22-inch copter.
 
 For "one click = one step" on the GCS control pad (1 m sideways/forward,
 1 m up/down, 15 degrees of turn): the step is a push of the stick at a fixed

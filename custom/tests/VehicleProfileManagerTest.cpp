@@ -51,6 +51,7 @@ private slots:
     void testLiveSOCDefault();
     void testDisplaySocPropertyExists();
     void testDisplaySocUsesGcsCount();
+    void testNoPackNoEstimate();
     void testCountedChargeStopsAtEmpty();
     void testChargeUnknownAfterJoin();
     void testLowVoltageOverrulesTheCount();
@@ -253,6 +254,45 @@ void VehicleProfileManagerTest::testDisplaySocUsesGcsCount()
     QCOMPARE(VehicleProfileManager::displaySocPctFor(false, false, true, true, -1.0, 100, 55.0), 100);  // no estimate
     QCOMPARE(VehicleProfileManager::displaySocPctFor(true, false, true, true, -1.0, 100, -1.0), 100);  // no voltage
     QCOMPARE(VehicleProfileManager::displaySocPctFor(true, true, true, true, 82.0, 100, 55.0), 82);    // armed: count
+}
+
+// No pack entered (4 Dec 2026): no estimate at all. The charge shown is the
+// autopilot's own % (as stock QGC), never one worked out from the default
+// pack (6S 1P 5000 mAh); no time left, no mission estimate, no pre-flight
+// figure; the reason is there for the screens.
+void VehicleProfileManagerTest::testNoPackNoEstimate()
+{
+    VehicleProfileManager vpm;
+    MockTelemetryBridge bridge;
+    bridge.setConnected(true);
+    bridge.setBatteryVoltage(24.4);              // a resting voltage the default pack would turn into a %
+    bridge.setBatterySocPct(97);                 // the autopilot's own
+    vpm.setTelemetryBridge(&bridge);
+
+    QVERIFY(!vpm.packEntered());
+    QCOMPARE(vpm.estimateCapacityAh(), 0.0);
+    QVERIFY(vpm.capacityAh() > 0.0);             // the default still exists, but is not used
+    QCOMPARE(vpm.displaySocPct(), 97);           // exactly the autopilot's figure
+    QVERIFY(!vpm.displaySocFromCount());
+    QVERIFY(vpm.estimateOffWhy().contains(QStringLiteral("not entered")));
+    QVERIFY(vpm.estimateOffWhy().contains(QStringLiteral("autopilot's own")));
+    const QVariantMap est = vpm.missionEstimate();
+    QCOMPARE(est.value(QStringLiteral("ready")).toBool(), false);
+    // (PowerModel's pre-flight figure and the time left use estimateCapacityAh(): 0 here.)
+    QCOMPARE(vpm.liveTimeMins(), -1.0);
+
+    // Waived: the same, said differently.
+    QVERIFY(vpm.waiveBatteryPack(QStringLiteral("Abebe")));
+    QVERIFY(!vpm.packEntered());
+    QCOMPARE(vpm.displaySocPct(), 97);
+    QVERIFY(vpm.estimateOffWhy().contains(QStringLiteral("waived")));
+
+    // A pack selected: the estimate may use its capacity again.
+    vpm.setBatteryParallelCells(8);
+    vpm.setBatterySerial(QStringLiteral("PACK-A"), QStringLiteral("Pack A"));
+    QVERIFY(vpm.packEntered());
+    QCOMPARE(vpm.estimateCapacityAh(), vpm.capacityAh());
+    QVERIFY(vpm.estimateOffWhy().isEmpty());
 }
 
 // Flown past what the GCS believes is in the pack, the counted charge is 0 %,
@@ -964,6 +1004,7 @@ void VehicleProfileManagerTest::testNoMissionGpsPoorFromEstimate()
     _connectMockLink(MAV_AUTOPILOT_ARDUPILOTMEGA);
     QVERIFY(_vehicle);
     VehicleProfileManager vpm;
+    vpm.setBatterySerial(QStringLiteral("TEST-PACK"), QStringLiteral("Test pack"));   // a pack entered: the estimate runs
     TelemetryBridge bridge;
     vpm.setTelemetryBridge(&bridge);
     bridge.setVehicle(_vehicle);   // connected: resolves UID, kind and table link
@@ -1008,6 +1049,7 @@ void VehicleProfileManagerTest::testHomeWithOneZeroCoordinateIsUnknown()
     _connectMockLink(MAV_AUTOPILOT_ARDUPILOTMEGA);
     QVERIFY(_vehicle);
     VehicleProfileManager vpm;
+    vpm.setBatterySerial(QStringLiteral("TEST-PACK"), QStringLiteral("Test pack"));   // a pack entered: the estimate runs
     TelemetryBridge bridge;
     vpm.setTelemetryBridge(&bridge);
     bridge.setVehicle(_vehicle);
@@ -1068,6 +1110,7 @@ void VehicleProfileManagerTest::testMissionChargeUsesThisTick()
     _connectMockLink(MAV_AUTOPILOT_ARDUPILOTMEGA);
     QVERIFY(_vehicle);
     VehicleProfileManager vpm;
+    vpm.setBatterySerial(QStringLiteral("TEST-PACK"), QStringLiteral("Test pack"));   // a pack entered: the estimate runs
     MockTelemetryBridge bridge;
     vpm.setTelemetryBridge(&bridge);
     bridge.setVehicle(_vehicle);
@@ -1144,6 +1187,7 @@ void VehicleProfileManagerTest::testMissionReturnNowHeldUntilHover()
     _connectMockLink(MAV_AUTOPILOT_ARDUPILOTMEGA);
     QVERIFY(_vehicle);
     VehicleProfileManager vpm;
+    vpm.setBatterySerial(QStringLiteral("TEST-PACK"), QStringLiteral("Test pack"));   // a pack entered: the estimate runs
     MockTelemetryBridge bridge;
     vpm.setTelemetryBridge(&bridge);
     bridge.setVehicle(_vehicle);

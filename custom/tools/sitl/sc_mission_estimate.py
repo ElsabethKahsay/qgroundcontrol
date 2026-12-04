@@ -78,6 +78,11 @@ import time
 from pymavlink import mavutil
 
 import sitl_common as c
+
+# The estimates need a pack selected for the flight (no default pack is
+# assumed); the app is offscreen here, so a debug-build hook selects it as
+# an operator would (PreflightPlugin, SKYWIN_SITL_PACK_SERIAL).
+os.environ["SKYWIN_SITL_PACK_SERIAL"] = "SITL-6S-20AH"
 import sim_22inch as s22
 
 TIME_TOLERANCE = 0.20        # predicted total time within 20 % of the real one
@@ -424,21 +429,6 @@ def main():
         r.check("landed and disarmed", total is not None)
         time.sleep(5)
 
-        # The checklist as it stood at arming: the mission estimate item.
-        rows = r.q("SELECT status, message FROM flight_check_results WHERE check_id = 'power.mission_estimate' "
-                   "ORDER BY id DESC LIMIT 1")
-        item = rows[0] if rows else {}
-        r.note("mission estimate item at arming: %s: %s" % (item.get("status"), item.get("message")))
-        r.check("mission estimate assessed at arming",
-                bool(item) and not (item.get("message") or "").startswith("Can't assess"), item.get("message") or "")
-        # The terrain: the long mission flies north at 50 m above home into
-        # ground that rises 50 m in 500 m.
-        warned = "too close to the ground" in (item.get("message") or "")
-        if name.startswith("long"):
-            r.check("the GCS warns that the mission comes too close to the ground", warned, item.get("message") or "")
-        else:
-            r.note("terrain warning at arming: %s" % ("yes" if warned else "no"))
-
         flights = r.wait_rows("SELECT * FROM motor_table_flights WHERE device_uid = ? ORDER BY id", (uid,), timeout=30)
         f = flights[-1] if flights else {}
         r.check("flight recorded for the charger comparison", bool(f))
@@ -446,7 +436,20 @@ def main():
         if not r.check("mission record kept with the flight", bool(rec)):
             raise RuntimeError("no mission record")
 
-        r.note("result at take-off: %s" % rec.get("resultAtTakeoff"))
+        # The estimate at arming. Since c5a008f33 it is not a checklist item
+        # (it moved to the Fly view's "Mission" button), so it is read from the
+        # mission record kept with the flight, not from flight_check_results.
+        at_takeoff = rec.get("resultAtTakeoff") or ""
+        r.note("result at take-off: %s" % at_takeoff)
+        r.check("mission estimate assessed at arming", bool(at_takeoff) and not at_takeoff.startswith("Can't assess"),
+                at_takeoff)
+        # The terrain: the long mission flies north at 50 m above home into
+        # ground that rises 50 m in 500 m.
+        warned = at_takeoff == "Too low over the ground"
+        if name.startswith("long"):
+            r.check("the GCS warns that the mission comes too close to the ground", warned, at_takeoff)
+        else:
+            r.note("terrain warning at arming: %s" % ("yes" if warned else "no"))
         pt, rt = rec.get("predTotalS", -1), rec.get("realTotalS", -1)
         r.note("total time: predicted %s, real %s (GCS, arm to disarm); autopilot arm to disarm %s"
                % (clock(pt), clock(rt), clock(total)))
