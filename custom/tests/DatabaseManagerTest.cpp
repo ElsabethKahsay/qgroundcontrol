@@ -364,8 +364,6 @@ bool seedVehicleDependents(const QString &key, const QString &fingerprint)
         && run(QStringLiteral("INSERT INTO vehicle_config (fingerprint, config_json) VALUES ('%1', '{}')").arg(fingerprint))
         && run(QStringLiteral("INSERT INTO flights (mode, started_at, device_uid) VALUES ('Flight', '%2', '%1')").arg(key, ts))
         && run(QStringLiteral("INSERT INTO connection_sessions (device_uid, opened_at) VALUES ('%1', '%2')").arg(key, ts))
-        && run(QStringLiteral("INSERT INTO power_types (frame, prop_diameter_in, prop_pitch_in, cells, created_at) VALUES ('quad', 10, 5, 6, '%1')").arg(ts))
-        && run(QStringLiteral("INSERT INTO vehicle_power_type (device_uid, power_type_id, linked_at) SELECT '%1', id, '%2' FROM power_types LIMIT 1").arg(key, ts))
         && run(QStringLiteral("INSERT INTO vehicle_motor_table (device_uid, table_id, linked_at) VALUES ('%1', 't1', '%2')").arg(key, ts))
         && run(QStringLiteral("INSERT INTO motor_table_flights (device_uid, table_id, started_at, ended_at, gcs_ah) VALUES ('%1', 't1', '%2', '%2', 1.0)").arg(key, ts))
         && run(QStringLiteral("INSERT INTO compliance_logs (log_id, vehicle_id, vehicle_type, checklist_json) VALUES ('log-%1', '%1', 'quad', '{}')").arg(key));
@@ -2529,9 +2527,9 @@ void DatabaseManagerTest::testRecoveredFormRowEndsAtLastEvent()
     db.reset();
 }
 
-// A database written before version 25 gains the (no longer used)
-// power-type tables and flight columns when it is opened, and then the
-// motor-table link (v26): every migration still runs in order.
+// A database written before version 25 runs every step in order: v25 adds
+// the power-type tables and flight columns, v26 the motor-table link, and v30
+// removes what v25 added.
 void DatabaseManagerTest::testUpgradeFromV24()
 {
     DatabaseManager &db = DatabaseManager::instance();
@@ -2548,12 +2546,6 @@ void DatabaseManagerTest::testUpgradeFromV24()
         QVERIFY(raw.open());
         QSqlQuery q(raw);
         QVERIFY(q.exec(QStringLiteral("DROP TABLE vehicle_motor_table")));
-        QVERIFY(q.exec(QStringLiteral("DROP TABLE vehicle_power_type")));
-        QVERIFY(q.exec(QStringLiteral("DROP TABLE power_types")));
-        QVERIFY(q.exec(QStringLiteral("DROP INDEX idx_flight_sessions_power_type")));
-        for (const char *col : { "power_type_id", "hover_min_empty", "charger_mah", "learning_state" })
-            QVERIFY2(q.exec(QStringLiteral("ALTER TABLE flight_sessions DROP COLUMN %1").arg(QLatin1String(col))),
-                     qPrintable(q.lastError().text()));
         QVERIFY(q.exec(QStringLiteral("DELETE FROM schema_version WHERE version >= 25")));
         raw.close();
     }
@@ -2563,13 +2555,15 @@ void DatabaseManagerTest::testUpgradeFromV24()
     QCOMPARE(db.storedSchemaVersion(), db.schemaVersion());
     QVERIFY(db.linkVehicleMotorTable(QStringLiteral("UID-V24"), QStringLiteral("m6215-320kv-msc22x7.8-6s")));
     QSqlQuery cols(QSqlDatabase::database());
-    QVERIFY(cols.exec(QStringLiteral("SELECT COUNT(*) FROM power_types")));
+    QVERIFY(!QSqlDatabase::database().tables().contains(QStringLiteral("power_types")));
+    QVERIFY(!QSqlDatabase::database().tables().contains(QStringLiteral("vehicle_power_type")));
     QVERIFY(cols.exec(QStringLiteral("PRAGMA table_info(flight_sessions)")));
     QStringList names;
     while (cols.next())
         names << cols.value(1).toString();
     for (const char *col : { "power_type_id", "hover_min_empty", "charger_mah", "learning_state" })
-        QVERIFY2(names.contains(QLatin1String(col)), col);
+        QVERIFY2(!names.contains(QLatin1String(col)), col);
+    QVERIFY(names.contains(QStringLiteral("history_flight_id")));
 
     QFile::remove(path + QStringLiteral(".v0.bak"));
     QFile::remove(path + QStringLiteral(".v24.bak"));
@@ -2899,7 +2893,7 @@ void DatabaseManagerTest::testVehicleReKeyMovesDependentsAndSettings()
     // Every vehicle-keyed table followed the key; nothing is left on the old one.
     const QStringList byUid{QStringLiteral("flight_sessions"), QStringLiteral("check_results"),
                             QStringLiteral("flights"), QStringLiteral("connection_sessions"),
-                            QStringLiteral("vehicle_power_type"), QStringLiteral("vehicle_motor_table"),
+                            QStringLiteral("vehicle_motor_table"),
                             QStringLiteral("motor_table_flights")};
     for (const QString &t : byUid) {
         QVERIFY2(countRows(QStringLiteral("SELECT COUNT(*) AS n FROM %1 WHERE device_uid='%2'").arg(t, newUid)) == 1,
@@ -3122,7 +3116,7 @@ void DatabaseManagerTest::testVehicleDeleteRefusedWhileItHasHistory()
 }
 
 // A copter with no recorded history is deleted with its setup: its table
-// link, learning, power type, config and per-copter settings go with it.
+// link, learning, config and per-copter settings go with it.
 void DatabaseManagerTest::testVehicleDeleteRemovesSetupWhenNoHistory()
 {
     DatabaseManager &db = DatabaseManager::instance();
@@ -3139,8 +3133,6 @@ void DatabaseManagerTest::testVehicleDeleteRemovesSetupWhenNoHistory()
     QSqlQuery q(QSqlDatabase::database());
     const QString ts = QStringLiteral("2026-01-01T00:00:00Z");
     QVERIFY(q.exec(QStringLiteral("INSERT INTO vehicle_config (fingerprint, config_json) VALUES ('%1', '{}')").arg(fp)));
-    QVERIFY(q.exec(QStringLiteral("INSERT INTO power_types (frame, prop_diameter_in, prop_pitch_in, cells, created_at) VALUES ('quad', 10, 5, 6, '%1')").arg(ts)));
-    QVERIFY(q.exec(QStringLiteral("INSERT INTO vehicle_power_type (device_uid, power_type_id, linked_at) SELECT '%1', id, '%2' FROM power_types LIMIT 1").arg(key, ts)));
     QVERIFY(q.exec(QStringLiteral("INSERT INTO vehicle_motor_table (device_uid, table_id, linked_at) VALUES ('%1', 't1', '%2')").arg(key, ts)));
     QVERIFY(q.exec(QStringLiteral("INSERT INTO motor_table_flights (device_uid, table_id, started_at, ended_at, gcs_ah) VALUES ('%1', 't1', '%2', '%2', 1.0)").arg(key, ts)));
     clearVehicleSettings(key);
@@ -3149,8 +3141,7 @@ void DatabaseManagerTest::testVehicleDeleteRemovesSetupWhenNoHistory()
     QVERIFY2(db.deleteVehicle(key), qPrintable(db.vehicleDeleteError()));
 
     QCOMPARE(countRows(QStringLiteral("SELECT COUNT(*) AS n FROM vehicles WHERE device_uid='%1'").arg(key)), 0);
-    for (const QString &t : {QStringLiteral("vehicle_power_type"), QStringLiteral("vehicle_motor_table"),
-                             QStringLiteral("motor_table_flights")})
+    for (const QString &t : {QStringLiteral("vehicle_motor_table"), QStringLiteral("motor_table_flights")})
         QVERIFY2(countRows(QStringLiteral("SELECT COUNT(*) AS n FROM %1 WHERE device_uid='%2'").arg(t, key)) == 0,
                  qPrintable(t));
     QCOMPARE(countRows(QStringLiteral("SELECT COUNT(*) AS n FROM vehicle_config WHERE fingerprint='%1'").arg(fp)), 0);

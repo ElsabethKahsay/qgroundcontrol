@@ -380,7 +380,11 @@ bool DatabaseManager::initialize(const QString &dbPath)
 //       power-type model learns from (hover/cruise minutes with and without
 //       payload, FC mAh and current, throttle, cell volts at arm, telemetry
 //       coverage, time at target, the charger number and its learning state)
-static const int kLatestSchemaVersion = 29;
+//  26-28 - motor tables: vehicle_motor_table (which table, learned hover
+//          thrust) and motor_table_flights (one learning row per flight)
+//  29 - motor_table_flights.mission_json: estimate against the real flight
+//  30 - drops what v25 added: the motor tables replaced the power-type model
+static const int kLatestSchemaVersion = 30;
 
 bool DatabaseManager::createTables()
 {
@@ -1962,6 +1966,33 @@ bool DatabaseManager::migrateSchema()
                 q.exec("ALTER TABLE motor_table_flights ADD COLUMN mission_json TEXT");
             break;
         }
+        case 30: {
+            // v30: the power-type model (v25) was replaced by the motor tables
+            // (v26-28) and nothing reads or writes it any more. Its two tables
+            // go, and so do the columns it added to flight_sessions. The index
+            // must go before its column; the link table before the one it
+            // points at.
+            q.exec("DROP INDEX IF EXISTS idx_flight_sessions_power_type");
+            q.exec("DROP TABLE IF EXISTS vehicle_power_type");
+            q.exec("DROP TABLE IF EXISTS power_types");
+            QSet<QString> have;
+            QSqlQuery pragma(m_db);
+            pragma.exec(QStringLiteral("PRAGMA table_info(flight_sessions)"));
+            while (pragma.next())
+                have.insert(pragma.value(1).toString());
+            pragma.finish();
+            static const char *const kUnused[] = {
+                "power_type_id", "hover_min_empty", "hover_min_loaded", "cruise_min_empty",
+                "cruise_min_loaded", "cruise_speed_ms", "fc_mah", "synth_hover_a", "synth_cruise_a",
+                "ref_throttle_hover", "ref_throttle_cruise", "arm_cell_v", "started_full",
+                "telemetry_coverage", "time_at_target_min", "charger_mah", "learning_state" };
+            for (const char *col : kUnused) {
+                const QString name = QString::fromLatin1(col);
+                if (have.contains(name))
+                    q.exec(QStringLiteral("ALTER TABLE flight_sessions DROP COLUMN %1").arg(name));
+            }
+            break;
+        }
         default:
             qWarning() << "DatabaseManager: unknown migration version" << v;
             m_db.rollback();
@@ -2838,7 +2869,6 @@ bool DatabaseManager::deleteVehicle(const QString &deviceUid)
     }
     const bool ok = run("DELETE FROM vehicle_motor_table WHERE device_uid = ?", deviceUid)
                  && run("DELETE FROM motor_table_flights WHERE device_uid = ?", deviceUid)
-                 && run("DELETE FROM vehicle_power_type WHERE device_uid = ?", deviceUid)
                  && run("DELETE FROM vehicle_config WHERE fingerprint = ?", fingerprint)
                  && run("DELETE FROM vehicles WHERE device_uid = ?", deviceUid);
     if (!ok || !commitTransaction()) {
@@ -3914,10 +3944,9 @@ bool DatabaseManager::updateVehicleFingerprint(const QString &oldFingerprint, co
     // One row per copter: on a merge the copter's own row wins and the
     // fallback's only fills a gap (UPDATE OR IGNORE leaves it where the target
     // has one, and it is then deleted).
-    for (const char *table : {"vehicle_motor_table", "vehicle_power_type"})
-        ok = ok && run(QStringLiteral("UPDATE OR IGNORE %1 SET device_uid = ? WHERE device_uid = ?").arg(QLatin1String(table)),
-                       {newKey, oldKey})
-                && run(QStringLiteral("DELETE FROM %1 WHERE device_uid = ?").arg(QLatin1String(table)), {oldKey});
+    ok = ok && run(QStringLiteral("UPDATE OR IGNORE vehicle_motor_table SET device_uid = ? WHERE device_uid = ?"),
+                   {newKey, oldKey})
+            && run(QStringLiteral("DELETE FROM vehicle_motor_table WHERE device_uid = ?"), {oldKey});
     if (merge) {
         // The copter's own row stays, under the new fingerprint, with the
         // fallback row's flight totals added; the fallback row goes.

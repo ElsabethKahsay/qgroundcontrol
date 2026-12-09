@@ -39,12 +39,6 @@
 //   Flights             flight_sessions         Start/end time, payload,
 //                                                  energy, and location per flight.
 //
-//   Power types         power_types             Copter power systems (frame +
-//                                                  props + cells); flights of
-//                                                  every linked aircraft teach
-//                                                  one hover/cruise model.
-//                      vehicle_power_type      Aircraft (device UID) → type.
-//
 //   Check audit         check_results           Per-check pass/fail records
 //                                                  tied to a flight session.
 //                      check_config            Per-check key/value overrides,
