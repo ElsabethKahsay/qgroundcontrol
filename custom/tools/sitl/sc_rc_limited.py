@@ -3,10 +3,10 @@
 SITL with the 22-inch copter's own parameters; this script plays the remote
 and the simulator, and runs the app's RcFailsafeSitlTest in its "limited"
 scenario (custom/tests/RcFailsafeSitlTest.cpp), which plays the pilot:
-it flies from the GCS in Loiter after RC loss; the GPS goes and the pilot
-does not answer (the copter starts to land; limited mode from the notice
-stops it); the GPS comes back (Loiter offered and accepted); the GPS goes
-again and the pilot answers at once (AltHold before the copter lands).
+it flies from the GCS in Loiter after RC loss; the GPS goes and the GCS
+switches to Stabilize by itself, before the copter's EKF failsafe can land
+it; up and down stay near hover; the GPS comes back and the GCS returns to
+Loiter by itself; the GPS goes again and it is Stabilize again.
 The test prints "SITLTEST <step>" lines; this script answers them:
 
     READY   -> cut the remote (SIM_RC_FAIL = 1)
@@ -97,7 +97,7 @@ def run():
                 r.note("app: " + line[:300])
         totals = [l for l in out_lines if l.startswith("Totals:")]
         r.check("app test passed", proc.returncode == 0 and totals and " 0 failed" in totals[-1]
-                and " 5 skipped" in totals[-1], totals[-1] if totals else "no totals (exit %s)" % proc.returncode)
+                and " 6 skipped" in totals[-1], totals[-1] if totals else "no totals (exit %s)" % proc.returncode)
         r.check("every step reached", "DONE" in steps, str(steps))
 
         c.param_set(m, "SIM_GPS1_ENABLE", 1)

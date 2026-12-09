@@ -1,11 +1,11 @@
 // The on-screen controls while flying from the GCS. A click is one step
-// (about 1 m sideways or forward, 1 m up or down, 15 degrees of turn); hold
+// (about 1 m sideways or forward, 1 m up or down, a 1-2 degree nudge of turn); hold
 // to keep moving; let go and the drone stops. In Loiter it then holds its
-// position, in limited mode (AltHold) only its height.
+// position; in limited mode (Stabilize) it holds neither, and drifts.
 //
 // Laid out like a Mode 2 remote: throttle and yaw on the left, pitch and roll
-// on the right. Keys: W/S or arrows up/down for pitch, A/D or left/right for
-// roll, Q/E yaw, R/F throttle. Held input is re-sent every 200 ms and the
+// on the right. Keys follow the same split: W/S up and down, A/D turn (the
+// left stick); the arrow keys forward, back and sideways (the right). Held input is re-sent every 200 ms and the
 // controller drops anything older than 600 ms, so a lost key-release cannot
 // keep the drone moving.
 //
@@ -86,18 +86,17 @@ Rectangle {
         onActiveFocusChanged: if (!activeFocus) root.releaseKeys()
         function setKey(key, down) {
             if (down && root.stale)
-                return key === Qt.Key_W || key === Qt.Key_Up || key === Qt.Key_S || key === Qt.Key_Down
-                    || key === Qt.Key_A || key === Qt.Key_Left || key === Qt.Key_D || key === Qt.Key_Right
-                    || key === Qt.Key_Q || key === Qt.Key_E || key === Qt.Key_R || key === Qt.Key_F
+                return key === Qt.Key_W || key === Qt.Key_S || key === Qt.Key_A || key === Qt.Key_D
+                    || key === Qt.Key_Up || key === Qt.Key_Down || key === Qt.Key_Left || key === Qt.Key_Right
             switch (key) {
-            case Qt.Key_W: case Qt.Key_Up:    root.kFwd = down; return true
-            case Qt.Key_S: case Qt.Key_Down:  root.kBack = down; return true
-            case Qt.Key_A: case Qt.Key_Left:  root.kLeft = down; return true
-            case Qt.Key_D: case Qt.Key_Right: root.kRight = down; return true
-            case Qt.Key_Q: root.kYawL = down; return true
-            case Qt.Key_E: root.kYawR = down; return true
-            case Qt.Key_R: root.kUp = down; return true
-            case Qt.Key_F: root.kDown = down; return true
+            case Qt.Key_W:     root.kUp = down; return true
+            case Qt.Key_S:     root.kDown = down; return true
+            case Qt.Key_A:     root.kYawL = down; return true
+            case Qt.Key_D:     root.kYawR = down; return true
+            case Qt.Key_Up:    root.kFwd = down; return true
+            case Qt.Key_Down:  root.kBack = down; return true
+            case Qt.Key_Left:  root.kLeft = down; return true
+            case Qt.Key_Right: root.kRight = down; return true
             }
             return false
         }
@@ -198,7 +197,7 @@ Rectangle {
             objectName: "gcsHelpText"
             visible: root.controller && root.controller.limited
             Layout.alignment: Qt.AlignHCenter
-            text: qsTr("LIMITED (AltHold): no GPS hold, the drone drifts")
+            text: qsTr("LIMITED (Stabilize): no GPS or height hold, the drone drifts")
             font.pixelSize: Math.round(Config.fontSizeSmall * root.fontScale)
             font.bold: true
             color: Colors.warning
@@ -213,7 +212,7 @@ Rectangle {
                 model: [
                     { title: qsTr("One click"),
                       lines: helpLegend._limited ? [qsTr("A short lean"), qsTr("Then it drifts on")]
-                                             : [qsTr("Forward, back, sideways: 1 m"), qsTr("Up or down: 1 m"), qsTr("Turn: 15°")] },
+                                             : [qsTr("Forward, back, sideways: 1 m"), qsTr("Up or down: 1 m"), qsTr("Turn: 1–2°")] },
                     { title: qsTr("Hold the button"),
                       lines: helpLegend._limited ? [qsTr("Keeps leaning"), qsTr("Let go: levels, holds height")]
                                              : [qsTr("Keeps moving"), qsTr("Let go: stops and holds")] }
@@ -261,7 +260,7 @@ Rectangle {
                     HoldButton { id: bDown; objectName: "gcsDown"; label: "▼"; lit: root.kDown }
                     Item { implicitWidth: 56; implicitHeight: 48 }
                 }
-                Text { Layout.alignment: Qt.AlignHCenter; text: qsTr("R/F up/down · Q/E turn"); font.pixelSize: Math.round(Config.fontSizeSmall * root.fontScale); color: Colors.textMuted }
+                Text { Layout.alignment: Qt.AlignHCenter; text: qsTr("W/S up/down · A/D turn"); font.pixelSize: Math.round(Config.fontSizeSmall * root.fontScale); color: Colors.textMuted }
             }
 
             // Middle: strength and status
@@ -311,7 +310,7 @@ Rectangle {
                     HoldButton { id: bBack; objectName: "gcsBack"; label: "▼"; lit: root.kBack }
                     Item { implicitWidth: 56; implicitHeight: 48 }
                 }
-                Text { Layout.alignment: Qt.AlignHCenter; text: qsTr("W/S or ↑/↓ · A/D or ←/→"); font.pixelSize: Math.round(Config.fontSizeSmall * root.fontScale); color: Colors.textMuted }
+                Text { Layout.alignment: Qt.AlignHCenter; text: qsTr("↑/↓ forward/back · ←/→ sideways"); font.pixelSize: Math.round(Config.fontSizeSmall * root.fontScale); color: Colors.textMuted }
             }
         }
 

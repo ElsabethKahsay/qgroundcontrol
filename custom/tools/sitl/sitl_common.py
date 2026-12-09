@@ -270,8 +270,14 @@ class Run:
                     args[i + 1] = "%s:%s" % (frame, os.path.basename(path))
         cmd += args
         self.note("SITL: %s" % " ".join(cmd[1:]))
+        # Without DISPLAY, sim_vehicle runs the autopilot in the background
+        # instead of opening a terminal window for it; a window can fail to
+        # start (gnome-terminal from a snap-packaged shell) and the scenario
+        # then waits for a port that never opens.
+        sitl_env = dict(os.environ)
+        sitl_env.pop("DISPLAY", None)
         self.sitl = subprocess.Popen(cmd, cwd=sitl_dir, stdout=open(os.path.join(sitl_dir, "sim.log"), "w"),
-                                     stderr=subprocess.STDOUT, start_new_session=True)
+                                     stderr=subprocess.STDOUT, start_new_session=True, env=sitl_env)
         self.relay = LinkRelay(self.ports["sitl"], self.ports["gcs_udp"], self.ports["relay_udp"])
         self.relay.start()
         self.mav = connect_ctrl(self.ports["ctrl"])

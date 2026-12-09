@@ -63,10 +63,9 @@ class RcFailsafeController : public QObject
     Q_PROPERTY(bool missionContinued READ missionContinued NOTIFY changed)
 
     // ---- Flying from the GCS
-    /// Flying in AltHold because the GPS cannot hold Loiter
+    /// Flying in Stabilize because the GPS cannot hold Loiter. The flow
+    /// switches between the two by itself as the GPS changes.
     Q_PROPERTY(bool limited READ limited NOTIFY changed)
-    /// "", "limited" or "loiter": what the GCS suggests because of the GPS
-    Q_PROPERTY(QString gpsOffer READ gpsOffer NOTIFY changed)
     /// A mode the copter picked by itself while the GCS flies, "" = none
     Q_PROPERTY(QString droneModeNotice READ droneModeNotice NOTIFY changed)
     /// Button strength, 0.25..1.0
@@ -144,7 +143,6 @@ public:
     bool missionContinued() const { return m_flow.missionContinued(); }
 
     bool limited() const { return m_flow.limited(); }
-    QString gpsOffer() const;
     QString droneModeNotice() const { return m_flow.droneModeNotice(); }
     double strength() const { return m_strength; }
     void setStrength(double s);
@@ -186,7 +184,6 @@ public:
     Q_INVOKABLE void takeControl(bool limited);
     Q_INVOKABLE void giveBackToFailsafe();
     Q_INVOKABLE void setLimited(bool limited);
-    Q_INVOKABLE void declineGpsOffer();
     Q_INVOKABLE void answerDroneMode(bool resume, bool limited);
     Q_INVOKABLE void clearMessage();
 
@@ -225,14 +222,22 @@ public:
     // parameters (sc_rc_step_calibrate.py), Loiter:
     //   50 % for 4 messages   0.90-1.01 m sideways or forward
     //   50 % for 10 messages  0.93-0.96 m up, 1.03 m down
-    //   15 % for 6 messages   13.5-15 degrees of turn
-    // In AltHold a click is just a short lean and the copter drifts on.
+    //   10 % for 2 messages   -1.2 to +2.8 degrees of turn
+    // A turn click is the smallest push that turns at all, shown as "1-2
+    // degrees". It cannot be an exact degree: the heading controller
+    // overshoots and settles a degree or two either side after any push
+    // (with no push it does not move), so a single push from 8 % to 20 %
+    // gave anything from -4.4 to +3 degrees.
+    // In Stabilize a click is just a short lean and the copter drifts on.
     static constexpr double kStepStrength = 0.5;
     static constexpr int kStepMoveMsgs = 4;
     static constexpr int kStepClimbMsgs = 10;
-    static constexpr double kStepTurnStrength = 0.15;
-    static constexpr int kStepTurnMsgs = 6;
+    static constexpr double kStepTurnStrength = 0.10;
+    static constexpr int kStepTurnMsgs = 2;
     static constexpr int kStepMaxQueued = 3;   ///< extra clicks during a step queue up to this
+    /// Limited mode (Stabilize): the throttle moves only this share of its
+    /// range either side of hover (mid-stick), whatever the Speed slider says.
+    static constexpr double kLimitedThrottleSpan = 0.15;
 
     // Test hooks
     void feedForTest(const RcFailsafe::Inputs &in);

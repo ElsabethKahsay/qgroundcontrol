@@ -2078,7 +2078,7 @@ void ChecklistPagesSmokeTest::testRcFailsafeScreenDetails()
     // mode and "Let it", not "Back to Loiter".
     ctrl->setLimited(false);                                   // refused: bad GPS (stays limited)
     QVERIFY(ctrl->limited());
-    ctrl->feedForTest(in(1400, false, false, QStringLiteral("Altitude Hold")));
+    ctrl->feedForTest(in(1400, false, false, QStringLiteral("Stabilize")));
     ctrl->feedForTest(in(9000, false, false, QStringLiteral("Land")));
     pumpQml(200);
     QCOMPARE(ctrl->droneModeNotice(), QStringLiteral("Land"));
@@ -2087,7 +2087,7 @@ void ChecklistPagesSmokeTest::testRcFailsafeScreenDetails()
     QVERIFY(item("rcNoticeLimited")->isVisible());
     QVERIFY(item("rcNoticeAccept")->isVisible());
     ctrl->answerDroneMode(true, true);
-    ctrl->feedForTest(in(9200, false, false, QStringLiteral("Altitude Hold")));
+    ctrl->feedForTest(in(9200, false, false, QStringLiteral("Stabilize")));
     pumpQml(100);
 
     // the app loses focus while a key is held: let go.
@@ -2112,12 +2112,12 @@ void ChecklistPagesSmokeTest::testRcFailsafeScreenDetails()
     pad->setProperty("kFwd", true);
     pumpQml(50);
     QCOMPARE(ctrl->pitch(), 1.0);
-    RcFailsafe::Inputs quiet = in(9400, false, false, QStringLiteral("Altitude Hold"));
+    RcFailsafe::Inputs quiet = in(9400, false, false, QStringLiteral("Stabilize"));
     quiet.linkAgeMs = 1500;
     ctrl->feedForTest(quiet);
     pumpQml(100);
     QCOMPARE(pad->property("kFwd").toBool(), false);
-    ctrl->feedForTest(in(9600, false, false, QStringLiteral("Altitude Hold")));
+    ctrl->feedForTest(in(9600, false, false, QStringLiteral("Stabilize")));
     pumpQml(300);
     QCOMPARE(ctrl->pitch(), 0.0);
     QVERIFY(textOverflows(pad).isEmpty());
@@ -2174,63 +2174,56 @@ void ChecklistPagesSmokeTest::testRcLimitedModeBanner()
     QVERIFY(shown("rcBannerGpsHint"));
     QVERIFY(item("rcBannerGpsHint")->property("text").toString().contains(QStringLiteral("too few satellites")));
 
-    // Flying from the GCS in Loiter with the GPS bad: offered, not switched.
+    // Flying from the GCS in Loiter with the GPS bad: switched to Stabilize
+    // by itself, and the banner says so.
     ctrl->takeControl(false);
     ctrl->feedForTest(in(1400, false, QStringLiteral("Loiter")));
     pumpQml(200);
     QVERIFY(!shown("rcBannerGpsHint"));
-    QVERIFY(shown("rcGpsOffer"));
-    QVERIFY(shown("rcGpsOfferLimited"));
-    QVERIFY(!shown("rcGpsOfferLoiter"));
-    QVERIFY(!shown("rcBannerModeButton"));
-    QVERIFY(!ctrl->actionsForTest().contains(QStringLiteral("mode:Altitude Hold")));
-    // The offer's button only opens the confirmation; Cancel goes back to the offer.
-    click("rcGpsOfferLimited");
-    pumpQml(100);
-    QVERIFY(shown("rcModeConfirm"));
-    QVERIFY(!shown("rcGpsOffer"));
-    QVERIFY(!shown("rcBannerGiveBackButton"));
-    QVERIFY(!ctrl->actionsForTest().contains(QStringLiteral("mode:Altitude Hold")));
-    click("rcModeCancelButton");
-    pumpQml(100);
-    QVERIFY(shown("rcGpsOffer"));
-    click("rcGpsOfferLimited");
-    pumpQml(100);
-    click("rcConfirmLimitedButton");
-    pumpQml(200);
     QVERIFY(ctrl->limited());
-    QVERIFY(ctrl->actionsForTest().contains(QStringLiteral("mode:Altitude Hold")));
-    QVERIFY(!shown("rcGpsOffer"));
-    QVERIFY(!shown("rcModeConfirm"));
+    QVERIFY(ctrl->actionsForTest().contains(QStringLiteral("mode:Stabilize")));
+    QVERIFY(!banner->findChild<QObject *>(QStringLiteral("rcGpsOffer")));
     QVERIFY2(banner->findChild<QObject *>(bannerText)->property("text").toString().startsWith(QStringLiteral("LIMITED")),
              qPrintable(banner->findChild<QObject *>(bannerText)->property("text").toString()));
+    QVERIFY2(findItemByText(banner, ctrl->message()) && ctrl->message().contains(QStringLiteral("switched to Stabilize")),
+             qPrintable(ctrl->message()));
     // Limited with a bad GPS: "Back to Loiter" is there but greyed out.
-    ctrl->feedForTest(in(1600, false, QStringLiteral("Altitude Hold")));
+    ctrl->feedForTest(in(1600, false, QStringLiteral("Stabilize")));
     pumpQml(100);
     QVERIFY(shown("rcBannerModeButton"));
     QVERIFY(!item("rcBannerModeButton")->isEnabled());
 
-    // The GPS is trusted again: Loiter offered; "Stay limited" declines.
-    ctrl->feedForTest(in(14000, true, QStringLiteral("Altitude Hold")));
-    pumpQml(200);
-    QVERIFY(shown("rcGpsOfferLoiter"));
-    click("rcGpsOfferDecline");
+    // The GPS is good again: Loiter once it has stayed good for 5 s.
+    ctrl->feedForTest(in(14000, true, QStringLiteral("Stabilize")));
     pumpQml(100);
-    QVERIFY(!shown("rcGpsOffer"));
     QVERIFY(ctrl->limited());
-    // The pilot changes their mind: the banner's own button, confirmed.
-    QVERIFY(item("rcBannerModeButton")->isEnabled());
-    QCOMPARE(item("rcBannerModeButton")->property("text").toString(), QStringLiteral("Back to Loiter"));
-    click("rcBannerModeButton");
-    pumpQml(100);
-    click("rcConfirmLoiterButton");
+    ctrl->feedForTest(in(14000 + RcFailsafe::kGpsGoodForMs, true, QStringLiteral("Stabilize")));
     pumpQml(200);
     QVERIFY(!ctrl->limited());
-    QCOMPARE(ctrl->actionsForTest().last(), QStringLiteral("log:rc_limited_off"));
-    QVERIFY(ctrl->actionsForTest().contains(QStringLiteral("mode:Loiter")));
-    ctrl->feedForTest(in(14200, true, QStringLiteral("Loiter")));
+    QVERIFY(ctrl->message().contains(QStringLiteral("switched to Loiter")));
+    ctrl->feedForTest(in(14000 + RcFailsafe::kGpsGoodForMs + 200, true, QStringLiteral("Loiter")));
     pumpQml(100);
+
+    // The pilot's own choice, confirmed: Stabilize with a good GPS, and it holds.
     QCOMPARE(item("rcBannerModeButton")->property("text").toString(), QStringLiteral("Limited mode"));
+    click("rcBannerModeButton");
+    pumpQml(100);
+    QVERIFY(shown("rcModeConfirm"));
+    QVERIFY(!shown("rcBannerGiveBackButton"));
+    click("rcModeCancelButton");
+    pumpQml(100);
+    QVERIFY(!shown("rcModeConfirm"));
+    QVERIFY(!ctrl->limited());
+    click("rcBannerModeButton");
+    pumpQml(100);
+    click("rcConfirmLimitedButton");
+    pumpQml(200);
+    QVERIFY(ctrl->limited());
+    QCOMPARE(ctrl->actionsForTest().last(), QStringLiteral("log:rc_limited_on"));
+    for (int i = 1; i <= 40; ++i)
+        ctrl->feedForTest(in(20000 + i * 200, true, QStringLiteral("Stabilize")));
+    QVERIFY(ctrl->limited());
+    QCOMPARE(item("rcBannerModeButton")->property("text").toString(), QStringLiteral("Back to Loiter"));
 }
 
 // GCS failsafe: the control pad shows only while flying from
@@ -2298,12 +2291,47 @@ void ChecklistPagesSmokeTest::testGcsFlightControls()
     for (QQuickItem *ch : pad->childItems())
         if (ch->property("activeFocusOnTab").isValid() && ch->hasActiveFocus()) keys = ch;
     if (_window->isActive() && keys) {
-        QTest::keyPress(_window.data(), Qt::Key_R);
+        QTest::keyPress(_window.data(), Qt::Key_W);
         pumpQml(50);
         QCOMPARE(ctrl->throttle(), 1.0);
-        QTest::keyRelease(_window.data(), Qt::Key_R);
+        QTest::keyRelease(_window.data(), Qt::Key_W);
         pumpQml(50);
         QCOMPARE(ctrl->throttle(), 0.0);
+    }
+
+    // Key map: W/S height, A/D turn (the left stick); arrows forward, back,
+    // sideways (the right). Called on the key handler directly, so it runs
+    // offscreen too where the window never gets keyboard focus.
+    QQuickItem *keyCatcher = pad->findChild<QQuickItem *>(QStringLiteral("gcsKeyCatcher"));
+    QVERIFY(keyCatcher);
+    struct KeyAxis { int key; const char *name; std::function<double()> axis; double want; };
+    const QList<KeyAxis> keyMap = {
+        {Qt::Key_W, "W", [ctrl]() { return ctrl->throttle(); }, 1.0},
+        {Qt::Key_S, "S", [ctrl]() { return ctrl->throttle(); }, -1.0},
+        {Qt::Key_A, "A", [ctrl]() { return ctrl->yaw(); }, -1.0},
+        {Qt::Key_D, "D", [ctrl]() { return ctrl->yaw(); }, 1.0},
+        {Qt::Key_Up, "Up", [ctrl]() { return ctrl->pitch(); }, 1.0},
+        {Qt::Key_Down, "Down", [ctrl]() { return ctrl->pitch(); }, -1.0},
+        {Qt::Key_Left, "Left", [ctrl]() { return ctrl->roll(); }, -1.0},
+        {Qt::Key_Right, "Right", [ctrl]() { return ctrl->roll(); }, 1.0},
+    };
+    for (const KeyAxis &k : keyMap) {
+        QVariant handled;
+        QVERIFY(QMetaObject::invokeMethod(keyCatcher, "setKey", Q_RETURN_ARG(QVariant, handled),
+                                          Q_ARG(QVariant, k.key), Q_ARG(QVariant, true)));
+        pumpQml(50);
+        QVERIFY2(handled.toBool() && k.axis() == k.want, k.name);
+        QVERIFY(QMetaObject::invokeMethod(keyCatcher, "setKey", Q_RETURN_ARG(QVariant, handled),
+                                          Q_ARG(QVariant, k.key), Q_ARG(QVariant, false)));
+        pumpQml(50);
+        QVERIFY2(k.axis() == 0.0, k.name);
+    }
+    // The old keys do nothing now.
+    for (int old : {int(Qt::Key_Q), int(Qt::Key_E), int(Qt::Key_R), int(Qt::Key_F)}) {
+        QVariant handled;
+        QVERIFY(QMetaObject::invokeMethod(keyCatcher, "setKey", Q_RETURN_ARG(QVariant, handled),
+                                          Q_ARG(QVariant, old), Q_ARG(QVariant, true)));
+        QVERIFY(!handled.toBool());
     }
 
     // The legend: two short lists side by side (what a click does, what
@@ -2311,7 +2339,7 @@ void ChecklistPagesSmokeTest::testGcsFlightControls()
     QQuickItem *legend = _root->findChild<QQuickItem *>(QStringLiteral("gcsHelpLegend"));
     QVERIFY(legend && legend->isVisible());
     for (const QString &line : {QStringLiteral("One click"), QStringLiteral("\u2022 Forward, back, sideways: 1 m"),
-                                QStringLiteral("\u2022 Up or down: 1 m"), QStringLiteral("\u2022 Turn: 15\u00B0"),
+                                QStringLiteral("\u2022 Up or down: 1 m"), QStringLiteral("\u2022 Turn: 1\u20132\u00B0"),
                                 QStringLiteral("Hold the button"), QStringLiteral("\u2022 Let go: stops and holds")})
         QVERIFY2(findItemByText(legend, line), qPrintable(QStringLiteral("legend line missing: ") + line));
     QQuickItem *clickCol = findItemByText(legend, QStringLiteral("One click"));

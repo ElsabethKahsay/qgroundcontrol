@@ -158,6 +158,40 @@ def run():
             r.note("%-10s %.1f s -> %.1f deg" % (name, secs, d))
 
         import sys
+        if "stab" in sys.argv[1:]:
+            # Stabilize: how fast it climbs or sinks at each throttle, from
+            # 40 m, 4 s each; Loiter brings it back up in between.
+            for z in (500, 500, 575, 650, 725, 425):
+                gcs.set_mode(gw, "LOITER")
+                gcs.sticks = (0, 0, 750, 0)
+                wait_for(lambda: f.alt() >= 40, 60)
+                gcs.sticks = (0, 0, 500, 0)
+                settle(f, 15)
+                a0 = f.alt()
+                gcs.sticks = (0, 0, z, 0)
+                gcs.set_mode(gw, "STABILIZE")
+                t0 = now()
+                low = a0
+                while now() - t0 < 4.0 and f.alt() > 12:
+                    low = min(low, f.alt())
+                    time.sleep(0.05)
+                d = f.alt() - a0
+                results.append(("stab%d" % z, now() - t0, d))
+                r.note("stabilize z=%d (%+d %%): %.1f m in %.1f s (%.2f m/s)"
+                       % (z, (z - 500) // 5, d, now() - t0, d / max(0.1, now() - t0)))
+                gcs.sticks = (0, 0, 500, 0)
+            gcs.set_mode(gw, "LOITER")
+            raise StopIteration
+        if "yaw1" in sys.argv[1:]:
+            # The 1-degree click: short, weak pushes, both ways. A 0 % push
+            # first shows how far the heading wanders with no input at all.
+            for pct, n in ((0, 1), (10, 1), (12, 1), (15, 1), (10, 2)):
+                r.note("== turn, stick %d %%, %d message(s)" % (pct, n))
+                for _ in range(3):
+                    turn("yaw%dx%d" % (pct, n), (0, 0, 500, sr * pct * 10), n / 10.0)
+                if pct:
+                    turn("yaw%dx%dL" % (pct, n), (0, 0, 500, -sr * pct * 10), n / 10.0)
+            raise StopIteration
         only_yaw = "yaw" in sys.argv[1:]
         if only_yaw:
             r.note("== exact message counts: right 50 % x4, up/down 50 % x10, three each")
@@ -204,7 +238,7 @@ def run():
         c.set_mode(m, "LAND")
         r.check("landed and disarmed", c.wait_armed(m, False, 180))
     except StopIteration:
-        r.check("measured", len(results) >= 15, "%d pushes" % len(results))
+        r.check("measured", len(results) >= 6, "%d pushes" % len(results))
         sim_param(r, w, "SIM_RC_FAIL", 0)
         gcs.sticks = None
         gcs.release()

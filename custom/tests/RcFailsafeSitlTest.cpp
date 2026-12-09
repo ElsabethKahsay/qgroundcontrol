@@ -42,6 +42,10 @@
 //   land (sc_rc_land.py): fly from the GCS, then land at a point 60 m east
 //     READY          cut the remote
 //
+//   mission (sc_rc_mission.py): the RC lost while flying a mission in Auto;
+//   back to the mission, then back to the failsafe's RTL
+//     READY          cut the remote
+//
 // This test is the pilot: it calls what the dialogs' buttons call.
 
 #include <QTest>
@@ -100,6 +104,7 @@ private slots:
     void testEveryOtherPath();
     void testEverythingAtOnce();
     void testLandAtAPointFromTheGcs();
+    void testContinueTheMissionAfterRcLoss();
 
 private:
     /// Fly down with the GCS controls only until the copter lands and disarms.
@@ -119,9 +124,28 @@ private:
         return !b->armed();
     }
 
-    /// Connects to SITL and waits for the copter flying in Loiter. `run` false:
+    /// Connects to SITL and waits for the copter flying in `mode`. `run` false:
     /// not this scenario (skip).
-    void connectToSitl(const char *scenario, RcFailsafeController *&c, TelemetryBridge *&b, bool &run);
+    void connectToSitl(const char *scenario, RcFailsafeController *&c, TelemetryBridge *&b, bool &run,
+                       const QString &mode = QStringLiteral("Loiter"));
+    /// Stabilize holds no height, so the pilot has to: up below `target`,
+    /// down well above it, otherwise let go. Runs until `done` or `ms`.
+    bool keepHeight(RcFailsafeController *c, TelemetryBridge *b, double target, int ms,
+                    const std::function<bool()> &done = {})
+    {
+        QElapsedTimer e;
+        e.start();
+        while (e.elapsed() < ms) {
+            if (done && done())
+                break;
+            const double alt = b->altitudeRelative();
+            c->setSticks(0, 0, 0, alt < target ? 1.0 : alt > target + 3.0 ? -1.0 : 0.0);
+            QTest::qWait(RcFailsafeController::kStickRefreshMs);
+        }
+        c->releaseSticks();
+        return done && done();
+    }
+
     /// Hold the sticks for `ms`, refreshing like the screen does.
     void hold(RcFailsafeController *c, double p, double r, double y, double t, int ms)
     {
@@ -135,7 +159,8 @@ private:
     }
 };
 
-void RcFailsafeSitlTest::connectToSitl(const char *scenario, RcFailsafeController *&c, TelemetryBridge *&b, bool &run)
+void RcFailsafeSitlTest::connectToSitl(const char *scenario, RcFailsafeController *&c, TelemetryBridge *&b, bool &run,
+                                       const QString &mode)
 {
     run = false;
     const int gcsPort = qEnvironmentVariableIntValue("SKYWIN_SITL_GCS_PORT");
@@ -160,8 +185,8 @@ void RcFailsafeSitlTest::connectToSitl(const char *scenario, RcFailsafeControlle
              "no vehicle from SITL");
     Vehicle *v = MultiVehicleManager::instance()->activeVehicle();
     QVERIFY2(waitFor([v]() { return v->parameterManager()->parametersReady(); }, 180000), "parameters not loaded");
-    QVERIFY2(waitFor([b]() { return b->vehicle() && b->armed() && b->flightMode() == QStringLiteral("Loiter"); }, 30000),
-             qPrintable(QStringLiteral("not flying in Loiter: %1").arg(b->flightMode())));
+    QVERIFY2(waitFor([b, mode]() { return b->vehicle() && b->armed() && b->flightMode() == mode; }, 30000),
+             qPrintable(QStringLiteral("not flying in %1: %2").arg(mode, b->flightMode())));
     QTest::qWait(3000);
     QCOMPARE(c->state(), QStringLiteral("normal"));
 }
@@ -228,7 +253,7 @@ void RcFailsafeSitlTest::testFlyFromTheGcsAfterRcLoss()
     QVERIFY(right > 3.0);
     waitFor([b]() { return b->groundSpeed() < 0.5; }, 12000);
     const double h0 = b->heading();
-    hold(c, 0, 0, 1.0, 0, 1500);                                   // a hold: past the 0.6 s turn step
+    hold(c, 0, 0, 1.0, 0, 800);                                    // a hold: well past the 0.2 s turn step
     QTest::qWait(1500);
     const double turned = std::fmod(b->heading() - h0 + 540.0, 360.0) - 180.0;
     qInfo() << "yaw press: turned" << turned << "deg";
@@ -239,7 +264,7 @@ void RcFailsafeSitlTest::testFlyFromTheGcsAfterRcLoss()
     QVERIFY(b->altitudeRelative() - a0 > 1.5);
     QTest::qWait(3000);
 
-    // ---- One click = one step (about 1 m, 1 m up, 15 degrees), whatever the Speed slider
+    // ---- One click = one step (about 1 m, 1 m up, a 1-2 degree nudge), whatever the Speed slider
     auto still = [b]() { return waitFor([b]() { return b->groundSpeed() < 0.15 && qAbs(b->verticalSpeed()) < 0.15; }, 15000); };
     auto click = [c](double p, double r, double y, double t) {
         c->setSticks(p, r, y, t);
@@ -272,7 +297,9 @@ void RcFailsafeSitlTest::testFlyFromTheGcsAfterRcLoss()
     QTest::qWait(2500);
     const double stepTurn = std::fmod(b->heading() - ch0 + 540.0, 360.0) - 180.0;
     qInfo() << "one click turn:" << stepTurn << "deg";
-    QVERIFY2(stepTurn > 8.0 && stepTurn < 24.0, qPrintable(QString::number(stepTurn)));
+    // A nudge: the heading settles a degree or two either side of where the
+    // push left it (measured -1.2 to +2.8), so only its size is checked.
+    QVERIFY2(qAbs(stepTurn) < 6.0, qPrintable(QString::number(stepTurn)));
     c->setStrength(0.5);
     QTest::qWait(2000);
 
@@ -360,65 +387,58 @@ void RcFailsafeSitlTest::testLimitedModeWhenTheGpsGoes()
     QVERIFY(waitFor([b]() { return b->flightMode() == QStringLiteral("Loiter"); }, 10000));
     QVERIFY(waitFor([b]() { return b->groundSpeed() < 0.5; }, 15000));
 
-    // ---- GPS off, the pilot does not answer: offered, never switched by the GCS;
-    // the copter's own EKF failsafe starts landing (FS_EKF_ACTION = 1)
+    // ---- GPS off: the GCS switches to Stabilize by itself, before the
+    // copter's own EKF failsafe can land it (FS_EKF_ACTION = 1)
     QElapsedTimer t;
     say("GPS_OFF");
     t.start();
-    QVERIFY2(waitFor([c]() { return c->gpsOffer() == QStringLiteral("limited"); }, 20000), "limited mode not offered");
-    const qint64 offeredMs = t.elapsed();
-    qInfo() << "GPS off: limited mode offered after" << offeredMs << "ms:" << c->gpsReason();
-    QVERIFY(!c->limited());
-    QVERIFY2(waitFor([c]() { return c->droneModeNotice() == QStringLiteral("Land"); }, 30000),
-             qPrintable(QStringLiteral("no landing notice; mode %1").arg(c->mode())));
-    qInfo() << "unanswered: the copter chose" << c->droneModeNotice() << "after" << t.elapsed() << "ms";
-    QCOMPARE(c->gpsOffer(), QString());                         // the notice asks instead
-    QVERIFY(offeredMs < t.elapsed());                           // offered before the copter acted
-    QTest::qWait(2000);
-    const double aLand = b->altitudeRelative();
-
-    // ---- Limited mode from the notice: AltHold stops the landing
-    c->answerDroneMode(true, true);
-    QVERIFY2(waitFor([b]() { return b->flightMode() == QStringLiteral("Altitude Hold"); }, 10000), qPrintable(b->flightMode()));
+    QVERIFY2(waitFor([b]() { return b->flightMode() == QStringLiteral("Stabilize"); }, 20000),
+             qPrintable(QStringLiteral("not in Stabilize: %1, notice '%2'").arg(b->flightMode(), c->droneModeNotice())));
+    qInfo() << "GPS off: Stabilize after" << t.elapsed() << "ms:" << c->gpsReason();
     QVERIFY(c->limited());
-    QTest::qWait(2000);
+    QVERIFY(c->droneModeNotice().isEmpty());
+    // Let go for 10 s: Stabilize holds no height. Measured, not judged, apart
+    // from "not falling" (mid-stick is ArduCopter's hover estimate, not exact).
     const double a0 = b->altitudeRelative();
     QTest::qWait(10000);
-    qInfo() << "limited, let go 10 s:" << a0 << "->" << b->altitudeRelative() << "m (landing had reached" << aLand << "m)";
-    QCOMPARE(b->flightMode(), QStringLiteral("Altitude Hold"));   // no forced landing
-    QVERIFY2(qAbs(b->altitudeRelative() - a0) < 1.5, "height not held in limited mode");
-    QCOMPARE(c->gpsOffer(), QString());                         // GPS still off: no Loiter offer
+    const double drift = b->altitudeRelative() - a0;
+    qInfo() << "limited (Stabilize), let go 10 s:" << a0 << "->" << b->altitudeRelative() << "m";
+    QCOMPARE(b->flightMode(), QStringLiteral("Stabilize"));      // no forced landing
+    QVERIFY(c->droneModeNotice().isEmpty());
+    QVERIFY2(drift > -20.0, qPrintable(QStringLiteral("fell %1 m in 10 s at mid throttle").arg(drift)));
+    // Up and down stay near hover: a climb, then a sink, never a fall.
+    keepHeight(c, b, a0, 20000, [b, a0]() { return b->altitudeRelative() >= a0; });
     const double a1 = b->altitudeRelative();
     hold(c, 0, 0, 0, 1.0, 3000);
-    qInfo() << "limited, up press:" << a1 << "->" << b->altitudeRelative() << "m";
-    QVERIFY(b->altitudeRelative() - a1 > 1.0);
+    const double up = b->altitudeRelative() - a1;
+    const double a2 = b->altitudeRelative();
+    hold(c, 0, 0, 0, -1.0, 3000);
+    const double down = b->altitudeRelative() - a2;
+    qInfo() << "limited, full up 3 s:" << up << "m; full down 3 s:" << down << "m";
+    QVERIFY2(up > 0.5, qPrintable(QStringLiteral("up press: %1 m").arg(up)));
+    QVERIFY2(down < 0 && down > -10.0, qPrintable(QStringLiteral("down press: %1 m").arg(down)));
 
-    // ---- GPS back: Loiter offered once trusted (10 s of good readings), not switched
+    // ---- GPS back: Loiter by itself once trusted (the app's GPS check needs
+    // its readings good for a while, then 5 s more here). The pilot holds
+    // the height meanwhile.
     say("GPS_ON");
     t.restart();
-    QVERIFY2(waitFor([c]() { return c->gpsOffer() == QStringLiteral("loiter"); }, 90000),
-             qPrintable(QStringLiteral("Loiter not offered: %1").arg(c->gpsReason())));
-    qInfo() << "GPS on: Loiter offered after" << t.elapsed() << "ms";
-    QCOMPARE(b->flightMode(), QStringLiteral("Altitude Hold"));
-    c->setLimited(false);
-    QVERIFY2(waitFor([b]() { return b->flightMode() == QStringLiteral("Loiter"); }, 10000),
-             qPrintable(QStringLiteral("Loiter refused: %1").arg(b->flightMode())));
+    QVERIFY2(keepHeight(c, b, a0, 90000, [b]() { return b->flightMode() == QStringLiteral("Loiter"); }),
+             qPrintable(QStringLiteral("not back in Loiter: %1, GPS %2").arg(b->flightMode(), c->gpsReason())));
+    qInfo() << "GPS on: Loiter after" << t.elapsed() << "ms";
     QVERIFY(!c->limited());
     QTest::qWait(3000);
     QCOMPARE(b->flightMode(), QStringLiteral("Loiter"));
     QVERIFY(c->droneModeNotice().isEmpty());
 
-    // ---- GPS off again, answered at once: AltHold before the copter lands by itself
+    // ---- GPS off again: Stabilize again, and the copter never lands by itself
     QVERIFY(waitFor([b]() { return b->groundSpeed() < 0.5; }, 15000));
     say("GPS_OFF");
     t.restart();
-    QVERIFY2(waitFor([c]() { return c->gpsOffer() == QStringLiteral("limited"); }, 20000), "limited mode not offered again");
-    QTest::qWait(1000);                                         // the pilot reads it and confirms
-    c->setLimited(true);
-    QVERIFY2(waitFor([b]() { return b->flightMode() == QStringLiteral("Altitude Hold"); }, 5000), qPrintable(b->flightMode()));
-    qInfo() << "answered: AltHold after" << t.elapsed() << "ms";
-    QTest::qWait(15000);
-    QCOMPARE(b->flightMode(), QStringLiteral("Altitude Hold"));
+    QVERIFY2(waitFor([b]() { return b->flightMode() == QStringLiteral("Stabilize"); }, 20000), qPrintable(b->flightMode()));
+    qInfo() << "GPS off again: Stabilize after" << t.elapsed() << "ms";
+    keepHeight(c, b, a0, 15000);
+    QCOMPARE(b->flightMode(), QStringLiteral("Stabilize"));
     QVERIFY(c->droneModeNotice().isEmpty());                    // the copter never chose Land
     QCOMPARE(c->state(), QStringLiteral("gcsFlying"));
     say("DONE");
@@ -630,15 +650,14 @@ void RcFailsafeSitlTest::testEverythingAtOnce()
     QVERIFY(!c->gpsGood());                                     // the dialog defaults to limited mode
     QVERIFY(waitFor([c]() { return c->linkQuality() == QStringLiteral("bad"); }, 10000));
     c->takeControl(true);
-    QVERIFY2(waitFor([b]() { return b->flightMode() == QStringLiteral("Altitude Hold"); }, 10000), qPrintable(b->flightMode()));
+    QVERIFY2(waitFor([b]() { return b->flightMode() == QStringLiteral("Stabilize"); }, 10000), qPrintable(b->flightMode()));
     QVERIFY(c->limited());
-    QTest::qWait(2000);
     const double a0 = b->altitudeRelative();
-    QTest::qWait(10000);
-    qInfo() << "limited on a slow link, let go 10 s:" << a0 << "->" << b->altitudeRelative() << "m, mode" << b->flightMode();
-    QCOMPARE(b->flightMode(), QStringLiteral("Altitude Hold"));   // no forced landing
-    QVERIFY(qAbs(b->altitudeRelative() - a0) < 2.0);
-    QCOMPARE(c->gpsOffer(), QString());
+    QTest::qWait(5000);
+    qInfo() << "limited on a slow link, let go 5 s:" << a0 << "->" << b->altitudeRelative() << "m, mode" << b->flightMode();
+    QCOMPARE(b->flightMode(), QStringLiteral("Stabilize"));      // no forced landing
+    QVERIFY(b->altitudeRelative() - a0 > -12.0);                 // sinking, not falling
+    keepHeight(c, b, a0, 20000, [b, a0]() { return b->altitudeRelative() >= a0; });
     const double h0 = b->heading();
     hold(c, 0, 0, 1.0, 0, 1000);
     QTest::qWait(2500);
@@ -646,7 +665,10 @@ void RcFailsafeSitlTest::testEverythingAtOnce()
     qInfo() << "turn on a slow link:" << turned << "deg";
     QVERIFY(turned > 10.0);
 
-    QVERIFY2(landWithGcsControls(c, b, 150000), qPrintable(QStringLiteral("still armed at %1 m").arg(b->altitudeRelative())));
+    // Down in Stabilize only nudges the throttle, so land with LAND (it needs
+    // no GPS) rather than by holding down.
+    c->landHere();
+    QVERIFY2(waitFor([b]() { return !b->armed(); }, 150000), qPrintable(QStringLiteral("still armed at %1 m").arg(b->altitudeRelative())));
     QVERIFY2(waitFor([c]() { return c->state() == QStringLiteral("normal"); }, 8000), qPrintable(c->state()));
     QVERIFY(!c->sendingForTest());
     say("DONE");
@@ -703,6 +725,53 @@ void RcFailsafeSitlTest::testLandAtAPointFromTheGcs()
     QVERIFY(waitFor([c]() { return c->state() == QStringLiteral("normal"); }, 5000));
     QCOMPARE(c->landMessage(), QStringLiteral("Landed."));
     QCOMPARE(c->landing(), QString());
+    say("DONE");
+}
+
+// The RC is lost while the copter flies a mission. Its failsafe (RTL on this
+// aircraft) takes it out of Auto; the dialog offers to continue the mission;
+// continuing puts it back in Auto and it carries on along the plan without
+// the remote. "Let the failsafe continue" then brings the failsafe's RTL back.
+void RcFailsafeSitlTest::testContinueTheMissionAfterRcLoss()
+{
+    RcFailsafeController *c = nullptr;
+    TelemetryBridge *b = nullptr;
+    bool run = false;
+    connectToSitl("mission", c, b, run, QStringLiteral("Auto"));
+    if (QTest::currentTestFailed())
+        return;
+    if (!run)
+        QSKIP("SITL only: run custom/tools/sitl/sc_rc_mission.py");
+
+    say("READY");
+    QVERIFY2(waitFor([c]() { return c->state() == QStringLiteral("rcLost"); }, 20000), "RC loss not seen");
+    QVERIFY2(waitFor([b]() { return b->flightMode() == QStringLiteral("RTL"); }, 10000), qPrintable(b->flightMode()));
+    QVERIFY2(waitFor([c]() { return c->missionOffered(); }, 3000), "Continue the mission not offered");
+    QVERIFY(c->askOpen());
+
+    c->continueMission();
+    QVERIFY(!c->askOpen());
+    QVERIFY2(waitFor([b]() { return b->flightMode() == QStringLiteral("Auto"); }, 10000), qPrintable(b->flightMode()));
+    // The controller sees the new mode on its next sample (5 a second).
+    QVERIFY(waitFor([c]() { return c->missionContinued(); }, 2000));
+    QCOMPARE(c->state(), QStringLiteral("rcLost"));          // still the remote's failsafe state: the GCS is not flying
+    QVERIFY(!c->missionOffered());
+    QCOMPARE(c->sentCount(), 0);                             // no GCS controls: the mission flies it
+
+    // It carries on along the plan: still in Auto, moving, with the remote gone.
+    const double lat0 = b->gpsLatitude(), lon0 = b->gpsLongitude();
+    QTest::qWait(10000);
+    QCOMPARE(b->flightMode(), QStringLiteral("Auto"));
+    const QPointF moved = ne(lat0, lon0, b->gpsLatitude(), b->gpsLongitude());
+    const double movedM = std::hypot(moved.x(), moved.y());
+    qInfo() << "in Auto without the remote: moved" << movedM << "m in 10 s";
+    QVERIFY2(movedM > 30.0, qPrintable(QStringLiteral("moved only %1 m").arg(movedM)));
+
+    // Back to the failsafe: its RTL comes back.
+    c->reopenAsk();
+    c->letFailsafeContinue();
+    QVERIFY2(waitFor([b]() { return b->flightMode() == QStringLiteral("RTL"); }, 10000), qPrintable(b->flightMode()));
+    QVERIFY(waitFor([c]() { return !c->missionContinued() && c->missionOffered(); }, 2000));
     say("DONE");
 }
 

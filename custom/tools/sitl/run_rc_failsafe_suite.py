@@ -27,6 +27,7 @@ SCENARIOS = [
     ("paths", "sc_rc_paths.py", "let the failsafe continue, the mode switch, give back, land with the GCS"),
     ("adverse", "sc_rc_adverse.py", "slow link + bad GPS + RC cut: limited mode, landed with the GCS"),
     ("land", "sc_rc_land.py", "flying from the GCS, land at a point picked on the map (Guided, then LAND)"),
+    ("mission", "sc_rc_mission.py", "RC lost during a mission: continue it, then back to the failsafe's RTL"),
 ]
 
 

@@ -403,7 +403,11 @@ RcFailsafeController::Manual RcFailsafeController::manualNow() const
     m.x = qRound(1000.0 * axis(0, m_pitch) * sgn("pitch"));
     m.y = qRound(1000.0 * axis(1, m_roll) * sgn("roll"));
     m.r = qRound(1000.0 * axis(2, m_yaw) * sgn("yaw"));
-    m.z = qRound(500.0 + 500.0 * axis(3, m_throttle) * sgn("throttle"));
+    // In Stabilize the throttle goes straight to the motors: a full "down"
+    // would be zero throttle and the copter would fall. ArduCopter puts its
+    // hover throttle at mid-stick there, so up/down only nudge it either side.
+    const double span = m_flow.limited() ? kLimitedThrottleSpan : 1.0;
+    m.z = qRound(500.0 + 500.0 * span * axis(3, m_throttle) * sgn("throttle"));
     return m;
 }
 
@@ -610,16 +614,6 @@ QString RcFailsafeController::handover() const
     return QString();
 }
 
-QString RcFailsafeController::gpsOffer() const
-{
-    switch (m_flow.gpsOffer()) {
-    case RcFailsafe::GpsOffer::None:    return QString();
-    case RcFailsafe::GpsOffer::Limited: return QStringLiteral("limited");
-    case RcFailsafe::GpsOffer::Loiter:  return QStringLiteral("loiter");
-    }
-    return QString();
-}
-
 QString RcFailsafeController::stickCheck() const
 {
     switch (m_flow.stickCheck()) {
@@ -698,7 +692,6 @@ void RcFailsafeController::reopenAsk()            { m_flow.reopenAsk(); emit cha
 void RcFailsafeController::takeControl(bool limited) { apply(m_flow.takeControl(limited)); emit changed(); }
 void RcFailsafeController::giveBackToFailsafe()   { apply(m_flow.giveBackToFailsafe()); emit changed(); }
 void RcFailsafeController::setLimited(bool limited) { apply(m_flow.setLimited(limited)); emit changed(); }
-void RcFailsafeController::declineGpsOffer()      { apply(m_flow.declineGpsOffer()); emit changed(); }
 void RcFailsafeController::answerDroneMode(bool resume, bool limited) { apply(m_flow.answerDroneMode(resume, limited)); emit changed(); }
 void RcFailsafeController::clearMessage()         { m_flow.clearMessage(); emit changed(); }
 void RcFailsafeController::checkSticks()          { apply(m_flow.checkSticks()); emit changed(); }

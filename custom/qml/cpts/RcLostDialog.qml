@@ -18,7 +18,7 @@ Dialog {
     property var controller: (typeof RcFailsafe !== "undefined") ? RcFailsafe : null
     /// Page 2: confirming "Fly from the GCS".
     property bool confirming: false
-    /// Limited mode (AltHold) chosen on the confirm page; defaults to "GPS not good".
+    /// Limited mode (Stabilize) chosen on the confirm page; defaults to "GPS not good".
     property bool limitedChoice: false
 
     readonly property bool _wanted: !!controller && controller.state === "rcLost" && controller.askOpen
@@ -149,7 +149,8 @@ Dialog {
             font.pixelSize: Config.fontSizeSmall
             color: root.limitedChoice ? Colors.warning : Colors.textSecondary
             text: root.limitedChoice
-                  ? qsTr("Limited mode (AltHold): it holds its height but NOT its position; it drifts with the wind and you steer to hold it.")
+                  ? qsTr("Limited mode (Stabilize): it holds neither its height nor its position; you steer and use up/down to hold it. "
+                        + "With a bad GPS, the GCS switches to Loiter by itself once the GPS has been good for 5 s.")
                   : qsTr("Loiter: it holds its position and height when you let go of the controls.")
         }
         CheckBox {

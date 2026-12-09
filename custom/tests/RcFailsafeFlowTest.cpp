@@ -153,14 +153,13 @@ private slots:
     void testStaleSticksCountAsLetGo();
     void testSticksStartAndEndNeutral();
     // limited mode
-    void testBadGpsOffersLimitedAndNeverSwitchesAlone();
-    void testLimitedThenLoiterWhenTheGpsIsBack();
+    void testBadGpsSwitchesToStabilize();
+    void testLoiterOnlyAfterTheGpsStaysGood();
+    void testPilotChoiceHoldsUntilTheGpsChanges();
     void testLoiterRefusedWithABadGps();
-    void testDeclinedOfferHoldsUntilTheGpsChanges();
-    void testGpsBackWithdrawsTheOffer();
-    void testCopterLandingReplacesTheGpsOffer();
-    void testNoGpsOfferUnlessFlyingFromTheGcs();
-    void testControllerGpsOffer();
+    void testNoAutoSwitchWhileTheCopterOrPilotDecides();
+    void testNoAutoSwitchUnlessFlyingFromTheGcs();
+    void testControllerGpsAutoMode();
     // the stick check
     void testStickCheckReleasesOnlyTheThrottleUntilAReading();
     void testStickCheckLowThrottleBlocksTheHandOver();
@@ -482,7 +481,7 @@ void RcFailsafeFlowTest::testTakeControlLoiterOrLimited()
 
     Flow b = lostFlow();
     cmds = b.takeControl(true);
-    QVERIFY(has(cmds, Command::Kind::SetMode, kAltHold));
+    QVERIFY(has(cmds, Command::Kind::SetMode, kStabilize));
     QVERIFY(b.limited());
 
     // Not asked: refused.
@@ -562,7 +561,7 @@ void RcFailsafeFlowTest::testCopterModeChangeIsANotice()
     QCOMPARE(f.handover(), HandoverReason::None);
     QCOMPARE(f.droneModeNotice(), QStringLiteral("Land"));
     const auto cmds = f.answerDroneMode(true, true);
-    QVERIFY(has(cmds, Command::Kind::SetMode, kAltHold));
+    QVERIFY(has(cmds, Command::Kind::SetMode, kStabilize));
     QVERIFY(f.limited());
     QVERIFY(f.droneModeNotice().isEmpty());
     // "Let it": no mode change.
@@ -943,134 +942,136 @@ void RcFailsafeFlowTest::testSticksStartAndEndNeutral()
 
 // ---- Limited mode
 
-void RcFailsafeFlowTest::testBadGpsOffersLimitedAndNeverSwitchesAlone()
+void RcFailsafeFlowTest::testBadGpsSwitchesToStabilize()
 {
     Flow f = gcsFlow();
     const auto cmds = f.update(badGps(2000));
-    QCOMPARE(f.gpsOffer(), GpsOffer::Limited);
-    QVERIFY(logDetail(cmds, QStringLiteral("rc_gps_unreliable")).contains(QStringLiteral("too few satellites")));
-    // No answer: still offering, never switching.
-    for (int i = 1; i <= 150; ++i) {
-        const auto c = f.update(badGps(2000 + i * 200));
+    QVERIFY(has(cmds, Command::Kind::SetMode, kStabilize));
+    QVERIFY(logDetail(cmds, QStringLiteral("rc_gps_auto")).contains(QStringLiteral("too few satellites")));
+    QVERIFY(f.limited());
+    QCOMPARE(f.flyingMode(), kStabilize);
+    QVERIFY(f.message().contains(QStringLiteral("Stabilize")));
+    // Our own Stabilize is not the copter's doing; nothing more is sent or logged.
+    for (int i = 1; i <= 50; ++i) {
+        const auto c = f.update(badGps(2000 + i * 200, kStabilize));
         QVERIFY(!has(c, Command::Kind::SetMode));
-        QVERIFY(!has(c, Command::Kind::Log, QStringLiteral("rc_gps_unreliable")));   // logged once
+        QVERIFY(!has(c, Command::Kind::Log, QStringLiteral("rc_gps_auto")));
     }
-    QVERIFY(!f.limited());
+    QVERIFY(f.droneModeNotice().isEmpty());
     QCOMPARE(f.state(), State::GcsFlying);
 }
 
-void RcFailsafeFlowTest::testLimitedThenLoiterWhenTheGpsIsBack()
+void RcFailsafeFlowTest::testLoiterOnlyAfterTheGpsStaysGood()
 {
     Flow f = gcsFlow();
     f.update(badGps(2000));
-    auto cmds = f.setLimited(true);
-    QVERIFY(has(cmds, Command::Kind::SetMode, kAltHold));
-    QCOMPARE(logDetail(cmds, QStringLiteral("rc_limited_on")), QStringLiteral("GPS unreliable: too few satellites"));
-    QVERIFY(f.limited());
-    QCOMPARE(f.gpsOffer(), GpsOffer::None);
-    // Our own AltHold is not the copter's doing, and no Loiter offer while the GPS is bad.
-    f.update(badGps(2200, kAltHold));
-    QVERIFY(f.droneModeNotice().isEmpty());
-    QCOMPARE(f.gpsOffer(), GpsOffer::None);
-    // The GPS is trusted again (GpsTrust: after 10 s good): Loiter offered, not switched.
-    cmds = f.update(flying(14000, false, kAltHold));
-    QCOMPARE(f.gpsOffer(), GpsOffer::Loiter);
-    QVERIFY(has(cmds, Command::Kind::Log, QStringLiteral("rc_gps_good")));
+    f.update(badGps(2200, kStabilize));
+    // Good again, but not for long enough: still Stabilize.
+    auto cmds = f.update(flying(10000, false, kStabilize));
+    QVERIFY(!has(cmds, Command::Kind::SetMode));
+    cmds = f.update(flying(10000 + kGpsGoodForMs - 200, false, kStabilize));
+    QVERIFY(!has(cmds, Command::Kind::SetMode));
+    // A flicker restarts the wait.
+    f.update(badGps(14800, kStabilize));
+    cmds = f.update(flying(15000, false, kStabilize));
+    cmds << f.update(flying(15000 + kGpsGoodForMs - 200, false, kStabilize));
     QVERIFY(!has(cmds, Command::Kind::SetMode));
     QVERIFY(f.limited());
-    cmds = f.setLimited(false);
+    // Good for the whole time: Loiter.
+    cmds = f.update(flying(15000 + kGpsGoodForMs, false, kStabilize));
     QVERIFY(has(cmds, Command::Kind::SetMode, kLoiter));
-    QCOMPARE(logDetail(cmds, QStringLiteral("rc_limited_off")), QStringLiteral("GPS good again"));
+    QVERIFY(logDetail(cmds, QStringLiteral("rc_gps_auto")).contains(QStringLiteral("Loiter")));
     QVERIFY(!f.limited());
-    QCOMPARE(f.gpsOffer(), GpsOffer::None);
+    QVERIFY(f.message().contains(QStringLiteral("Loiter")));
+}
+
+void RcFailsafeFlowTest::testPilotChoiceHoldsUntilTheGpsChanges()
+{
+    // Stabilize by hand with a good GPS: kept, not switched back.
+    Flow f = gcsFlow();
+    auto cmds = f.setLimited(true);
+    QVERIFY(has(cmds, Command::Kind::SetMode, kStabilize));
+    QCOMPARE(logDetail(cmds, QStringLiteral("rc_limited_on")), QStringLiteral("pilot's choice"));
+    for (int i = 1; i <= 50; ++i)
+        QVERIFY(!has(f.update(flying(2000 + i * 200, false, kStabilize)), Command::Kind::SetMode));
+    QVERIFY(f.limited());
+    // The GPS goes bad, then good again: from then on it is automatic.
+    f.update(badGps(20000, kStabilize));
+    f.update(flying(21000, false, kStabilize));
+    cmds = f.update(flying(21000 + kGpsGoodForMs, false, kStabilize));
+    QVERIFY(has(cmds, Command::Kind::SetMode, kLoiter));
+    // The same from the RC-lost dialog: Stabilize chosen with a good GPS holds.
+    Flow g = lostFlow();
+    g.takeControl(true);
+    for (int i = 1; i <= 50; ++i)
+        QVERIFY(!has(g.update(flying(1400 + i * 200, false, kStabilize)), Command::Kind::SetMode));
+    QVERIFY(g.limited());
+    // Loiter chosen with a bad GPS does not hold: it cannot fly.
+    Flow h = lostFlow();
+    h.update(badGps(1300, QStringLiteral("RTL")));
+    h.takeControl(false);
+    QVERIFY(has(h.update(badGps(1500, kLoiter)), Command::Kind::SetMode, kStabilize));
 }
 
 void RcFailsafeFlowTest::testLoiterRefusedWithABadGps()
 {
     Flow f = gcsFlow();
-    // The pilot's own choice with a good GPS.
-    auto cmds = f.setLimited(true);
-    QCOMPARE(logDetail(cmds, QStringLiteral("rc_limited_on")), QStringLiteral("pilot's choice"));
-    f.update(badGps(2000, kAltHold));
-    QCOMPARE(f.gpsOffer(), GpsOffer::None);
+    f.update(badGps(2000));
+    QVERIFY(f.limited());
     QVERIFY(f.setLimited(false).isEmpty());     // ArduPilot would refuse Loiter anyway
     QVERIFY(f.limited());
 }
 
-void RcFailsafeFlowTest::testDeclinedOfferHoldsUntilTheGpsChanges()
+void RcFailsafeFlowTest::testNoAutoSwitchWhileTheCopterOrPilotDecides()
 {
+    // The EKF failsafe lands it: the notice asks, the GCS does not fight it.
     Flow f = gcsFlow();
-    f.update(badGps(2000));
-    const auto cmds = f.declineGpsOffer();
-    QVERIFY(has(cmds, Command::Kind::Log, QStringLiteral("rc_gps_offer_declined")));
-    QCOMPARE(f.gpsOffer(), GpsOffer::None);
-    for (int i = 1; i <= 50; ++i)
-        f.update(badGps(2000 + i * 200));
-    QCOMPARE(f.gpsOffer(), GpsOffer::None);
-    // Good, then bad again: a new reason to ask.
-    f.update(flying(20000, false));
-    QCOMPARE(f.gpsOffer(), GpsOffer::None);
-    f.update(badGps(20200));
-    QCOMPARE(f.gpsOffer(), GpsOffer::Limited);
-    // Nothing to decline: nothing logged.
-    Flow g = gcsFlow();
-    QVERIFY(g.declineGpsOffer().isEmpty());
-}
-
-void RcFailsafeFlowTest::testGpsBackWithdrawsTheOffer()
-{
-    Flow f = gcsFlow();
-    f.update(badGps(2000));
-    QCOMPARE(f.gpsOffer(), GpsOffer::Limited);
-    const auto cmds = f.update(flying(14000, false));
-    QCOMPARE(f.gpsOffer(), GpsOffer::None);
-    QVERIFY(!has(cmds, Command::Kind::SetMode));
-}
-
-void RcFailsafeFlowTest::testCopterLandingReplacesTheGpsOffer()
-{
-    // The EKF failsafe lands the copter before the pilot answers: the notice
-    // asks instead (its own Limited mode button), not both.
-    Flow f = gcsFlow();
-    f.update(badGps(2000));
-    QCOMPARE(f.gpsOffer(), GpsOffer::Limited);
-    f.update(badGps(10000, QStringLiteral("Land")));
+    f.update(badGps(2000, QStringLiteral("Land")));
     QCOMPARE(f.droneModeNotice(), QStringLiteral("Land"));
-    QCOMPARE(f.gpsOffer(), GpsOffer::None);
-    // "Let it" (it lands): no offer afterwards either.
+    QVERIFY(!f.limited());
+    // "Let it": it lands, no switch afterwards while the GPS stays bad.
     f.answerDroneMode(false, false);
     for (int i = 1; i <= 20; ++i)
-        f.update(badGps(10000 + i * 200, QStringLiteral("Land")));
-    QCOMPARE(f.gpsOffer(), GpsOffer::None);
-    // Limited mode from the notice: AltHold, no offer.
+        QVERIFY(!has(f.update(badGps(2000 + i * 200, QStringLiteral("Land"))), Command::Kind::SetMode));
+    // Limited mode from the notice: Stabilize.
     Flow g = gcsFlow();
-    g.update(badGps(10000, QStringLiteral("Land")));
-    QVERIFY(has(g.answerDroneMode(true, true), Command::Kind::SetMode, kAltHold));
-    g.update(badGps(10200, kAltHold));
+    g.update(badGps(2000, QStringLiteral("Land")));
+    QVERIFY(has(g.answerDroneMode(true, true), Command::Kind::SetMode, kStabilize));
     QVERIFY(g.limited());
-    QCOMPARE(g.gpsOffer(), GpsOffer::None);
+    // A landing from the GCS is left alone too.
+    Flow h = gcsFlow();
+    h.landHere();
+    QVERIFY(!has(h.update(badGps(2000, QStringLiteral("Land"))), Command::Kind::SetMode, kStabilize));
+    // The remote's mode switch is being asked about: left alone.
+    Flow k = gcsFlow();
+    Inputs sw = flying(2000, false, QStringLiteral("AltHold"));
+    sw.modeSwitchMoved = true;
+    k.update(sw);
+    QCOMPARE(k.handover(), HandoverReason::ModeSwitch);
+    Inputs swBad = badGps(2200, QStringLiteral("AltHold"));
+    QVERIFY(!has(k.update(swBad), Command::Kind::SetMode));
 }
 
-void RcFailsafeFlowTest::testNoGpsOfferUnlessFlyingFromTheGcs()
+void RcFailsafeFlowTest::testNoAutoSwitchUnlessFlyingFromTheGcs()
 {
     Flow f = lostFlow();
-    f.update(badGps(2000, QStringLiteral("RTL")));
-    QCOMPARE(f.gpsOffer(), GpsOffer::None);
+    QVERIFY(!has(f.update(badGps(2000, QStringLiteral("RTL"))), Command::Kind::SetMode));
     QVERIFY(f.setLimited(true).isEmpty());
-    // Leaving GcsFlying clears an open offer.
-    Flow g = gcsFlow();
-    g.update(badGps(2000));
-    g.giveBackToFailsafe();
-    QCOMPARE(g.gpsOffer(), GpsOffer::None);
+    QVERIFY(!f.limited());
+    // A landing cancelled with nobody flying holds in AltHold, not Stabilize:
+    // nobody is sending a throttle.
+    Flow g = lostFlow();
+    g.update(badGps(1400, QStringLiteral("RTL")));
+    g.landHere();
+    QVERIFY(has(g.cancelLanding(), Command::Kind::SetMode, kAltHold));
+    // While the GCS flies, the same cancel holds in Stabilize.
     Flow h = gcsFlow();
     h.update(badGps(2000));
-    Inputs down = badGps(2200);
-    down.linkUp = false;
-    h.update(down);
-    QCOMPARE(h.gpsOffer(), GpsOffer::None);
+    h.landHere();
+    QVERIFY(has(h.cancelLanding(), Command::Kind::SetMode, kStabilize));
 }
 
-void RcFailsafeFlowTest::testControllerGpsOffer()
+void RcFailsafeFlowTest::testControllerGpsAutoMode()
 {
     RcFailsafeController c;
     QStringList events;
@@ -1080,24 +1081,20 @@ void RcFailsafeFlowTest::testControllerGpsOffer()
     c.feedForTest(flying(1200, false, QStringLiteral("RTL")));
     c.takeControl(false);
     c.feedForTest(badGps(1400));
-    QCOMPARE(c.gpsOffer(), QStringLiteral("limited"));
+    QVERIFY(c.limited());
     QCOMPARE(c.gpsReason(), QStringLiteral("too few satellites"));
-    c.setLimited(false);                            // refused: bad GPS
-    QVERIFY(!c.limited());
-    c.setLimited(true);
-    QVERIFY(c.limited());
-    QVERIFY(c.actionsForTest().contains(QStringLiteral("mode:Altitude Hold")));
+    QVERIFY(c.actionsForTest().contains(QStringLiteral("mode:Stabilize")));
     QVERIFY(c.sendingForTest());                    // still flying from the GCS
-    c.feedForTest(badGps(1600, kAltHold));          // the copter reports the mode it was asked for
-    QVERIFY(c.droneModeNotice().isEmpty());
-    c.feedForTest(flying(14000, false, kAltHold));
-    QCOMPARE(c.gpsOffer(), QStringLiteral("loiter"));
-    c.declineGpsOffer();
-    QVERIFY(c.gpsOffer().isEmpty());
+    c.setLimited(false);                            // refused: bad GPS
     QVERIFY(c.limited());
+    c.feedForTest(badGps(1600, kStabilize));        // the copter reports the mode it was asked for
+    QVERIFY(c.droneModeNotice().isEmpty());
+    c.feedForTest(flying(14000, false, kStabilize));
+    c.feedForTest(flying(14000 + kGpsGoodForMs, false, kStabilize));
+    QVERIFY(!c.limited());
+    QCOMPARE(c.actionsForTest().filter(QStringLiteral("mode:Loiter")).size(), 2);
     QCOMPARE(events, (QStringList{QStringLiteral("rc_lost"), QStringLiteral("rc_gcs_control"),
-                                  QStringLiteral("rc_gps_unreliable"), QStringLiteral("rc_limited_on"),
-                                  QStringLiteral("rc_gps_good"), QStringLiteral("rc_gps_offer_declined")}));
+                                  QStringLiteral("rc_gps_auto"), QStringLiteral("rc_gps_auto")}));
 }
 
 // ---- The stick check
@@ -1521,21 +1518,21 @@ void RcFailsafeFlowTest::testModeSwitchSeenAfterTheModeChange()
 void RcFailsafeFlowTest::testLostModeRequestIsRepeated()
 {
     Flow f = lostFlow();                                       // RTL, m_now 1200
-    QVERIFY(has(f.takeControl(true), Command::Kind::SetMode, kAltHold));
+    QVERIFY(has(f.takeControl(true), Command::Kind::SetMode, kStabilize));
     QVERIFY(!has(f.update(flying(1200 + kModeRetryMs - 200, false, QStringLiteral("RTL"))), Command::Kind::SetMode));
     const auto cmds = f.update(flying(1200 + kModeRetryMs, false, QStringLiteral("RTL")));
-    QVERIFY(has(cmds, Command::Kind::SetMode, kAltHold));
+    QVERIFY(has(cmds, Command::Kind::SetMode, kStabilize));
     QVERIFY(logDetail(cmds, QStringLiteral("rc_mode_retry")).contains(QStringLiteral("2 of 3")));
     // Reached: no more.
-    f.update(flying(1200 + kModeRetryMs + 400, false, kAltHold));
+    f.update(flying(1200 + kModeRetryMs + 400, false, kStabilize));
     QVERIFY(f.droneModeNotice().isEmpty());                    // ours
     for (qint64 t = 1200 + kModeRetryMs + 600; t < 20000; t += 500)
-        QVERIFY(!has(f.update(flying(t, false, kAltHold)), Command::Kind::SetMode));
+        QVERIFY(!has(f.update(flying(t, false, kStabilize)), Command::Kind::SetMode));
 }
 
 void RcFailsafeFlowTest::testModeRequestNotRepeatedOverSomeoneElse()
 {
-    // Asked for AltHold in RTL; before it arrives the copter lands by itself:
+    // Asked for Stabilize in RTL; before it arrives the copter lands by itself:
     // the notice asks the pilot; the GCS does not repeat over the copter.
     Flow f = lostFlow();
     f.takeControl(true);
@@ -1621,7 +1618,7 @@ void RcFailsafeFlowTest::testNoticeLoiterNeedsAGoodGps()
     f.update(land);
     QCOMPARE(f.droneModeNotice(), QStringLiteral("Land"));
     QVERIFY(f.answerDroneMode(true, false).isEmpty());        // Loiter refused: no GPS
-    QVERIFY(has(f.answerDroneMode(true, true), Command::Kind::SetMode, kAltHold));
+    QVERIFY(has(f.answerDroneMode(true, true), Command::Kind::SetMode, kStabilize));
 }
 
 void RcFailsafeFlowTest::testSwitchLeftAwayIsNotANewRequest()

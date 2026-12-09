@@ -168,7 +168,7 @@ Dialog {
             CustomButton {
                 objectName: "rcKeepControlButton"
                 Layout.fillWidth: true
-                text: root._modeSwitch ? qsTr("Keep GCS control (back to %1)").arg(root.controller && root.controller.limited ? qsTr("AltHold") : qsTr("Loiter"))
+                text: root._modeSwitch ? qsTr("Keep GCS control (back to %1)").arg(root.controller && root.controller.limited ? qsTr("Stabilize") : qsTr("Loiter"))
                                        : qsTr("Keep GCS control")
                 onClicked: if (root.controller) root.controller.keepControl()
             }
