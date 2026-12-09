@@ -1,0 +1,140 @@
+name: Release (Linux)
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build-linux:
+    name: Linux AppImage
+    runs-on: ubuntu-22.04
+    permissions:
+      contents: write
+    env:
+      ARTIFACT: QGroundControl-x86_64.AppImage
+      QT_VERSION: 6.8.3
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          fetch-depth: 0
+          fetch-tags: true
+
+      - name: Get all tags for correct version determination
+        run: git fetch --all --tags -f
+
+      - name: Install Dependencies
+        run: |
+          chmod a+x ./tools/setup/install-dependencies-debian.sh
+          sudo ./tools/setup/install-dependencies-debian.sh
+
+      - name: Install Qt
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: ${{ env.QT_VERSION }}
+          host: linux
+          target: desktop
+          arch: linux_gcc_64
+          dir: ${{ runner.temp }}
+          modules: qtcharts qtlocation qtpositioning qtspeech qt5compat qtmultimedia qtserialport qtimageformats qtshadertools qtconnectivity qtquick3d qtsensors
+          cache: true
+
+      - name: Configure
+        working-directory: ${{ runner.temp }}
+        run: |
+          mkdir -p shadow_build_dir
+          cd shadow_build_dir
+          "${QT_ROOT_DIR}/bin/qt-cmake" -S "${GITHUB_WORKSPACE}" -B . -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DQGC_BUILD_TESTING=OFF \
+            -DQGC_STABLE_BUILD=ON
+
+      - name: Build
+        working-directory: ${{ runner.temp }}/shadow_build_dir
+        run: cmake --build . --target all --config Release
+
+      - name: Create AppImage
+        working-directory: ${{ runner.temp }}/shadow_build_dir
+        run: cmake --install . --config Release
+
+      - name: Sanity check executable
+        working-directory: ${{ runner.temp }}/shadow_build_dir
+        run: xvfb-run -a ./${{ env.ARTIFACT }} --simple-boot-test
+
+      - name: Record build metadata
+        working-directory: ${{ runner.temp }}/shadow_build_dir
+        run: |
+          echo "QGC_VERSION=$(git -C "${GITHUB_WORKSPACE}" describe --always --tags)" >> "$GITHUB_ENV"
+          git -C "${GITHUB_WORKSPACE}" rev-parse --short HEAD > GIT_HASH.txt
+          git -C "${GITHUB_WORKSPACE}" describe --always --tags > VERSION.txt
+
+      - name: Create checksums
+        working-directory: ${{ runner.temp }}/shadow_build_dir
+        run: |
+          sha256sum "${ARTIFACT}" GIT_HASH.txt VERSION.txt > SHA256SUMS
+
+      - name: Import GPG signing key
+        if: ${{ env.GPG_PRIVATE_KEY != '' }}
+        env:
+          GPG_PRIVATE_KEY: ${{ secrets.GPG_PRIVATE_KEY }}
+          GPG_PASSPHRASE: ${{ secrets.GPG_PASSPHRASE }}
+        run: |
+          echo "$GPG_PRIVATE_KEY" | gpg --batch --import
+          echo "GPG_KEY_PRESENT=1" >> "$GITHUB_ENV"
+
+      - name: Sign checksums
+        if: ${{ env.GPG_KEY_PRESENT == '1' }}
+        env:
+          GPG_PASSPHRASE: ${{ secrets.GPG_PASSPHRASE }}
+          GPG_KEY_ID: ${{ secrets.GPG_KEY_ID }}
+        working-directory: ${{ runner.temp }}/shadow_build_dir
+        run: |
+          gpg --batch --yes --pinentry-mode loopback \
+            --passphrase "$GPG_PASSPHRASE" \
+            ${GPG_KEY_ID:+--local-user "$GPG_KEY_ID"} \
+            --armor --detach-sign --output SHA256SUMS.asc SHA256SUMS
+
+      - name: Generate release notes
+        id: notes
+        shell: bash
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          PREV=$(git -C "${GITHUB_WORKSPACE}" tag --list 'v*' --sort=-version:refname | grep -v "^${TAG}$" | head -n 1)
+          {
+            echo "## Skywin GCS ${TAG}"
+            echo
+            echo "- Version: ${TAG}"
+            echo "- Commit: $(git -C "${GITHUB_WORKSPACE}" rev-parse --short HEAD)"
+            echo
+            echo "## Changes"
+            if [ -n "$PREV" ]; then
+              git -C "${GITHUB_WORKSPACE}" log --pretty=format:'- %s' "${PREV}..${TAG}"
+            else
+              git -C "${GITHUB_WORKSPACE}" log --pretty=format:'- %s' -n 50 "${TAG}"
+            fi
+            echo
+            echo
+            echo "## Verify"
+            echo "sha256sum -c SHA256SUMS"
+            echo "gpg --verify SHA256SUMS.asc SHA256SUMS"
+          } > "${RUNNER_TEMP}/shadow_build_dir/RELEASE_NOTES.md"
+
+      - name: Publish GitHub release
+        uses: softprops/action-gh-release@v2
+        with:
+          name: Skywin GCS ${{ github.ref_name }}
+          body_path: ${{ runner.temp }}/shadow_build_dir/RELEASE_NOTES.md
+          files: |
+            ${{ runner.temp }}/shadow_build_dir/QGroundControl-x86_64.AppImage
+            ${{ runner.temp }}/shadow_build_dir/SHA256SUMS
+            ${{ runner.temp }}/shadow_build_dir/SHA256SUMS.asc
+            ${{ runner.temp }}/shadow_build_dir/VERSION.txt
+            ${{ runner.temp }}/shadow_build_dir/GIT_HASH.txt
+          fail_on_unmatched_files: false

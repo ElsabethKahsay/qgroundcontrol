@@ -1,0 +1,105 @@
+name: SITL (RC failsafe)
+
+on:
+  schedule:
+    - cron: '30 2 * * *'
+  workflow_dispatch:
+  push:
+    branches:
+      - master
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  sitl:
+    name: ArduCopter SITL scenarios
+    runs-on: ubuntu-22.04
+    env:
+      QT_VERSION: 6.8.3
+      # 4.7.2 matches the aircraft firmware. The scenarios were developed
+      # locally against ArduPilot master (4.8.0-dev, 7f5070b5). A difference in
+      # results between the two is a finding to report, not to paper over.
+      ARDUPILOT_REF: Copter-4.7.2
+      ARDUPILOT_DIR: ${{ github.workspace }}/../ardupilot
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          fetch-depth: 0
+          fetch-tags: true
+
+      - name: Get all tags for correct version determination
+        run: git fetch --all --tags -f
+
+      - name: Install Dependencies
+        run: |
+          chmod a+x ./tools/setup/install-dependencies-debian.sh
+          sudo ./tools/setup/install-dependencies-debian.sh
+          sudo apt-get install -y python3-pip python3-future python3-lxml
+
+      - name: Install Qt
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: ${{ env.QT_VERSION }}
+          host: linux
+          target: desktop
+          arch: linux_gcc_64
+          dir: ${{ runner.temp }}
+          modules: qtcharts qtlocation qtpositioning qtspeech qt5compat qtmultimedia qtserialport qtimageformats qtshadertools qtconnectivity qtquick3d qtsensors
+          cache: true
+
+      - name: Cache ArduPilot SITL
+        id: cache-ardupilot
+        uses: actions/cache@v4
+        with:
+          path: ${{ env.ARDUPILOT_DIR }}
+          key: ardupilot-sitl-${{ runner.os }}-${{ env.ARDUPILOT_REF }}-v2
+
+      - name: Clone ArduPilot
+        if: steps.cache-ardupilot.outputs.cache-hit != 'true'
+        run: |
+          git clone --depth 1 --branch "${ARDUPILOT_REF}" --recurse-submodules \
+            https://github.com/ArduPilot/ardupilot.git "${ARDUPILOT_DIR}"
+
+      - name: Build ArduCopter SITL
+        if: steps.cache-ardupilot.outputs.cache-hit != 'true'
+        working-directory: ${{ env.ARDUPILOT_DIR }}
+        run: |
+          ./Tools/environment_install/install-prereqs-ubuntu.sh -y || true
+          python3 -m pip install --user empy==3.3.4 pexpect pymavlink MAVProxy
+          ./waf configure --board sitl
+          ./waf copter
+
+      - name: Configure app
+        run: |
+          "${QT_ROOT_DIR}/bin/qt-cmake" -S . -B build -G Ninja \
+            -DCMAKE_BUILD_TYPE=Debug \
+            -DQGC_BUILD_TESTING=ON
+
+      - name: Build app
+        run: cmake --build build --target PreflightQGroundControl -j$(nproc)
+
+      # The scenario scripts assume ~/ardupilot and build/Debug/PreflightQGroundControl
+      # relative to the repo root (see custom/tools/sitl/sitl_common.py).
+      - name: Prepare SITL paths
+        run: |
+          mkdir -p "$HOME"
+          ln -sfn "${ARDUPILOT_DIR}" "$HOME/ardupilot"
+
+      - name: Run RC failsafe SITL suite
+        timeout-minutes: 60
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: |
+          python3 custom/tools/sitl/run_rc_failsafe_suite.py
+
+      - name: Upload SITL logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sitl-runs
+          path: custom/tools/sitl/runs/
+          if-no-files-found: warn

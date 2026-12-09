@@ -1,16 +1,13 @@
 name: Preflight
 
-# Every PR is gated.  Deliberately no `paths:` filter: the fork's entire
-# Preflight codebase lives under custom/**, and the pre-existing Linux/Custom
-# workflows only trigger on src/** and test/**, so custom-only PRs used to run
-# no build and no tests at all.
+# Every PR is gated.  No `paths:` filter: the fork's Preflight code lives
+# under custom/**, and other workflows only watch src/** and test/**.
 on:
   pull_request:
   push:
     branches:
-      - custom-dev-next
-      - custom-dev
-      - master
+      - '**'
+  workflow_dispatch:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -32,9 +29,6 @@ jobs:
         with:
           python-version: '3.11'
 
-      # setup-python does not provide pre-commit, and the qmllint/typos/shellcheck
-      # hooks below run from it, so install it explicitly rather than relying on
-      # a runner image happening to have it.
       - name: Install pre-commit
         run: python -m pip install --upgrade pre-commit
 
@@ -47,135 +41,113 @@ jobs:
       # qmllint is a Qt binary; the hook skips itself when absent, so install it
       # explicitly rather than letting the QML gate silently no-op.
       - name: Install Qt (qmllint)
-        uses: jurplel/install-qt-tool@v4
+        uses: jurplel/install-qt-action@v4
         with:
           version: 6.8.3
-          packages: 'none'
-          tools: 'qmllint'
+          host: linux
+          target: desktop
+          arch: linux_gcc_64
+          cache: true
 
       - name: Add qmllint to PATH
+        shell: bash
         run: |
-          QMBIN=$(dirname "$(find "$HOME/Qt" -name qmllint -type f | head -1)")
-          echo "$QMBIN" >> "$GITHUB_PATH"
+          QMLLINT=$(find "${QT_ROOT_DIR}/bin" "$HOME/Qt" -name qmllint -type f 2>/dev/null | head -1)
+          if [ -z "$QMLLINT" ]; then
+            echo "::error::qmllint not found after Qt install"
+            exit 1
+          fi
+          echo "$(dirname "$QMLLINT")" >> "$GITHUB_PATH"
 
-      # Changed files only, deliberately.  The tree predates these gates (there
-      # are ~200 typos and several pre-existing shellcheck findings), so an
-      # --all-files run would be red on arrival and train everyone to ignore it.
-      # Gating the diff means every new defect is caught while the backlog is
-      # worked down separately.  Verify locally with:
-      #   pre-commit run --all-files   # see the backlog
-      #   pre-commit run --files $(git diff --name-only HEAD~1)
+      # Changed files only. The tree predates these gates, so --all-files would
+      # be red on arrival. Gating the diff catches new defects.
       - name: Run pre-commit on changed files
+        shell: bash
         run: |
-          BASE=$(git merge-base HEAD "origin/${{ github.base_ref || 'master' }}")
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            BASE=$(git merge-base HEAD "origin/${{ github.base_ref }}")
+          else
+            BASE=$(git merge-base HEAD "origin/master")
+          fi
           FILES=$(git diff --name-only --diff-filter=ACMR "$BASE" HEAD)
           if [ -z "$FILES" ]; then echo "no changed files to lint"; exit 0; fi
           echo "$FILES"
           pre-commit run --files $FILES --show-diff-on-failure
 
-  clang-tidy:
-    name: clang-tidy (changed C++ only)
+  test:
+    name: Unit tests (custom build)
     runs-on: ubuntu-22.04
+    env:
+      QT_VERSION: 6.8.3
     steps:
       - name: Checkout
         uses: actions/checkout@v4
         with:
+          submodules: recursive
           fetch-depth: 0
+          fetch-tags: false
 
-      - name: Install clang-tidy
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y clang-tidy-17
-          sudo update-alternatives --install /usr/bin/clang-tidy clang-tidy \
-            /usr/bin/clang-tidy-17 100
+      - name: Get all tags for correct version determination
+        run: git fetch --all --tags -f --depth 1
 
-      # The whole tree predates this config and carries thousands of existing
-      # diagnostics, so a full-tree run would be red on arrival and train people
-      # to ignore it.  Gate the diff instead: every new diagnostic is caught,
-      # and the backlog shrinks over time.
-      - name: Collect changed C++ files
-        id: changed
+      - name: Install Dependencies
         run: |
-          BASE=$(git merge-base HEAD origin/${{ github.base_ref || 'master' }})
-          git diff --name-only --diff-filter=ACMR "$BASE" HEAD \
-            | grep -E '\.(cpp|h)$' > files.txt || true
-          wc -l < files.txt
-          cat files.txt
+          chmod a+x ./tools/setup/install-dependencies-debian.sh
+          sudo ./tools/setup/install-dependencies-debian.sh
+          sudo apt-get install -y clang-tidy
 
-      - name: Run clang-tidy
+      - name: Install Qt
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: ${{ env.QT_VERSION }}
+          host: linux
+          target: desktop
+          arch: linux_gcc_64
+          dir: ${{ runner.temp }}
+          modules: qtcharts qtlocation qtpositioning qtspeech qt5compat qtmultimedia qtserialport qtimageformats qtshadertools qtconnectivity qtquick3d qtsensors
+          cache: true
+
+      - name: Configure
         run: |
-          if [ ! -s files.txt ]; then echo "no C++ changes"; exit 0; fi
-          # Without a configured build tree clang-tidy has no include paths and
-          # every file is a parse-error wall, so this reports and warns only.
-          clang-tidy -p /dev/null --quiet $(cat files.txt) 2>&1 | tee tidy.log || true
+          "${QT_ROOT_DIR}/bin/qt-cmake" -S . -B build -G Ninja \
+            -DCMAKE_BUILD_TYPE=Debug \
+            -DQGC_BUILD_TESTING=ON \
+            -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
+
+      - name: clang-tidy (changed C++ only)
+        shell: bash
+        run: |
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            BASE=$(git merge-base HEAD "origin/${{ github.base_ref }}")
+          else
+            BASE=$(git merge-base HEAD "origin/master")
+          fi
+          FILES=$(git diff --name-only --diff-filter=ACMR "$BASE" HEAD | grep -E '\.(cpp|h)$' || true)
+          if [ -z "$FILES" ]; then echo "no C++ changes"; exit 0; fi
+          echo "$FILES"
+          # Gate hard errors only. The tree predates this config.
+          clang-tidy -p build --quiet $FILES 2>&1 | tee tidy.log || true
           if grep -qE "clang-diagnostic-error" tidy.log; then
-            echo "::error::clang-tidy reported hard errors (see tidy.log)"
+            echo "::error::clang-tidy reported hard errors in changed files"
             grep -E "clang-diagnostic-error" tidy.log | head -20
             exit 1
           fi
           echo "no hard clang-tidy errors in changed files"
 
-  test:
-    name: Unit tests (custom build)
-    runs-on: ubuntu-22.04
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Install Qt
-        uses: jurplel/install-qt-tool@v4
-        with:
-          version: 6.8.3
-          packages: 'qt6-base-dev qt6-declarative-dev libqt6svg6-dev'
-          cache: true
-
-      - name: Install build dependencies
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y \
-            libx11-dev libxext-dev libxrandr-dev libxinerama-dev \
-            libxtst-dev libxkbcommon-x11-0 libgl1-mesa-dev \
-            libglu1-mesa-dev cmake ninja-build git
-
-      - name: Configure
-        run: |
-          cmake -S . -B build -G Ninja \
-            -DCMAKE_BUILD_TYPE=Debug \
-            -DQGC_BUILD_TESTING=ON
-
       - name: Build
         run: cmake --build build --target PreflightQGroundControl -j$(nproc)
 
       # Gate: run each registered test in its OWN process via CTest.
-      #
-      # A single `PreflightQGroundControl --unittest` process is NOT usable as a
-      # gate for this tree: the QML smoke tests deliberately leak engines and
-      # windows to dodge a Qt 6 AOT teardown crash, and they share singletons
-      # (QGCCorePlugin, FactSystem, ToolBarSettings) across cases, so the run is
-      # order-dependent - ReturnToLaunchTest segfaults only after other classes
-      # have run and passes 9/9 on its own. Per-class processes make the result
-      # deterministic.
-      #
-      # timeout-minutes matters too: a crashing test leaves the process (plus its
-      # crash-handler gdb attach) alive, which makes later runs hang rather than
-      # report the real failure.
-      #
-      # EXCLUDED below are three stock upstream tests that already fail in this
-      # fork before any change here.  They were invisible until enable_testing()
-      # was added, because `ctest` previously reported "Total Tests: 0".
-      # Remove an entry once it is fixed - do not add new ones.  GpsTest and
-      # MissionControllerTest have been removed for that reason: both are fixed
-      # and both pass in a full serial run.  docs/test-flakiness.md is the single
-      # home for the rationale behind exclusions and fixes.
-      #
-      # -j1 is deliberate.  ctest defaults to the runner's core count, and this
-      # suite is NOT parallel-safe on a small machine: on the 2-CPU dev box the
-      # full suite runs in ~412s serial but ~1500s with -j2, and under -j2 it
-      # also trips tests whose assertions assume a quiet machine.  Serial is
-      # both faster here and stable.
+      # One --unittest process is not usable as a gate for this tree (leaked
+      # engines/singletons make it order-dependent). Per-class processes are
+      # deterministic. -j1 is deliberate: the suite is not parallel-safe on a
+      # small runner and serial is faster and stable here.
+      # EXCLUDED are stock upstream tests that already fail in this fork before
+      # any change here. Remove an entry once fixed; do not add new ones.
+      # See docs/test-flakiness.md.
       - name: Run ctest
         working-directory: build
         timeout-minutes: 45
         run: |
-          ctest -j1 --output-on-failure \
+          QT_QPA_PLATFORM=offscreen ctest -j1 --output-on-failure \
             -E '^(CorridorScanComplexItemTest|SimpleMissionItemTest|SurveyComplexItemTest)$'
