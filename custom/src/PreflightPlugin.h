@@ -18,8 +18,9 @@
 ///   - Manages flight sessions (gate open → gate close) and compliance logging
 ///   - Provides the custom dark theme via paletteOverride()
 ///
-/// Instantiated as a singleton via Q_APPLICATION_STATIC; QGroundControl discovers
-/// it through the plugin system.
+/// One instance, held by Q_APPLICATION_STATIC. QGroundControl reaches it through
+/// QGCCorePlugin::instance(): custom/CMakeLists.txt defines QGC_CUSTOM_BUILD and
+/// CUSTOMCLASS=PreflightPlugin, so that call returns PreflightPlugin::instance().
 
 class QmlComponentInfo;
 class PreflightManager;

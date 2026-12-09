@@ -92,7 +92,7 @@ Q_APPLICATION_STATIC(PreflightPlugin, _preflightPluginInstance)
 
 extern int qInitResources_custom();
 
-// Singleton access — returned via Q_APPLICATION_STATIC so only one instance exists.
+// Built on first use of QGCCorePlugin::instance() (see PreflightPlugin.h).
 PreflightPlugin::PreflightPlugin(QObject *parent)
     : QGCCorePlugin(parent)
 {
@@ -1544,9 +1544,12 @@ bool PreflightPlugin::adjustSettingMetaData(const QString &settingsGroup, FactMe
     return QGCCorePlugin::adjustSettingMetaData(settingsGroup, metaData);
 }
 
-// Intercepts incoming MAVLink messages for arm/disarm gating.
-// COMMAND_LONG with MAV_CMD_COMPONENT_ARM_DISARM from companion/external GCS
-// is blocked when the gate is closed. COMMAND_ACK for arm/disarm is logged.
+// Called by Vehicle for every MAVLink message it receives (Vehicle.cc).
+// An arm COMMAND_LONG arriving at this GCS from another peer is dropped here
+// while the gate is closed, so QGC does not act on it. That does not stop the
+// peer's command reaching the autopilot on its own link; arms sent by this GCS
+// are gated before they leave, by the interceptor ArmingGate installs on the
+// Vehicle. COMMAND_ACKs label who armed and surface rejections.
 bool PreflightPlugin::mavlinkMessage(Vehicle *vehicle, LinkInterface *link, const mavlink_message_t &message)
 {
     Q_UNUSED(link)
@@ -1567,7 +1570,7 @@ bool PreflightPlugin::mavlinkMessage(Vehicle *vehicle, LinkInterface *link, cons
                 params.insert(1, cmd.param1);
                 params.insert(2, cmd.param2);
                 if (!_armingGate->interceptCommandLong(cmd.command, params)) {
-                    return false;  // Consume the message — vehicle won't see it
+                    return false;  // QGC drops the message and does not act on it
                 }
             }
         }
