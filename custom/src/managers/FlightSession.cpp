@@ -1,15 +1,14 @@
-/// @file FlightSession.cpp
 ///
 /// Tracks one "session" (Training / Testing / Flight) from creation through
 /// disarm and finalization.
 ///
-/// Threading: everything runs on the main thread — all methods are driven by
+/// Threading: everything runs on the main thread, all methods are driven by
 /// signals from the plugin / ArmingGate / TelemetryBridge, so no locking is
 /// needed. Ownership: the FlightSession is created once in PreflightPlugin::init()
 /// and lives for the whole app; Vehicle handles are borrowed (never owned) and
 /// swapped via setVehicle().
 ///
-/// Data flow: an armed/disarmed event can arrive by two paths that must agree —
+/// Data flow: an armed/disarmed event can arrive by two paths that must agree,
 ///   1. Vehicle::armedChanged  (heartbeat, FC-driven disarm, failsafe)
 ///   2. ArmingGate::vehicleArmed/vehicleDisarmed (GCS command ACK path)
 /// Both funnel into _onVehicleArmedChanged() / onVehicleArmed() /
@@ -17,7 +16,7 @@
 /// writes two ARM/DISARM rows. Only audited Flight sessions write to the DB;
 /// Training/Testing keep purely in-memory state.
 ///
-/// The DB row is finalized by closeSession() — one transaction, so partial
+/// The DB row is finalized by closeSession(), one transaction, so partial
 /// writes (closed flight but stale operator stats) cannot happen.
 
 #include "FlightSession.h"
@@ -260,7 +259,7 @@ bool FlightSession::saveTargetLocation(double lat, double lon, const QString &so
 
     // The target is set during preflight, before any flight row
     // exists, so it is kept on the connected vehicle's row (and copied onto
-    // each flight session) — and on the flight row too when one is open.
+    // each flight session): and on the flight row too when one is open.
     const QString vehicleKey = currentVehicleKey();
     if (vehicleKey.isEmpty() && m_flightId <= 0)
         return fail(QStringLiteral("Connect a vehicle before saving a target"));
@@ -297,7 +296,7 @@ void FlightSession::reloadTargetLocation()
     if (loc.isEmpty())
         loc = DatabaseManager::instance().vehicleTarget(currentVehicleKey());
     if (loc.isEmpty()) {
-        // No persisted location for this flight — clear the cache.
+        // No persisted location for this flight, clear the cache.
         if (!std::isnan(m_targetLat) || !std::isnan(m_targetLon)
                 || !m_targetSource.isEmpty()) {
             m_targetLat = std::numeric_limits<double>::quiet_NaN();
@@ -354,7 +353,7 @@ void FlightSession::closeSession()
         QVariantMap counts = db.getCheckCountsForFlight(m_flightId);
         int anomalies = db.getAnomalyCountForFlight(m_flightId);
 
-        // closeFlight + operator stats are one logical "finalize session" —
+        // closeFlight + operator stats are one logical "finalize session",
         // wrap them in a single transaction so a failure mid-way can't leave
         // the flight closed but the stats stale. The vehicle's time/count
         // are updated once by the recorder at the flight's close instead.
@@ -455,7 +454,7 @@ void FlightSession::onVehicleDisarmed()
 {
     // Idempotency: disarm arrives via BOTH the vehicleArmed/vehicleDisarmed
     // signal AND Vehicle::armedChanged (for failsafe/FC-driven disarms only
-    // armedChanged fires, so it must also record the row — see
+    // armedChanged fires, so it must also record the row, see
     // _onVehicleArmedChanged). Only the FIRST transition out of Armed writes
     // the DISARM snapshot; whichever path fires second sees PostFlight and
     // skips. A vehicle that never armed never gets a DISARM row.

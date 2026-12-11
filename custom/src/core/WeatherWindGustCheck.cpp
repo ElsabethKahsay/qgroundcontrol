@@ -41,10 +41,10 @@ void WeatherWindGustCheck::evaluate()
                           .arg(gust, 0, 'f', 1));
             return;
         }
-        // Gusts exceed threshold — fall through to action required
+        // Gusts exceed threshold: fall through to action required
     }
 
-    // No fresh METAR or gusts exceed threshold — require manual confirmation
+    // No fresh METAR or gusts exceed threshold, require manual confirmation
     setStatus(CheckStatus::Warning,
               QStringLiteral("Confirm no gusty/erratic wind conditions"));
 }

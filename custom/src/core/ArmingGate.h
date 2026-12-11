@@ -10,9 +10,26 @@
 
 #include "utils/Config.h"
 
-/// @file ArmingGate.h
-/// Gate controller that evaluates preflight check results, enforces arming policy,
-/// and manages operator overrides. Supports Passive, Active, and Hybrid modes.
+// Decides whether an arm request may go out. It sits on top of the autopilot's own
+// arming checks, it doesn't replace them.
+//
+// decide() is pure and is the one place the rules live. In order:
+//   disarm                                  -> allow
+//   training mode                           -> deny
+//   no battery pack picked                  -> deny
+//   force window open                       -> allow only with its one-shot token
+//   Passive mode (tests only)               -> allow
+//   heartbeat missing/stale, or a mandatory
+//   check stale                             -> deny
+//   all mandatory checks passed             -> allow
+//   ack policy: a valid ack covering exactly
+//   the checks failing now                  -> allow, else NeedsAck (or deny if they changed)
+//   anything else                           -> deny
+//
+// An ack or force arm mints a one-shot token that only the next arm command can use; it
+// expires on its timer. The real enforcement is makeArmInterceptor(), installed on the
+// Vehicle, which fails closed if the gate is gone. Arm requests from other GCSs on the link
+// go through interceptCommandLong() with token 0, so they can never use our overrides.
 
 class PreflightManager;
 class TelemetryBridge;
@@ -75,7 +92,7 @@ public:
     /// Intercept a MAVLink COMMAND_LONG and block or allow it based on gate state.
     bool interceptCommandLong(uint16_t command, const QMap<int, float> &params);
 
-    // ── One decision function ────────────────────────────────────────────
+    // One decision function
     /// Everything decide() needs about the vehicle and the checks.
     struct ArmRequest {
         bool isArm = true;                ///< false = disarm (always allowed)
@@ -145,7 +162,7 @@ public:
     /// mints a one-shot CALLER-SCOPED token that it returns: the holder attaches
     /// the token to its SPECIFIC pending arm command (Vehicle::setArmOverrideToken),
     /// and the interceptor authorizes exactly that command, consuming the token.
-    /// The window is NOT ambient — no other arm passes during it. Auto-closes
+    /// The window is NOT ambient, no other arm passes during it. Auto-closes
     /// after kForceArmOverrideSec even if the token was never presented.
     Q_INVOKABLE quint32 forceArm();
     Q_INVOKABLE quint32 ackTokenForArm() const {

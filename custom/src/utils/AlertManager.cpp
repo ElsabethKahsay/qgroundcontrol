@@ -1,16 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (c) 2026 UAV Preflight Contributors
-// File: src/AlertManager.cpp
-// Description: Implementation of AlertManager.
+// Implementation of AlertManager.
 
 #include "AlertManager.h"
 
 #include <QDebug>
 
 /**
- * @brief Get the singleton instance of AlertManager
- * @return Reference to the singleton instance
- * 
+ * Get the singleton instance of AlertManager
+ *
  * Uses Meyers' singleton pattern for thread-safe lazy initialization.
  */
 AlertManager &AlertManager::instance()
@@ -19,24 +17,12 @@ AlertManager &AlertManager::instance()
     return instance;
 }
 
-/**
- * @brief Constructor for AlertManager
- * @param parent Parent QObject
- */
 AlertManager::AlertManager(QObject *parent) : QAbstractListModel(parent)
 {
 }
 
-/**
- * @brief Destructor for AlertManager
- */
 AlertManager::~AlertManager() = default;
 
-/**
- * @brief Returns the number of alerts in the model
- * @param parent Parent index (unused for flat list models)
- * @return Number of alerts
- */
 int AlertManager::rowCount(const QModelIndex &parent) const
 {
     if (parent.isValid()) return 0;
@@ -44,10 +30,8 @@ int AlertManager::rowCount(const QModelIndex &parent) const
 }
 
 /**
- * @brief Returns data for a given role and index
- * @param index Model index specifying which alert
- * @param role Role specifying which data field to return
- * @return Data value as QVariant, or invalid QVariant if index/role invalid
+ * Returns data for a given role and index
+ * Returns data value as QVariant, or invalid QVariant if index/role invalid
  */
 QVariant AlertManager::data(const QModelIndex &index, int role) const
 {
@@ -66,10 +50,7 @@ QVariant AlertManager::data(const QModelIndex &index, int role) const
     }
 }
 
-/**
- * @brief Returns the role name mapping for QML
- * @return Hash mapping role enums to string names
- */
+// Returns hash mapping role enums to string names
 QHash<int, QByteArray> AlertManager::roleNames() const
 {
     QHash<int, QByteArray> roles;
@@ -83,12 +64,9 @@ QHash<int, QByteArray> AlertManager::roleNames() const
 }
 
 /**
- * @brief Post a new alert to the system
- * @param id Unique alert identifier
- * @param severity Severity level (0=Advisory, 1=Caution, 2=Warning)
- * @param category Alert category (e.g., "telemetry", "system")
- * @param message Human-readable alert message
- * 
+ * Post a new alert to the system
+ * severity: Severity level (0=Advisory, 1=Caution, 2=Warning)
+ *
  * If an unacknowledged alert with the same ID exists, it is updated
  * instead of creating a duplicate. New alerts are inserted at the top.
  */
@@ -118,9 +96,8 @@ void AlertManager::postAlert(const QString &id, int severity, const QString &cat
 }
 
 /**
- * @brief Mark an alert as acknowledged
- * @param id Unique alert identifier
- * 
+ * Mark an alert as acknowledged
+ *
  * Acknowledged alerts remain in the list but are not counted as "active".
  */
 void AlertManager::acknowledgeAlert(const QString &id)
@@ -136,10 +113,6 @@ void AlertManager::acknowledgeAlert(const QString &id)
     }
 }
 
-/**
- * @brief Remove an alert from the list
- * @param id Unique alert identifier
- */
 void AlertManager::clearAlert(const QString &id)
 {
     for (int i = 0; i < m_alerts.size(); ++i) {
@@ -153,33 +126,23 @@ void AlertManager::clearAlert(const QString &id)
     }
 }
 
-/**
- * @brief Remove all alerts from the list
- */
+// Remove all alerts from the list
 
 /**
- * @brief Register a momentary alert trigger
- * @param id Unique trigger identifier
- * @param intervalMs Interval between triggers in milliseconds
- * @param severity Severity level (0=Advisory, 1=Caution, 2=Warning)
- * @param category Alert category
- * @param message Alert message
- * 
+ * Register a momentary alert trigger
+ * severity: Severity level (0=Advisory, 1=Caution, 2=Warning)
+ *
  * Momentary triggers fire repeatedly at the specified interval.
  * Used for conditions that need to be monitored continuously.
  */
 
 /**
- * @brief Unregister a momentary trigger
- * @param id Unique trigger identifier
- * 
+ * Unregister a momentary trigger
+ *
  * Stops the trigger timer and removes the associated alert.
  */
 
-/**
- * @brief Returns count of unacknowledged Warning alerts
- * @return Count of Warning alerts (severity=2)
- */
+// Returns count of Warning alerts (severity=2)
 int AlertManager::warningCount() const
 {
     int count = 0;
@@ -189,10 +152,7 @@ int AlertManager::warningCount() const
     return count;
 }
 
-/**
- * @brief Returns count of unacknowledged Caution alerts
- * @return Count of Caution alerts (severity=1)
- */
+// Returns count of Caution alerts (severity=1)
 int AlertManager::cautionCount() const
 {
     int count = 0;
@@ -202,10 +162,7 @@ int AlertManager::cautionCount() const
     return count;
 }
 
-/**
- * @brief Returns count of unacknowledged Advisory alerts
- * @return Count of Advisory alerts (severity=0)
- */
+// Returns count of Advisory alerts (severity=0)
 int AlertManager::advisoryCount() const
 {
     int count = 0;
@@ -215,10 +172,6 @@ int AlertManager::advisoryCount() const
     return count;
 }
 
-/**
- * @brief Returns true if there are any unacknowledged alerts
- * @return true if any unacknowledged alerts exist
- */
 bool AlertManager::hasActiveAlerts() const
 {
     for (const auto &alert : m_alerts) {
@@ -228,8 +181,8 @@ bool AlertManager::hasActiveAlerts() const
 }
 
 /**
- * @brief Update all count properties and emit signals if changed
- * 
+ * Update all count properties and emit signals if changed
+ *
  * Recalculates warning, caution, and advisory counts and emits
  * signals only if values actually changed.
  */

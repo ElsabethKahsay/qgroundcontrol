@@ -1,21 +1,19 @@
 #pragma once
 
-// ============================================================================
-// Hysteresis — Signal processing utility templates for smoothing noisy
+// Hysteresis: Signal processing utility templates for smoothing noisy
 // telemetry data in the preflight checklist.
 //
-// DebounceFilter<T> — Suppresses rapid fluctuations by requiring a value
+// DebounceFilter<T>: Suppresses rapid fluctuations by requiring a value
 //   to remain stable (within tolerance) for a configurable period before
 //   accepting it.  Used for things like GPS lock status, sensor health
 //   flags, and battery percentage readings.
 //
-// AveragingFilter<T> — Maintains a sliding time window of samples and
+// AveragingFilter<T>: Maintains a sliding time window of samples and
 //   computes running statistics (average, min, max).  Prunes stale
 //   samples on each addSample() call.  Used for smoothing wind speed,
 //   voltage readings, and other noisy sensor values.
 //
 // Both templates are header-only and work with any numeric type.
-// ============================================================================
 
 #include <QObject>
 #include <QElapsedTimer>
@@ -27,7 +25,7 @@
 #include <cmath>
 
 /**
- * @brief Debounce filter — accepts a value only after it has been stable
+ * Debounce filter: accepts a value only after it has been stable
  *        for the configured duration (default 2 seconds).
  *
  * Call update() with the latest sensor reading each time it arrives.
@@ -64,7 +62,7 @@ private:
 };
 
 /**
- * @brief Sliding-window averaging filter with min/max tracking.
+ * Sliding-window averaging filter with min/max tracking.
  *
  * Maintains samples within a configurable time window (default 3 seconds).
  * Stale samples are automatically pruned on each addSample() call.

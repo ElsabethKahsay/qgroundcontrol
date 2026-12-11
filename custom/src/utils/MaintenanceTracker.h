@@ -1,7 +1,6 @@
 #pragma once
 
-// ============================================================================
-// MaintenanceTracker — Tracks runtime usage of replaceable hardware
+// MaintenanceTracker: Tracks runtime usage of replaceable hardware
 // components (motors, props, batteries, ESCs, etc.) and emits warnings
 // when they approach their service-life limits.
 //
@@ -16,7 +15,6 @@
 // Emits maintenanceWarning / maintenanceCritical signals when a
 // component reaches configurable percentage thresholds (defined in
 // Config.h as kMaintWarningPercent / kMaintCriticalPercent).
-// ============================================================================
 
 #include <QObject>
 #include <QTimer>

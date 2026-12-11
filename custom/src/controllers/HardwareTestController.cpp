@@ -1,6 +1,5 @@
 /**
- * @file HardwareTestController.cpp
- * @brief Implementation of the preflight hardware-test controller.
+ * Implementation of the preflight hardware-test controller.
  *
  * See HardwareTestController.h for architecture and the fixed-wing state machine.
  */
@@ -32,10 +31,10 @@ Q_LOGGING_CATEGORY(hardwareTestLog, "preflight.hardwaretest")
 
 /// Constructs the controller and wires up all internal timers.
 /// Each timer has a single-shot or interval mode and a specific role:
-///   _stepTimer   — delays between profile-sequence steps
-///   _resultTimer — grace period after test duration before reading feedback
-///   _cooldownTimer — 250 ms tick for the post-test cooldown countdown
-///   _paramTimeoutTimer — safety net if parameters never become ready
+///   _stepTimer: delays between profile-sequence steps
+///   _resultTimer: grace period after test duration before reading feedback
+///   _cooldownTimer: 250 ms tick for the post-test cooldown countdown
+///   _paramTimeoutTimer: safety net if parameters never become ready
 HardwareTestController::HardwareTestController(QObject *parent)
     : QObject(parent)
 {
@@ -63,7 +62,7 @@ HardwareTestController::HardwareTestController(QObject *parent)
     _fwPhaseTimer.setSingleShot(true);
     connect(&_fwPhaseTimer, &QTimer::timeout, this, &HardwareTestController::_fwAdvancePhase);
 
-    // RC override hold — ArduPilot expires overrides quickly, so stream at 10 Hz.
+    // RC override hold: ArduPilot expires overrides quickly, so stream at 10 Hz.
     _rcOverrideTimer.setInterval(100);
     connect(&_rcOverrideTimer, &QTimer::timeout, this, &HardwareTestController::_sendControlNeutralHold);
 }
@@ -160,9 +159,9 @@ void HardwareTestController::setVehicle(Vehicle *vehicle)
 /// Resolves the motor/servo count from vehicle parameters.
 ///
 /// Resolution order:
-///   1. PX4 — reads CA_AIRFRAME to determine airframe type, then CA_ROTOR_CNT for multirotors.
-///   2. ArduPilot — reads FRAME_CLASS to determine frame type.
-///   3. Fallback — uses MAV_TYPE from HEARTBEAT.
+///   1. PX4: reads CA_AIRFRAME to determine airframe type, then CA_ROTOR_CNT for multirotors.
+///   2. ArduPilot: reads FRAME_CLASS to determine frame type.
+///   3. Fallback: uses MAV_TYPE from HEARTBEAT.
 ///
 /// Also sets _vtolMode and _hoverMotorCount for VTOL frames.
 /// Finally updates the human-readable vehicle type labels.
@@ -194,7 +193,7 @@ void HardwareTestController::resolveMotorCount()
         return fact->rawValue().toFloat();
     };
 
-    // ── PX4: read CA_AIRFRAME to determine airframe type ────────────────
+    // PX4: read CA_AIRFRAME to determine airframe type
     // Multirotor (0) uses CA_ROTOR_CNT; plane (1) and flying wing (2) are single-motor;
     // VTOL tiltrotor (4) and standard VTOL (5) set vtol=true with hover motor counts.
     if (_vehicle->px4Firmware()) {
@@ -238,7 +237,7 @@ void HardwareTestController::resolveMotorCount()
         }
     }
 
-    // ── ArduPilot: read FRAME_CLASS to determine frame type ─────────────
+    // ArduPilot: read FRAME_CLASS to determine frame type
     // Frame classes: 1=Quad, 2=Hexa, 3=Octa, 4=OctaQuad, 5=Y6,
     //               6=Heli (single rotor), 7=Tri
     // Only reached for ArduPilot firmware (PX4 handled above); the else-if
@@ -262,7 +261,7 @@ void HardwareTestController::resolveMotorCount()
         }
     }
 
-    // ── Fallback: derive motor count from HEARTBEAT MAV_TYPE ────────────
+    // Fallback: derive motor count from HEARTBEAT MAV_TYPE
     // Used when parameters are unavailable or didn't yield a count (e.g. rover → 0).
     qCDebug(hardwareTestLog) << "Fallback check — count:" << count << "vehicleType:" << (_vehicle ? _vehicle->vehicleType() : -1);
     if (count == 0 && _vehicle) {
@@ -424,7 +423,7 @@ void HardwareTestController::setFirstTestDone(bool done)
     }
 }
 
-// ── Per-motor accessors ─────────────────────────────────────────────────
+// Per-motor accessors
 // All Q_INVOKABLE accessors use 1-based motorIndex from QML and convert
 // to 0-based indexing for the internal _state / _targetThrottle vectors.
 
@@ -447,7 +446,7 @@ int HardwareTestController::motorFeedback(int motorIndex) const
     return static_cast<int>(_feedbackPwm[channel - 1]);
 }
 
-// ── Motor position label ────────────────────────────────────────────────
+// Motor position label
 
 QString HardwareTestController::_positionForMotor(int motorIndex, int totalCount)
 {
@@ -547,7 +546,7 @@ void HardwareTestController::_updateMotorCount(int count, bool hasHover, int hov
     emit motorPwmValuesChanged();
 }
 
-// ── Fixed-wing motor test: arm → RC_CHANNELS_OVERRIDE → disarm ─────
+// Fixed-wing motor test: arm → RC_CHANNELS_OVERRIDE → disarm
 //
 // Unlike copters (which use MAV_CMD_DO_MOTOR_TEST), fixed-wing aircraft
 // require a different approach:
@@ -785,7 +784,7 @@ void HardwareTestController::_startFixedWingMotorTest(int idx)
         );
     }
 
-    // Phase 1 — wait for arm confirmation BEFORE driving the ESC. The phase
+    // Phase 1: wait for arm confirmation BEFORE driving the ESC. The phase
     // timer polls the armed state every kFwArmRetryIntervalMs up to kFwArmRetries
     // (~3 s); an ACCEPTED arm-ACK also advances it via _onCommandResult(). The
     // throttle override is only issued once armed, so the ESC can never spin
@@ -838,7 +837,7 @@ void HardwareTestController::_fwAdvancePhase()
     if (_fwTestIndex < 0) return;
 
     switch (_fwPhase) {
-    case 1: { // waiting for arm confirmation — poll armed state, retry up to kFwArmRetries
+    case 1: { // waiting for arm confirmation: poll armed state, retry up to kFwArmRetries
         const bool armed = _vehicle && _vehicle->armed();
         if (armed) {
             _fwBeginSpin();
@@ -861,7 +860,7 @@ void HardwareTestController::_fwAdvancePhase()
         break;
     }
 
-    case 2: { // spin duration elapsed — idle the override, disarm, and wait for spin-down
+    case 2: { // spin duration elapsed: idle the override, disarm, and wait for spin-down
         _fwOverrideTimer.stop();
         _fwSendOverride(1000);
         // Normal end of a test that armed the vehicle: plain disarm, only if
@@ -872,7 +871,7 @@ void HardwareTestController::_fwAdvancePhase()
         break;
     }
 
-    case 3: { // spin-down done — evaluate SERVO_OUTPUT_RAW peak feedback
+    case 3: { // spin-down done: evaluate SERVO_OUTPUT_RAW peak feedback
         const int channel = _fwDetectMotorChannel();
         uint16_t actual = (channel > 0 && channel <= kServoCount) ? _peakFeedbackPwm[channel - 1] : 0;
         QString resultStr;
@@ -984,7 +983,7 @@ void HardwareTestController::_startMotorTestInternal(int motorIndex)
     _lastCommandAcked = false;
 
     // Fixed-wing airframes (ArduPilot Plane / flying wing) do not implement
-    // MAV_CMD_DO_MOTOR_TEST — use the arm → RC override → disarm sequence.
+    // MAV_CMD_DO_MOTOR_TEST: use the arm → RC override → disarm sequence.
     if (_isFixedWing()) {
         // The throttle only reaches the ESC in MANUAL mode (THR_SUPP_MAN=0
         // suppresses it in every other mode, and FLTMODE_CH overrides any GCS
@@ -1095,7 +1094,7 @@ void HardwareTestController::_evaluateTestResult()
     int delta = 0;
 
     if (actual == 0) {
-        // No SERVO_OUTPUT_RAW received — could be Mock Link, SITL,
+        // No SERVO_OUTPUT_RAW received: could be Mock Link, SITL,
         // or a FC that doesn't stream servo output.
         // If the DO_MOTOR_TEST command was ACKed (not rejected),
         // treat as PASS_NO_FEEDBACK rather than FAIL.
@@ -1175,7 +1174,7 @@ void HardwareTestController::_onCommandResult(int vehicleId, int targetComponent
                              << "activeMotor" << _activeMotor
                              << "fwPhase" << _fwPhase;
 
-    // ── Deferred motor-test start: disarm ACKed → begin the pending test ──
+    // Deferred motor-test start: disarm ACKed → begin the pending test
     // testMotor() requests a forced disarm when the vehicle is armed and waits
     // for this ACK before starting, so the motor command is never sent while
     // the vehicle is mid-disarm.
@@ -1196,7 +1195,7 @@ void HardwareTestController::_onCommandResult(int vehicleId, int targetComponent
         return;
     }
 
-    // ── Fixed-wing arm result ────────────────────────────────────────────
+    // Fixed-wing arm result
     // If the force-arm command during the FW motor test (phase 1 = waiting for
     // arm, phase 2 = spinning) is ACKed, skip straight to the spin phase
     // instead of waiting for the next phase-1 poll.  If it is outright denied,
@@ -1229,12 +1228,12 @@ void HardwareTestController::_onCommandResult(int vehicleId, int targetComponent
                                  << "lastCommandAcked:" << _lastCommandAcked;
     }
 
-    // ── Motor / servo command results ────────────────────────────────────
+    // Motor and servo command results
     if (command != MAV_CMD_DO_MOTOR_TEST && command != MAV_CMD_DO_SET_SERVO) return;
 
     // During a fixed-wing test these two commands are expected-rejected on
     // ArduPilot Plane (no DO_MOTOR_TEST handler; DO_SET_SERVO refuses assigned
-    // outputs) and we no longer send them — the motor is driven purely by the
+    // outputs) and we no longer send them, the motor is driven purely by the
     // RC override.  Ignore any stale results so they cannot mark the motor Fail
     // (which would also halt peak-feedback tracking and force a TIMEOUT).
     if (_fwTestIndex >= 0) return;
@@ -1268,7 +1267,7 @@ void HardwareTestController::_onCommandResult(int vehicleId, int targetComponent
 /// Emergency stop: immediately halts all motor activity.
 /// Sends DO_MOTOR_TEST with 1000 µs (disarmed) to each motor, cancels any active
 /// test, and resets all timers, state arrays, and cooldown tracking.
-// ── RC override hold (MANUAL-mode bench testing) ────────────────────────────
+// RC override hold (MANUAL-mode bench testing)
 
 /// Sends one RC_CHANNELS_OVERRIDE frame with the given channel values.
 void HardwareTestController::_sendRawRcOverride(const uint16_t *vals)
@@ -1351,10 +1350,10 @@ void HardwareTestController::sendGimbalCommand(double yawDeg, double pitchDeg)
     _vehicle->sendMavCommand(
         MAV_COMP_ID_GIMBAL, MAV_CMD_DO_GIMBAL_MANAGER_PITCHYAW, true,
         static_cast<float>(pitch), static_cast<float>(yaw),
-        0.0f, 0.0f,          // zero pitch/yaw rates — jump to angle
+        0.0f, 0.0f,          // zero pitch/yaw rates: jump to angle
         0.0f,                // flags: absolute angles in vehicle frame
-        0.0f,                // timeout — keep holding the angle
-        0.0f);               // camera id — default
+        0.0f,                // timeout: keep holding the angle
+        0.0f);               // camera id: default
 }
 
 void HardwareTestController::stopAll()
@@ -1554,7 +1553,7 @@ void HardwareTestController::_logTestResult(int motorIndex, int thrPct,
                              << "result" << result;
 }
 
-// ── Legacy profile-based testing (kept for servo sweep) ───────────────
+// Legacy profile-based testing (kept for servo sweep)
 // This path drives a sequence of DO_SET_SERVO or DO_MOTOR_TEST commands
 // loaded from a HardwareTestProfile JSON file.  Each step is followed by
 // a feedback verification check before advancing to the next step.
@@ -1734,7 +1733,7 @@ bool HardwareTestController::_verifyServoFeedbackRange(int servoInstance, int ex
 }
 
 /// Checks that motor feedback PWM is in the plausible range (800–2200 µs).
-/// This is a basic sanity check — any value outside this range indicates
+/// This is a basic sanity check, any value outside this range indicates
 /// the motor didn't spin or the feedback is corrupt.
 bool HardwareTestController::_verifyMotorFeedback(int motorInstance) const
 {
@@ -1744,7 +1743,7 @@ bool HardwareTestController::_verifyMotorFeedback(int motorInstance) const
     return actual > 800 && actual < 2200;
 }
 
-// ── Event handlers ───────────────────────────────────────────────────
+// Event handlers
 
 /// Syncs the cached _isArmed flag when the vehicle's armed state changes.
 /// If the vehicle arms while a copter motor test is active (e.g. pilot arms
@@ -1779,7 +1778,7 @@ void HardwareTestController::_onArmedChanged()
     }
 }
 
-/// Parameters are ready — cancel the timeout and resolve motor count from actual params.
+/// Parameters are ready: cancel the timeout and resolve motor count from actual params.
 void HardwareTestController::_onParametersReady()
 {
     _paramTimeoutTimer.stop();
@@ -1788,7 +1787,7 @@ void HardwareTestController::_onParametersReady()
     resolveMotorCount();
 }
 
-/// Parameter loading timed out — fall back to HEARTBEAT-based motor count detection.
+/// Parameter loading timed out: fall back to HEARTBEAT-based motor count detection.
 void HardwareTestController::_onParamTimeout()
 {
     qCDebug(hardwareTestLog) << "Parameter loading timed out after" << kParamTimeoutMs << "ms — using HEARTBEAT fallback";

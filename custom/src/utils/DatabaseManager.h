@@ -1,64 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (c) 2026 UAV Preflight Contributors
-// File: src/DatabaseManager.h
-// Description: SQLite wrapper for templates, compliance logs, vehicle/battery profiles.
+// SQLite wrapper for templates, compliance logs, vehicle/battery profiles.
 
 #pragma once
 
-// ============================================================================
-// DatabaseManager — Singleton providing all SQLite persistence for the
-// UAV Preflight Checklist plugin.  Owns a single .db file containing
-// 15 tables that together cover:
+// One SQLite file for everything the plugin keeps. createTables() and the migrations
+// are the real list of tables; the schema version is in schema_version.
 //
-//   Schema tracking     schema_version          Stores the current DB version
-//                                                for incremental migrations.
-//
-//   Templates           checklist_templates     Saved checklist templates,
-//                                                keyed by vehicle type + name.
-//
-//   Compliance          compliance_logs         Finished checklist runs with
-//                                                full JSON snapshot + telemetry.
-//
-//   Hardware audit      hardware_test_events    Servo / actuator test steps
-//                      motor_test_results       Motor spin-up test results
-//
-//   Maintenance         maintenance_components  Hours & cycle tracking for
-//                                                replaceable parts (motors,
-//                                                props, batteries, etc.).
-//
-//   Vehicles            vehicles                Master vehicle registry keyed
-//                                                  by device UID (hardware UID
-//                                                  or fingerprint).
-//                      vehicle_config          Per-vehicle check overrides as
-//                                                  a JSON blob.
-//
-//   Batteries           batteries               Master battery registry keyed
-//                                                  by serial number.
-//                      battery_cycles          Per-flight cycle & health data.
-//
-//   Flights             flight_sessions         Start/end time, payload,
-//                                                  energy, and location per flight.
-//
-//   Check audit         check_results           Per-check pass/fail records
-//                                                  tied to a flight session.
-//                      check_config            Per-check key/value overrides,
-//                                                  optionally scoped to a vehicle.
-//
-//   Airspace            no_fly_zones            Known restricted airspace
-//                                                  (regulatory, obstacle, etc.).
-//                      zone_compliance_log      Manual compliance check records
-//                                                  tied to a flight (audit trail).
-//
-// Thread affinity: All public methods MUST be called from the main (GUI)
-// thread.  DatabaseManager owns a QSqlDatabase connection which is not
-// thread-safe.  If background I/O is ever needed, the connection must be
-// moved to a dedicated thread with its own event loop, or queries must be
-// serialized through a worker object.
-//
-// All public methods are Q_INVOKABLE so they can be called directly from QML.
-// Every mutator returns bool (success/fail); every query returns either a
-// JSON string, a QStringList, or a plain value.
-// ============================================================================
+// GUI thread only: QSqlDatabase connections aren't thread-safe. Writes return
+// bool; queries return JSON strings, string lists or plain values.
 
 #include <QObject>
 #include <QSqlDatabase>
@@ -109,14 +59,14 @@ public:
 
     Q_INVOKABLE bool initialize(const QString &dbPath = QString());
 
-    // ── Template CRUD ─────────────────────────────────────────────────
+    // Template CRUD
     Q_INVOKABLE bool saveTemplate(const QString &templateId, const QString &vehicleType,
                                 const QString &templateName, const QString &templateJson);
     Q_INVOKABLE QString loadTemplate(const QString &templateId);
     Q_INVOKABLE QStringList listTemplates(const QString &vehicleType);
     Q_INVOKABLE bool deleteTemplate(const QString &templateId);
 
-    // ── Compliance log CRUD ───────────────────────────────────────────
+    // Compliance log CRUD
     Q_INVOKABLE bool saveComplianceLog(const QString &logId, const QString &vehicleId,
                                        const QString &vehicleType, const QString &operatorId,
                                        const QString &logJson, const QString &telemetrySnapshot);
@@ -124,7 +74,7 @@ public:
     Q_INVOKABLE QStringList listComplianceLogs(const QString &vehicleId, int limit = 50);
     Q_INVOKABLE bool deleteComplianceLog(const QString &logId);
 
-    // ── Hardware test event logging ───────────────────────────────────
+    // Hardware test event logging
     Q_INVOKABLE bool logHardwareTestStep(
         int flightId, const QString &stepName, int servoInstance,
         int targetPwm, int feedbackPwm, int toleranceMin, int toleranceMax,
@@ -138,7 +88,7 @@ public:
                                           int directionOk, const QString &result);
     Q_INVOKABLE QString getHardwareTestEvents(int flightId);
 
-    // ── Component maintenance CRUD ────────────────────────────────────
+    // Component maintenance CRUD
     Q_INVOKABLE bool addComponent(const QString &name, const QString &type,
                                   double maxHours, int maxCycles);
     Q_INVOKABLE bool updateComponentHours(int id, double hours);
@@ -147,7 +97,7 @@ public:
     Q_INVOKABLE bool deleteComponent(int id);
     Q_INVOKABLE QString listComponentsJson();
 
-    // ── Vehicle profile CRUD ──────────────────────────────────────────
+    // Vehicle profile CRUD
     Q_INVOKABLE bool upsertVehicle(const QString &deviceUid, const QString &friendlyName,
                                    const QString &autopilotType, const QString &airframeType);
     Q_INVOKABLE bool upsertVehicleEx(const QString &deviceUid, const QString &friendlyName,
@@ -184,10 +134,10 @@ public:
     Q_INVOKABLE bool importVehiclesJson(const QString &json);
     Q_INVOKABLE QString searchVehicles(const QString &query);
 
-    // ── Vehicle registry (fingerprint-based) ─────────────────────────
+    // Vehicle registry (fingerprint-based)
     // Vehicles can be identified either by a stable hardware UID or by a
     // connection-fingerprint string built from vehicle properties.  These
-    // methods handle the fingerprint path — used when the autopilot
+    // methods handle the fingerprint path, used when the autopilot
     // connection supplies a unique vehicle signature via HEARTBEAT.
     Q_INVOKABLE QString lookupVehicleByFingerprint(const QString &fingerprint);
     Q_INVOKABLE bool registerNewVehicle(const QString &fingerprint, int sysid, int compid,
@@ -212,15 +162,15 @@ public:
     Q_INVOKABLE QString exportVehiclesCsv(const QString &fromDate, const QString &toDate);
     Q_INVOKABLE QString getAllVehiclesJson();
 
-    // ── Vehicle check config ──────────────────────────────────────────
+    // Vehicle check config
     Q_INVOKABLE bool saveVehicleConfig(const QString &fingerprint, const QString &configJson);
     Q_INVOKABLE QString loadVehicleConfig(const QString &fingerprint);
 
-    // ── Battery CRUD ──────────────────────────────────────────────────
+    // Battery CRUD
     Q_INVOKABLE bool upsertBattery(const QString &serialNumber, const QString &operatorLabel);
     Q_INVOKABLE QString getBattery(const QString &serialNumber);
 
-    // ── Battery cycle CRUD ────────────────────────────────────────────
+    // Battery cycle CRUD
     Q_INVOKABLE bool saveBatteryCycle(const QString &serialNumber, int flightSessionId,
                                       double capacityAtFullMah, double voltageSagV,
                                       double restingVoltageV, int cycleCount);
@@ -229,7 +179,7 @@ public:
     Q_INVOKABLE QString getBatteryHealthTrend(const QString &serialNumber);
     Q_INVOKABLE bool incrementBatteryCycle(int flightSessionId, const QString &batterySerial = QString());
 
-    // ── Battery pack registry ─────────────────────────────────────────
+    // Battery pack registry
     /// Registered packs, most recently used first: {serial, label, chemistry,
     /// series, parallel, cellMah, ratedMah, cycles, lastSeen}.
     Q_INVOKABLE QVariantList listBatteryPacks();
@@ -241,7 +191,7 @@ public:
     /// rated capacity; once per flight session. Returns true when counted.
     bool recordBatteryFlight(int flightSessionId, const QString &serial, double usedMah);
 
-    // ── Flight session CRUD ───────────────────────────────────────────
+    // Flight session CRUD
     Q_INVOKABLE int startFlightSession(const QString &deviceUid, const QString &batterySerial,
                                         double payloadWeightKg = 0.0);
     Q_INVOKABLE bool updateFlightSessionPayload(int sessionId, double payloadWeightKg);
@@ -273,7 +223,7 @@ public:
     Q_INVOKABLE QString getFlightSessions(const QString &deviceUid, int limit = 10);
     Q_INVOKABLE QString getVehicleHistory(const QString &deviceUid);
 
-    // ── Motor table links and flights ─────────────────────────────────
+    // Motor table links and flights
     /// Links an aircraft to a motor table (MotorTable.h id); an empty id unlinks it.
     Q_INVOKABLE bool linkVehicleMotorTable(const QString &deviceUid, const QString &tableId);
     /// The aircraft's motor table id, or empty when it is not linked.
@@ -314,24 +264,24 @@ public:
     CalibratedPowerModel getCalibratedPowerModel(const QString &deviceUid, double payloadKg,
                                                  int minSessions = 5);
 
-    // ── Check config (check-level overrides) ──────────────────────────
+    // Check config (check-level overrides)
     Q_INVOKABLE QString getCheckConfig(const QString &checkId, const QString &key,
                                        int vehicleId = -1);
     Q_INVOKABLE bool setCheckConfig(const QString &checkId, const QString &key,
                                     const QString &value, int vehicleId = -1);
 
-    // ── Check result audit ────────────────────────────────────────────
+    // Check result audit
     Q_INVOKABLE bool saveCheckResult(const QString &deviceUid, int flightSessionId,
                                      const QString &checkId, const QString &status,
                                      const QString &message);
     Q_INVOKABLE QString getCheckResults(int flightSessionId);
 
-    // ── Operator CRUD ──────────────────────────────────────────────
+    // Operator CRUD
     Q_INVOKABLE int insertOperator(const QString &name, const QString &role);
     Q_INVOKABLE QList<QVariantMap> getAllOperators();
     Q_INVOKABLE bool updateOperatorStats(int operatorId, bool wasFlight);
 
-    // ── Flight session (new flight record system) ──────────────────
+    // Flight session (new flight record system)
     Q_INVOKABLE int openFlight(int operatorId, int vehicleId, const QString &mode,
                                const QString &purpose, const QString &location,
                                const QString &notes, const QString &weatherSummary);
@@ -361,7 +311,7 @@ public:
     Q_INVOKABLE QList<QVariantMap> getFlightsForVehicle(int vehicleId, int limit = 50);
     Q_INVOKABLE QVariantMap getFlightById(int flightId);
 
-    // ── Flight history (list + detail) ─────────────────────────────
+    // Flight history (list + detail)
     /// Paginated, filtered flight list for the Flight History page.
     /// Filters: fromDate/toDate (YYYY-MM-DD, inclusive), vehicleKey ("" = any,
     /// canonical device_uid), operatorId (0 = any), mode ("" = any), search
@@ -415,20 +365,20 @@ public:
                                            const QString &vehicleKey = QString(),
                                            const QString &mode = QString());
 
-    // ── Flight summary helpers ────────────────────────────────────
+    // Flight summary helpers
     /// Counts flight check results grouped by verdict (pass/fail/warn).
     /// Returns a map with integer keys "pass", "fail" and "warn".
     Q_INVOKABLE QVariantMap getCheckCountsForFlight(int flightId);
     /// Number of anomaly events (CHECK_DEGRADED / BATTERY_WARN) during a flight.
     Q_INVOKABLE int getAnomalyCountForFlight(int flightId);
 
-    // ── Flight check results ───────────────────────────────────────
+    // Flight check results
     Q_INVOKABLE bool insertFlightCheckResult(int flightId, const QString &checkId,
                                              const QString &category, bool isPostFlight,
                                              const QString &status, const QString &message,
                                              int confirmedBy = -1);
 
-    // ── Flight telemetry events ─────────────────────────────────────
+    // Flight telemetry events
     Q_INVOKABLE bool insertTelemetryEvent(int flightId, const QString &eventType,
                                           const QString &triggeredBy, double batteryV,
                                           double altitudeM, int gpsSats,
@@ -444,13 +394,13 @@ public:
                                                   double hdop, double verticalSpeed,
                                                   double headingDeg);
 
-    // ── Transactions ──────────────────────────────────────────────
+    // Transactions
     /// Begin an explicit SQLite transaction (multi-table write atomicy).
     Q_INVOKABLE bool beginTransaction();
     Q_INVOKABLE bool commitTransaction();
     Q_INVOKABLE bool rollbackTransaction();
 
-    // ── No-fly zone CRUD ────────────────────────────────────────────
+    // No-fly zone CRUD
     Q_INVOKABLE int insertZone(const QString &name, const QString &description,
                                double lat, double lon, double radiusM,
                                const QString &reason, int createdBy = -1);
@@ -466,7 +416,7 @@ public:
     /// Seeds default sample restricted-airspace zones if table is empty.
     Q_INVOKABLE bool seedDefaultZonesIfNeeded();
 
-    // ── Manual zone compliance logging ──────────────────────────────
+    // Manual zone compliance logging
     /// Writes one audit row.  When zoneId > 0 the row is tied to that zone and
     /// records whether the mission intersected it (per-zone compliance log).
     Q_INVOKABLE bool insertComplianceRecord(int flightId, int operatorId,
@@ -489,7 +439,7 @@ public:
     bool recoverOrphanedSessions();
     void reset();
 
-    // ── Session recording ─────────────────────────────────────────────
+    // Session recording
     // SessionRecorder is the only caller. Timestamps are UTC ISO-8601;
     // durations come from the recorder's monotonic clock.
     int openConnectionSession(const QString &deviceUid, const QString &mode,

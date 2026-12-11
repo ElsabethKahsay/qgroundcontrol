@@ -12,7 +12,7 @@ class MissionController;
 class NoFlyZoneModel;
 
 /**
- * @brief Automatic preflight check: verifies the planned mission route does
+ * Automatic preflight check: verifies the planned mission route does
  *        not intersect any active no-fly zone.
  *
  * Waypoints are extracted from the Plan View's MissionController
@@ -28,7 +28,7 @@ class NoFlyZoneModel;
  *
  * Every evaluation whose result signature changes (or that fires after the
  * 60 s re-log interval) writes one zone_compliance_log row per intersecting
- * zone — with zone_id and intersection set — before the status is reported,
+ * zone: with zone_id and intersection set, before the status is reported,
  * so the audit trail always matches what the operator saw.
  *
  * Acknowledgement: acknowledgeZone(zoneId, reason) stamps override_reason on
@@ -44,7 +44,7 @@ public:
     explicit ZoneComplianceCheck(NoFlyZoneModel *zoneModel, QObject *parent = nullptr);
 
     /// Wire to the airspace knowledge base.  Called by PreflightPlugin after
-    /// the model is created — check registration happens earlier, during
+    /// the model is created: check registration happens earlier, during
     /// PreflightManager construction.
     void setZoneModel(NoFlyZoneModel *model);
 

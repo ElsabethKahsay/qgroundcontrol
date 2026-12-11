@@ -1,6 +1,5 @@
 /**
- * @file VehicleProfileManager.cpp
- * @brief Per-vehicle profile management, flight session lifecycle, and battery tracking.
+ * Per-vehicle profile management, flight session lifecycle, and battery tracking.
  *
  * Handles device UID resolution, upserts vehicle profiles to the database on
  * connect, manages flight session start/end, records battery cycles on disarm,
@@ -87,7 +86,7 @@ static double storedCruiseRatio(const QString &uid, double speedMs)
 VehicleProfileManager *VehicleProfileManager::s_instance = nullptr;
 
 namespace {
-// Default thrust→current table (g → A) — HobbyWing-style multirotor propulsion
+// Default thrust→current table (g → A), HobbyWing-style multirotor propulsion
 // set.  Used until a per-vehicle pull-test datasheet is loaded; operators can
 // replace it from the battery estimator UI with values derived from their own
 // motor data.
@@ -360,7 +359,7 @@ void VehicleProfileManager::onConnectionChanged()
         m_batteryReserve = 0.20;
         m_batteryType = QStringLiteral("LiPo");
         emit batteryConfigChanged();
-        // No vehicle connected — fall back to the built-in table.
+        // No vehicle connected: fall back to the built-in table.
         _applyDefaultThrustTable();
         if (!m_motorTableId.isEmpty() || !m_motorTableWaivedBy.isEmpty()) {
             m_motorTableId.clear();
@@ -395,7 +394,7 @@ void VehicleProfileManager::onConnectionChanged()
             frameClass = static_cast<int>(m_telemetry->parameterValue(QStringLiteral("FRAME_CLASS"), -1.0f));
         if (m_telemetry->hasParameter(QStringLiteral("FRAME_TYPE")))
             frameType = static_cast<int>(m_telemetry->parameterValue(QStringLiteral("FRAME_TYPE"), -1.0f));
-        // PX4 uses CA_AIRFRAME where ArduPilot uses FRAME_CLASS — both map to frameClass here.
+        // PX4 uses CA_AIRFRAME where ArduPilot uses FRAME_CLASS, both map to frameClass here.
         if (m_telemetry->hasParameter(QStringLiteral("CA_AIRFRAME")))
             frameClass = static_cast<int>(m_telemetry->parameterValue(QStringLiteral("CA_AIRFRAME"), -1.0f));
         motorCount = m_telemetry->motorCount();
@@ -411,7 +410,7 @@ void VehicleProfileManager::onConnectionChanged()
     _loadVehicleProfile(apType, afType);
 
     // The flight session itself is opened by the arming-gate flow
-    // (PreflightPlugin::_onGateOpened) — the single session owner — which
+    // (PreflightPlugin::_onGateOpened), the single session owner, which
     // hands this controller the session id so live battery energy can be
     // attached to the one and only row per flight.  Previously every telemetry
     // connect also opened a flight_sessions row here, producing two sessions
@@ -614,7 +613,6 @@ QString VehicleProfileManager::airframeTypeString()
     return QStringLiteral("Unknown");
 }
 
-/// Set the active battery serial number and register/upsert it in the battery database.
 void VehicleProfileManager::setBatterySerial(const QString &serial, const QString &operatorLabel)
 {
     m_batterySerial = serial;
@@ -873,7 +871,7 @@ execute_set_mode:
                    << "is not in the vehicle's available modes" << availableModes
                    << "- the request will be rejected";
     }
-    // Request only — Vehicle::setFlightMode() returns void and warns itself if the
+    // Request only: Vehicle::setFlightMode() returns void and warns itself if the
     // firmware plugin cannot command the mode, so do not log this as an outcome.
     qInfo() << "VehicleProfileManager: requesting flight mode" << targetMode;
     vehicle->setFlightMode(targetMode);
@@ -923,7 +921,7 @@ VehicleProfileManager::ChargeCount VehicleProfileManager::chargeCount(double fcM
     return c;
 }
 
-// ── Live battery estimate (Feeds the FlyView chip) ────────────────────────
+// Live battery estimate (Feeds the FlyView chip)
 // Runs every 2 s from TelemetryBridge telemetry while a vehicle is connected:
 //   I_smooth  = 0.095·I + 0.905·I_smooth    (EMA, α=0.095 @ 0.5 Hz ≈ 10 s)
 //   usable_Ah    = capacity_Ah · (SOC/100 − reserve), never below 0
@@ -2125,7 +2123,7 @@ double VehicleProfileManager::batteryWh() const
     return capacityAh() * m_batterySeriesCells * PowerModel::nominalCellVolts(m_batteryType);
 }
 
-// ── Motor thrust/current datasheet ──────────────────────────────────────────
+// Motor thrust/current datasheet
 
 void VehicleProfileManager::_applyThrustTable(const QVector<QPair<double, double>> &table,
                                               const QString &info, const QString &warning)
@@ -2360,7 +2358,7 @@ void VehicleProfileManager::setThrustTable(const QVariantList &points)
 
 // NOTE: this returns per-MOTOR current from the propulsion datasheet only.
 // The flight controller / aux ground draw is a separate constant supplied by
-// the operator in the estimator UI — ground-idle current is never used as the
+// the operator in the estimator UI, ground-idle current is never used as the
 // motor current here.
 double VehicleProfileManager::currentForThrust(double thrustGrams) const
 {
@@ -2444,7 +2442,7 @@ void VehicleProfileManager::_onArmedChanged(bool armed)
 
 
 
-// ── Motor table link ─────────────────────────────────────────────────────
+// Motor table link
 
 bool VehicleProfileManager::linkCurrentVehicleMotorTable(const QString &tableId)
 {
@@ -2474,7 +2472,7 @@ QVariantList VehicleProfileManager::motorTables() const
     return out;
 }
 
-// ── Per-copter motor-table waiver ─────────────────────────────────────────
+// Per-copter motor-table waiver
 // The "Motor table" checklist item reads it. It belongs to the copter (kept
 // in QSettings by its device UID, loaded on each connection) and lasts until
 // a motor table is linked to it or it is withdrawn.
@@ -2661,7 +2659,7 @@ QVariantMap VehicleProfileManager::missionCheck()
     return out;
 }
 
-// ── Fleet settings ─────────────────────────────────────────────────────────
+// Fleet settings
 // The QSettings keys keep their old "PowerTypes/" group so saved values carry
 // over.
 
@@ -2701,7 +2699,7 @@ bool VehicleProfileManager::setLandMin(double minutes)
     return true;
 }
 
-// ── Payload release ─────────────────────────────────────────────────
+// Payload release
 // The release servo output (core/PayloadRelease.h) or the pilot's tap. Each
 // release takes one payload's weight off the live estimate and is written on
 // the flight record as PAYLOAD_RELEASED.
@@ -2907,7 +2905,7 @@ void VehicleProfileManager::_recordDrop(const QString &eventType, const QString 
         pos.isValid() ? pos.longitude() : 0.0, m_telemetry->gpsHdop(), 0.0, m_telemetry->heading());
 }
 
-// ── Mission estimate ────────────────────────────────────────────────
+// Mission estimate
 // The waypoint times, the charge on arrival and the assessment for the
 // mission on the copter, from the motor table, the copter's parameters, the
 // operator's weights and drop point, and the site weather. Advice only.
@@ -3506,7 +3504,7 @@ void VehicleProfileManager::_updateMissionLive(int socPct, bool chargeUnknown)
     // quiet in flight freezes these numbers: mark them stale after 5 s (the
     // battery chip's rule) and drop RETURN NOW, which must not stay red on
     // figures that are no longer live. isConnected() is deliberately untouched
-    // — connect/disconnect still means a vehicle was added or removed.
+    // connect/disconnect still means a vehicle was added or removed.
     if (m_telemetry && m_telemetry->isConnected()
             && m_telemetry->streamAgeMs(TelemetryStream::Heartbeat) > 5000) {
         next[QStringLiteral("stale")] = true;

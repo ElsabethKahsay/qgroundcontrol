@@ -1,6 +1,5 @@
 /**
- * @file PreflightStateMachine.h
- * @brief Finite state machine tracking the vehicle's preflight progression.
+ * Finite state machine tracking the vehicle's preflight progression.
  *
  * States advance linearly: Disconnected → Connecting → ParamLoading →
  * ChecklistInProgress → PreflightPass → ManualConfirmPhase → ArmingAllowed → Armed.
@@ -51,17 +50,11 @@ public:
 signals:
     void stateChanged();
 
-    /// Emitted when transitioning from Disconnected to Connecting/ParamLoading.
     void linkEstablished();
-    /// Emitted when transitioning from ParamLoading to ChecklistInProgress.
     void paramLoadComplete();
-    /// Emitted when entering ManualConfirmPhase.
     void firstUserConfirmation();
-    /// Emitted when all auto mandatory checks have passed.
     void allAutoChecksPassed();
-    /// Emitted when vehicle transitions to Armed state.
     void armedHeartbeatReceived();
-    /// Emitted when reset() moves back to Disconnected.
     void disarmed();
 
 private:

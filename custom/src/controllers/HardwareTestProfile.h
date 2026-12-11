@@ -1,6 +1,5 @@
 /**
- * @file HardwareTestProfile.h
- * @brief Data structures for profile-driven hardware test sequences.
+ * Data structures for profile-driven hardware test sequences.
  *
  * A HardwareTestProfile defines a complete servo/motor test sequence for a
  * specific vehicle type (e.g. "fixed_wing", "quadcopter").  Profiles are
@@ -15,7 +14,7 @@
 #include <QVector>
 
 /**
- * @brief TestStep - Individual servo actuator test command
+ * TestStep - Individual servo actuator test command
  *
  * Represents a single step in a servo sweep sequence.
  * Each step sends a PWM command to a specific servo output and validates
@@ -37,7 +36,7 @@ struct TestStep {
 };
 
 /**
- * @brief HardwareTestProfile - Container for a complete servo test sequence
+ * HardwareTestProfile - Container for a complete servo test sequence
  *
  * Loaded from JSON template files (fixed_wing.json, quadcopter.json, etc.)
  * Contains all TestStep definitions for a specific vehicle type.
@@ -53,8 +52,8 @@ struct HardwareTestProfile {
     QVector<TestStep> steps;    // Ordered list of servo test commands
 
     /**
-     * @brief isValid - Check if profile has required fields
-     * @return true if steps.size() > 0 and all step PWMs are in valid range
+     * isValid - Check if profile has required fields
+     * Returns true if steps.size() > 0 and all step PWMs are in valid range
      */
     bool isValid() const;
 };

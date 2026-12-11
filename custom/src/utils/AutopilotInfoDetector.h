@@ -1,7 +1,6 @@
 #pragma once
 
-// ============================================================================
-// AutopilotInfoDetector — Identifies the connected autopilot type from
+// AutopilotInfoDetector: Identifies the connected autopilot type from
 // MAVLink HEARTBEAT messages and triggers appropriate parameter loading.
 //
 // Detection flow:
@@ -13,7 +12,6 @@
 //
 // This allows the preflight checklist to adapt its checks and thresholds
 // based on what autopilot firmware is running on the connected vehicle.
-// ============================================================================
 
 #include <QObject>
 #include <QString>

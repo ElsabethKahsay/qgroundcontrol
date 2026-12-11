@@ -1,6 +1,5 @@
 /**
- * @file AbstractCheck.cpp
- * @brief Base implementation for all preflight checks.
+ * Base implementation for all preflight checks.
  *
  * Provides the check lifecycle (status transitions, override/confirm logic),
  * telemetry value accessors with fallback strategies, and configurable
@@ -223,7 +222,7 @@ double AbstractCheck::getTelemetryDouble(const QString &prop) const
         QVariant dyn = m_telemetry->property(prop.toLatin1().constData());
         if (dyn.isValid())
             return dyn.toDouble();
-        // Try without param_ prefix — params are stored as raw names (e.g. "RTL_ALT")
+        // Try without param_ prefix: params are stored as raw names (e.g. "RTL_ALT")
         if (prop.startsWith(QLatin1String("param_"))) {
             dyn = m_telemetry->property(prop.mid(6).toLatin1().constData());
             if (dyn.isValid())

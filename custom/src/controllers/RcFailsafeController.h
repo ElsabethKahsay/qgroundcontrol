@@ -1,6 +1,5 @@
 /**
- * @file RcFailsafeController.h
- * @brief GCS failsafe: lets the pilot fly the copter from the GCS when the RC
+ * GCS failsafe: lets the pilot fly the copter from the GCS when the RC
  *        remote's signal is lost, and land it from the GCS at any time.
  *
  * RcFailsafe::Flow (core/RcFailsafeFlow.h) makes the decisions. This class

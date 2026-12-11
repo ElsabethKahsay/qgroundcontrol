@@ -1,6 +1,5 @@
 /**
- * @file ChecklistItemModel.cpp
- * @brief QAbstractListModel implementation exposing checklist items to QML.
+ * QAbstractListModel implementation exposing checklist items to QML.
  *
  * Provides standard model roles for each ChecklistItemData field, supports
  * loading from JSON arrays, and notifies QML of per-item status changes
@@ -58,7 +57,7 @@ QHash<int, QByteArray> ChecklistItemModel::roleNames() const
 
 // Load checklist items from a JSON array. Each object should have keys like
 // "id", "label", "bindProperty", "requiredValue", "tolerance", "unit", "isManual".
-// Performs a full model reset — QML views will be rebuilt.
+// Performs a full model reset, QML views will be rebuilt.
 void ChecklistItemModel::loadFromJson(const QJsonArray &items)
 {
     beginResetModel();

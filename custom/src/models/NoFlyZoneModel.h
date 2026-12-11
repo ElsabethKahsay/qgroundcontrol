@@ -6,7 +6,6 @@
 
 #include <QtQml/qqmlregistration.h>
 
-/// @file NoFlyZoneModel.h
 ///
 /// QML-exposed list model of known restricted airspace zones (no-fly zones).
 ///
@@ -66,15 +65,15 @@ public:
     /// Reloads zones and compliance records from the database.
     Q_INVOKABLE void reload();
 
-    // ── Search / sort ────────────────────────────────────────────────
+    // Search and sort
     Q_INVOKABLE void setNameFilter(const QString &filter);
     Q_INVOKABLE void setSortMode(const QString &mode);
     QString nameFilter() const { return _nameFilter; }
     QString sortMode() const { return _sortMode; }
 
-    // ── Zone CRUD ────────────────────────────────────────────────────
+    // Zone CRUD
     /// Creates a zone.  Returns the new row id, or -1 when blocked (empty or
-    /// duplicate name) — in that case errorOccurred carries the reason.
+    /// duplicate name): in that case errorOccurred carries the reason.
     Q_INVOKABLE int createZone(const QString &name, const QString &description,
                                double lat, double lon, double radiusM,
                                const QString &reason);
@@ -91,7 +90,7 @@ public:
     /// Used by ZoneComplianceCheck for route intersection testing.
     QList<QVariantMap> activeZones() const;
 
-    // ── Manual compliance ────────────────────────────────────────────
+    // Manual compliance
     /// Submits the manual compliance form for the current session.  flight_id
     /// and operator are taken automatically from FlightSession/OperatorManager.
     /// Marks the mission as "Compliance Checked" on success.
@@ -111,7 +110,7 @@ signals:
     void complianceRecordsChanged();
     /// A CRUD operation was rejected (empty/duplicate name).  Shown in QML.
     void errorOccurred(const QString &message);
-    /// Advisory only — a saved zone overlaps an existing active zone.
+    /// Advisory only: a saved zone overlaps an existing active zone.
     void overlapWarning(const QString &message);
 
 private:

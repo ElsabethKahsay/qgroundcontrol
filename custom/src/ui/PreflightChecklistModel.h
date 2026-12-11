@@ -1,6 +1,5 @@
 /**
- * @file PreflightChecklistModel.h
- * @brief QAbstractListModel wrapping preflight checks for display in QML.
+ * QAbstractListModel wrapping preflight checks for display in QML.
  *
  * Each row corresponds to a single AbstractCheck owned by PreflightManager.
  * The model exposes per-check data (label, status, category, type, etc.)
@@ -69,11 +68,8 @@ public:
     /// signals so the model stays in sync with the check list.
     void setPreflightManager(PreflightManager *mgr);
 
-    /// Number of checks (rows) in the model.
     int rowCount(const QModelIndex &parent = QModelIndex()) const override;
 
-    /// Returns the value for a single role at the given row, mapping Qt roles
-    /// to AbstractCheck accessors (label, status, category, etc.).
     QVariant data(const QModelIndex &index, int role = Qt::DisplayRole) const override;
 
     /// Maps custom Role enum values to QML property names (e.g. "checkId", "label").
@@ -84,14 +80,12 @@ public:
     int passedCount() const;
     int pendingCount() const;
     int warnCount() const;
-    /// Count of mandatory checks that have failed (blocks takeoff).
     int blockingFailedCount() const;
     int completionPercent() const;
     /// Label of the first mandatory check that failed, for prominent UI display.
     QString firstBlockingFailure() const;
     QString statusSummary() const;
 
-    /// Return all role data for a given row as a QVariantMap (QML-friendly helper).
     Q_INVOKABLE QVariantMap get(int row) const;
 
 signals:
@@ -104,7 +98,7 @@ private:
     PreflightManager *m_manager = nullptr;
     /// The rows: the manager's checks minus informational ones, in order.
     /// rowCount() used totalChecks() (which skips informational checks) while
-    /// rows indexed the full list, so the last few checks — including any the
-    /// plugin adds later, such as the Battery pack item — never showed.
+    /// rows indexed the full list, so the last few checks, including any the
+    /// plugin adds later, such as the Battery pack item, never showed.
     QVector<QPointer<AbstractCheck>> m_rows;
 };

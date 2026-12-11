@@ -1,6 +1,5 @@
 /**
- * @file ArmingGate.cpp
- * @brief Gate controller that decides whether to allow or block arming.
+ * Gate controller that decides whether to allow or block arming.
  *
  * Evaluates preflight check results against the configured gate mode
  * (Passive/Active/Hybrid), enforces operator override policy, and
@@ -129,7 +128,7 @@ void ArmingGate::setPreflightManager(PreflightManager *manager)
         // changes / evaluation ticks, so it stays alive on a dead link (the
         // manager timer keeps ticking) and it falsely expires on a live link
         // whose checks are simply stable. The clock is fed by actual telemetry
-        // arrival instead — see setTelemetryBridge().
+        // arrival instead: see setTelemetryBridge().
         connect(this, &ArmingGate::gateOverrideLogged,
                 m_manager, [this](const QString &reason, int) {
                     Q_UNUSED(reason)
@@ -273,7 +272,7 @@ quint32 ArmingGate::setOverrideDuration(int timeoutMs)
 // Force-arm path: opens a bounded, logged window and mints a one-shot
 // CALLER-SCOPED token returned to the caller. The caller (TelemetryBridge)
 // attaches the token to its vehicle so the interceptor authorizes exactly that
-// pending command — and nothing else while the window is open. The window is
+// pending command: and nothing else while the window is open. The window is
 // NOT ambient: it auto-closes after kForceArmOverrideSec even if the token was
 // never presented (60s hard expiry on an unconsumed token).
 quint32 ArmingGate::forceArm()
@@ -309,7 +308,7 @@ quint32 ArmingGate::forceArm()
 //   * force-arm override (forceArm()/setOverrideDuration()): CALLER-SCOPED and
 //     ONE-SHOT. Only the command presenting the current unconsumed minted token
 //     passes, and it is consumed on success. An open force-arm window whose token
-//     is spent or never presented authorizes NOTHING else until its exhaust —
+//     is spent or never presented authorizes NOTHING else until its exhaust,
 //     this window is not ambient.
 //   * acknowledged override (acknowledgeOverride(), ArmGateDialog.qml): ONE-SHOT.
 //     The first arm to reach this interceptor is authorized and consumes the
@@ -422,7 +421,7 @@ ArmingGate::ArmDecision ArmingGate::decide(const ArmRequest &request, const Gate
     if (gate.mode == Passive)
         return allow(ArmDecision::Normal);
 
-    // 6. Hard blocks — never overridable.
+    // 6. Hard blocks: never overridable.
     if (request.heartbeatAgeMs < 0)
         return deny(QStringLiteral("No telemetry received from the vehicle yet"));
     if (request.heartbeatAgeMs > qint64(kTelemetryStalenessSec) * 1000)

@@ -6,7 +6,6 @@
 
 #include <QtQml/qqmlregistration.h>
 
-/// @file VehicleListModel.h
 ///
 /// QML-exposed list model of every vehicle in the registry (from the `vehicles`
 /// table).  Populated from DatabaseManager::getAllVehiclesJson() with optional

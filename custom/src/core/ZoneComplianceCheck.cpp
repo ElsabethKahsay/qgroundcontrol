@@ -17,8 +17,8 @@ ZoneComplianceCheck::ZoneComplianceCheck(NoFlyZoneModel *zoneModel, QObject *par
                     QStringLiteral("No-Fly Zone Compliance"),
                     CheckCategory::Safety,
                     CheckType::Auto,
-                    false,   // mandatory — advisory, does not block arming
-                    false,   // canOverride — acks go through acknowledgeZone()
+                    false,   // mandatory: advisory, does not block arming
+                    false,   // canOverride: acks go through acknowledgeZone()
                     parent)
     , _zoneModel(zoneModel)
 {

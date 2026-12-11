@@ -16,10 +16,10 @@ class HardwareTestController;
 ///
 /// On vehicle connect the registry explicitly requests AUTOPILOT_VERSION, which
 /// carries the hardware ids and the board id. Identity is handled in two tiers:
-///   1. HARDWARE_UID — AUTOPILOT_VERSION.uid when non-zero (key: its decimal),
+///   1. HARDWARE_UID: AUTOPILOT_VERSION.uid when non-zero (key: its decimal),
 ///      else uid2 when non-zero (key: its hex, uid2Key()). ArduPilot ChibiOS
 ///      boards report uid = 0 and their STM32 id in uid2.
-///   2. SYSID_TYPE_FALLBACK — SHA-256 of "sysid=N|type=MAV_TYPE|board=productId"
+///   2. SYSID_TYPE_FALLBACK: SHA-256 of "sysid=N|type=MAV_TYPE|board=productId"
 ///      when the copter reports neither.
 /// The identity is settled once per connection, when AUTOPILOT_VERSION arrives
 /// (or after kSettleTimeoutMs for a vehicle that never sends it), and only then
@@ -67,7 +67,6 @@ public:
     /// Rename a vehicle in the database; updates the display name if it matches the current vehicle.
     Q_INVOKABLE bool updateVehicleName(const QString &fingerprint, const QString &name);
 
-    /// Return all registered vehicles as a JSON array string.
     Q_INVOKABLE QString getAllVehiclesJson();
 
     /// Export all vehicle records as a JSON string (for backup / import).
@@ -78,7 +77,6 @@ public:
 
     /// Compute the identity fingerprint for a connection.  Uses the hardware
     /// UID when valid, otherwise falls back to sysid + vehicle type + board.
-    /// @param hasUid   whether a meaningful hardware UID is available
     static QString computeFingerprint(quint64 uid, bool hasUid, int mavType, int sysid, const QString &boardVersion);
 
     /// Convert a MAV_AUTOPILOT enum value to a human-readable string ("PX4", "ArduPilot", etc.).
@@ -111,7 +109,6 @@ private slots:
     void _onSettleTimeout();
 
 private:
-    /// Read hardware identifiers from a Vehicle and populate m_currentFingerprint.
     void _extractVehicleInfo(Vehicle *vehicle);
     /// Look up or register the current vehicle once hardware identity is known.
     void _registerOrUpdateCurrentVehicle();

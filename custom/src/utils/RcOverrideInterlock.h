@@ -8,7 +8,7 @@
 /// can surface "another test is driving the RC" and stop instead of clobbering
 /// the other controller's sweeps.
 ///
-/// Not thread-safe by design — both owners (ControlSurfaceTestController and
+/// Not thread-safe by design: both owners (ControlSurfaceTestController and
 /// HardwareTestController) live and drive RC override from the GUI thread.
 namespace RcOverrideInterlock {
 

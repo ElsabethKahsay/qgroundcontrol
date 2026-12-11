@@ -1,5 +1,4 @@
-/// @file TelemetryBridge.cpp
-/// @brief Implementation of the TelemetryBridge telemetry adapter.
+/// Implementation of the TelemetryBridge telemetry adapter.
 ///
 /// This file wires up all Vehicle Fact signals, raw MAVLink message handlers,
 /// and a periodic 200ms polling timer to keep cached telemetry values current.
@@ -66,7 +65,6 @@ inline bool changedBy(double now, double was, double step)
 // means "we don't know" and must be surfaced as -1, never as a bogus number.
 int normalizeBatterySoc(int raw) { return (raw >= 0 && raw <= 100) ? raw : -1; }
 
-// ---------------------------------------------------------------------------
 // Fork-native ArduPilot RTL.
 //
 // The RTL custom-mode numbers come from the real ArduPilot mode enums
@@ -77,7 +75,6 @@ int normalizeBatterySoc(int raw) { return (raw >= 0 && raw <= 100) ? raw : -1; }
 // A DO_SET_MODE command-long carries them as param2 (param1 must be
 // MAV_MODE_FLAG_CUSTOM_MODE_ENABLED = 1 << 7 = 128). DO_SET_MODE changes the
 // mode only; the armed state is untouched.
-// ---------------------------------------------------------------------------
 constexpr int kCopterRtlModeNumber     = 6;
 constexpr int kPlaneRoverRtlModeNumber = 11;
 
@@ -109,7 +106,7 @@ int rtlModeNumberFor(MAV_TYPE type)
 // the given ArduPilot mode number. Compare the RAW custom mode, not the
 // rendered name: with the firmware plugin enabled the plugin renders a friendly
 // name ("RTL") and FlightModeUtil::planeModeNumber() decodes it with the
-// *Plane* table, which returns 11 for every vehicle type — so an ArduCopter RTL
+// *Plane* table, which returns 11 for every vehicle type, so an ArduCopter RTL
 // (custom mode 6) could never confirm. The raw value is also what we send as
 // DO_SET_MODE param2, so this compares like with like.
 bool isArduPilotModeReported(const Vehicle* vehicle, int modeNumber)
@@ -930,8 +927,8 @@ void TelemetryBridge::_handleMavlinkMessage(const mavlink_message_t& message) {
             mavlink_msg_rc_channels_decode(&message, &rc);
 
             // Failsafe detection: no channels, or a MEASURED RSSI of 0, means RC
-            // loss. RSSI 255 (UINT8_MAX) is "not reported" in MAVLink — ArduPilot
-            // sends it whenever no RSSI source is configured (RSSI_TYPE = 0) — so
+            // loss. RSSI 255 (UINT8_MAX) is "not reported" in MAVLink, ArduPilot
+            // sends it whenever no RSSI source is configured (RSSI_TYPE = 0), so
             // it must not read as a lost link (it used to fail the RC failsafe
             // and RSSI checks with a working transmitter). Not reported → -1.
             bool wasFailsafe = _rcFailsafe;
@@ -1246,7 +1243,7 @@ void TelemetryBridge::_handleMavlinkMessage(const mavlink_message_t& message) {
         case MAVLINK_MSG_ID_MOUNT_STATUS:
         case MAVLINK_MSG_ID_GIMBAL_DEVICE_ATTITUDE_STATUS: {
             // Presence of any of these means a mount/gimbal is configured and
-            // publishing on the bus. Detection is latched for the session — the
+            // publishing on the bus. Detection is latched for the session, the
             // protocol has no "gimbal removed" message. None carries the
             // control mode, so _gimbalMode keeps its MAVLink default.
             if (!_gimbalDetected) {
@@ -1388,10 +1385,10 @@ void TelemetryBridge::_handleMavlinkMessage(const mavlink_message_t& message) {
                 }
 
                 // SOC: raw battery_remaining 0-100, UINT8_MAX (255) = not configured.
-                // Never derived from voltage — the FC value (or absence) is authoritative.
+                // Never derived from voltage: the FC value (or absence) is authoritative.
                 // This is the single source of truth for the SOC percentage: the SAME
-                // value is mirrored into _batteryPercent (below) so every consumer —
-                // power model, cycle recording, checks, chip — sees identical numbers.
+                // value is mirrored into _batteryPercent (below) so every consumer,
+                // power model, cycle recording, checks, chip, sees identical numbers.
                 {
                     const int socRaw = static_cast<int>(batt.battery_remaining);
                     const int soc = normalizeBatterySoc(socRaw);
@@ -1496,7 +1493,6 @@ void TelemetryBridge::_updateMissionInfo() {
     }
 }
 
-/// Check whether a named parameter exists in the local watchlist cache.
 bool TelemetryBridge::hasParameter(const QString& name) const { return _parameterCache.contains(name); }
 
 /// Read a parameter from the cache, returning defaultValue if the name is not present.
@@ -1552,7 +1548,7 @@ void TelemetryBridge::setArmingGate(QObject* gate) {
     _installArmInterceptor();
 }
 
-/// Test seam — see declaration. Production always installs; only the unit-test
+/// Test seam: see declaration. Production always installs; only the unit-test
 /// harness opts out (its PreflightPlugin instance would otherwise stick a live
 /// gate predicate on every mock vehicle and veto the direct arm() calls used by
 /// HardwareTestControllerTest / ControlSurfaceTestControllerTest / QmlSmokeTest).
@@ -1593,7 +1589,7 @@ QString TelemetryBridge::forceArm(const QString &pilotName, const QString &reaso
     const QString pilot = pilotName.trimmed();
     const QString why = reason.trimmed();
 
-    // Every attempt — accepted or refused — is recorded with the operator's
+    // Every attempt: accepted or refused, is recorded with the operator's
     // identity so a bench override can always be traced back to a person.
     auto recordAudit = [this, &pilot, &why](const QString &event, const QString &result) {
         QJsonObject entry;
@@ -1629,7 +1625,7 @@ QString TelemetryBridge::forceArm(const QString &pilotName, const QString &reaso
 
     const double gs = groundSpeed();
     if (gs > static_cast<double>(kForceArmMaxGroundSpeedMs)) {
-        // QString::arg placeholders are %1/%2 — NOT printf %.1f, which would leave
+        // QString::arg placeholders are %1/%2, NOT printf %.1f, which would leave
         // the literal "%.1f" in the operator-facing text.
         const QString msg = tr("Force-arm refused: vehicle is airborne (ground speed %1 m/s > %2 m/s)",
                                "Force-arm refusal — airborne/groundspeed")
@@ -1648,7 +1644,7 @@ QString TelemetryBridge::forceArm(const QString &pilotName, const QString &reaso
     // Open the ArmingGate override window (bounded, logged) and mint the one-shot
     // caller-scoped token for THIS specific pending command. The token is attached
     // to the vehicle so the arm interceptor authorizes exactly this command and
-    // consumes it — any other arm inside the window (the stock force-arm chain
+    // consumes it: any other arm inside the window (the stock force-arm chain
     // included) is denied. This is the only gate relevant to the outbound
     // force-arm path. PreflightPlugin's mavlinkMessage() intercepts only INBOUND
     // commands from link peers and does not see this locally-sent command.
@@ -1687,7 +1683,7 @@ QString TelemetryBridge::forceArm(const QString &pilotName, const QString &reaso
 /// THIS IS THE REGRESSION: in the fork the stock firmware plugins were disabled,
 /// so the generic FirmwarePlugin knew no ArduPilot modes and the old path
 /// (`Vehicle::guidedModeRTL(false)` -> `Vehicle::setFlightMode("RTL")`) ended at
-/// "flight mode change not supported / not sent" — the live repro showed ZERO
+/// "flight mode change not supported / not sent", the live repro showed ZERO
 /// MAV_CMD_DO_SET_MODE on the wire and the vehicle never left its mode. The
 /// APM plugin has since been re-enabled (docs/test-flakiness.md), so the stock
 /// path would now work; this raw path is kept deliberately until RTL has been
@@ -1699,7 +1695,7 @@ QString TelemetryBridge::forceArm(const QString &pilotName, const QString &reaso
 /// wait for (bounded) before claiming success. DO_SET_MODE never touches the
 /// armed state, so the result additionally verifies armed-bit preservation.
 ///
-/// Availability: connection state alone — no arming/preflight gating by design.
+/// Availability: connection state alone, no arming/preflight gating by design.
 bool TelemetryBridge::returnToLaunch()
 {
     if (!_vehicle) {
@@ -1745,7 +1741,7 @@ bool TelemetryBridge::returnToLaunch()
 
     // Real feedback, asynchronously: the heartbeat must report
     // the RTL mode within 5 s and the armed state must be unchanged. No nested
-    // event loop and no raw Vehicle* across the wait — Return is most likely
+    // event loop and no raw Vehicle* across the wait. Return is most likely
     // pressed during link loss, when the vehicle can be deleted mid-wait.
     QPointer<Vehicle> vehicle(_vehicle);
     QObject *wait = new QObject(this);
@@ -1789,7 +1785,7 @@ double TelemetryBridge::distanceToHome() const
 }
 
 /// Set a parameter value in the local cache and expose it as a dynamic Qt property.
-/// This does NOT send the value to the vehicle — use Vehicle::writeParameter
+/// This does NOT send the value to the vehicle, use Vehicle::writeParameter
 /// or Vehicle::sendMavCommand for that.
 void TelemetryBridge::setParameterValue(const QString& name, float value) {
     _parameterCache[name] = value;

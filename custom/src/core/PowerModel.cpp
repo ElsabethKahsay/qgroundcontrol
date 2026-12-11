@@ -1,6 +1,5 @@
 /**
- * @file PowerModel.cpp
- * @brief Pre-flight flight time and range from this aircraft's own recorded flights.
+ * Pre-flight flight time and range from this aircraft's own recorded flights.
  */
 
 #include "PowerModel.h"

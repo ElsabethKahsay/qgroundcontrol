@@ -203,7 +203,7 @@ void ControlSurfaceTestController::loadSurfacesForVehicle(const QString &vehicle
     m_states.clear();
     m_activeSurface = -1;
 
-    // Canonical classification — everything below keys off the VehicleKind.
+    // Canonical classification: everything below keys off the VehicleKind.
     VehicleKind kind = VehicleProfileManager::kindFromTypeString(vehicleType);
     // Unknown falls through to the fixed-wing default set (most comprehensive).
     bool isFixedWing = (kind == VehicleKind::FixedWing
@@ -218,9 +218,9 @@ void ControlSurfaceTestController::loadSurfacesForVehicle(const QString &vehicle
         return;
     }
 
-    // ArduPilot SERVOn_FUNCTION map (Plane 4.5 — verified against SRV_Channel.h):
+    // ArduPilot SERVOn_FUNCTION map (Plane 4.5, verified against SRV_Channel.h):
     //   2 = Flap, 4 = Aileron, 19 = Elevator, 21 = Rudder, 26 = Steering,
-    //   70 = Throttle (motor output — not a surface), 77 = Elevon left,
+    //   70 = Throttle (motor output, not a surface), 77 = Elevon left,
     //   78 = Elevon right.
     auto *paramMgr = m_vehicle ? m_vehicle->parameterManager() : nullptr;
     int compId = m_vehicle ? m_vehicle->defaultComponentId() : 1;
@@ -260,7 +260,7 @@ void ControlSurfaceTestController::loadSurfacesForVehicle(const QString &vehicle
     const int pitchCh = _rcMapChannel(QStringLiteral("RCMAP_PITCH"), QStringLiteral("RC_MAP_PITCH"), 2);
     const int yawCh   = _rcMapChannel(QStringLiteral("RCMAP_YAW"),   QStringLiteral("RC_MAP_YAW"),   4);
 
-    // ── Elevon / Flying-wing airframes (SERVO_FUNCTION 77/78) ─────────────────
+    // Elevon and Flying-wing airframes (SERVO_FUNCTION 77/78)
     //
     // Strategy: drive the RC input channels (roll/pitch) and let the ArduPilot
     // elevon mixer produce the outputs.  Mixer: LEFT = (pitch − roll) × gain,
@@ -286,7 +286,7 @@ void ControlSurfaceTestController::loadSurfacesForVehicle(const QString &vehicle
         const int rMax  = _readServoParam(QStringLiteral("SERVO%1_MAX").arg(rCh), QStringLiteral(""), 2011);
         const int rTrim = _readServoParam(QStringLiteral("SERVO%1_TRIM").arg(rCh), QStringLiteral(""), 1500);
 
-        // ── 1. Aileron (Roll): opposite-direction deflection of both elevons ──
+        // 1. Aileron (Roll): opposite-direction deflection of both elevons
         {
             m_surfaceList.append({ QStringLiteral("aileron"), QStringLiteral("Aileron (Roll)"),
                                    lCh, rCh, 1,
@@ -295,7 +295,7 @@ void ControlSurfaceTestController::loadSurfacesForVehicle(const QString &vehicle
                                    lTrim, lMin, lMax });
         }
 
-        // ── 2. Elevator (Pitch): same-direction deflection of both elevons ──
+        // 2. Elevator (Pitch): same-direction deflection of both elevons
         {
             m_surfaceList.append({ QStringLiteral("elevator"), QStringLiteral("Elevator (Pitch)"),
                                    lCh, rCh, 0,
@@ -304,7 +304,7 @@ void ControlSurfaceTestController::loadSurfacesForVehicle(const QString &vehicle
                                    rTrim, rMin, rMax });
         }
 
-        // ── 3. Left elevon isolation ──
+        // 3. Left elevon isolation
         if (elevonLCh > 0) {
             m_surfaceList.append({ QStringLiteral("elevon_l"), QStringLiteral("Left Elevon"),
                                    lCh, rCh, 0,
@@ -313,7 +313,7 @@ void ControlSurfaceTestController::loadSurfacesForVehicle(const QString &vehicle
                                    lTrim, lMin, lMax });
         }
 
-        // ── 4. Right elevon isolation ──
+        // 4. Right elevon isolation
         if (elevonRCh > 0) {
             m_surfaceList.append({ QStringLiteral("elevon_r"), QStringLiteral("Right Elevon"),
                                    rCh, lCh, 0,
@@ -344,7 +344,7 @@ void ControlSurfaceTestController::loadSurfacesForVehicle(const QString &vehicle
             // ArduPilot refuses DO_SET_SERVO on function-assigned channels
             // (Flap = function 2/14), so drive the flap through its RC input
             // channel instead.  FLAP_IN_CHANNEL gives that channel; if unset,
-            // fall back to DO_SET_SERVO (which will likely be rejected — the
+            // fall back to DO_SET_SERVO (which will likely be rejected, the
             // test then reports no-feedback rather than a clean fail).
             int flapRcCh = -1;
             if (paramMgr && paramMgr->parametersReady()) {
@@ -520,7 +520,7 @@ void ControlSurfaceTestController::_beginSurfaceTest(int idx)
     if (m_states[idx] == Cooldown) return;
 
     // Re-resolve the RC channels from live parameters.  Only overwrite the
-    // channel when the surface actually has an RCMAP axis — flaps carry their
+    // channel when the surface actually has an RCMAP axis, flaps carry their
     // RC channel from FLAP_IN_CHANNEL (resolved when the surface list was
     // loaded) and _rcMapForSurface() returns -1 for them; clobbering here would
     // silently downgrade a working flap test to the DO_SET_SERVO fallback.
@@ -694,7 +694,7 @@ void ControlSurfaceTestController::_setElevonGain(bool boost)
 void ControlSurfaceTestController::_forceManualMode()
 {
     if (m_activeSurface != -1 && m_vehicle && !surfaceInManualMode(m_vehicle->flightMode())) {
-        // Request only — Vehicle::setFlightMode() returns void and warns itself if
+        // Request only: Vehicle::setFlightMode() returns void and warns itself if
         // the firmware plugin cannot command modes, so this must not claim success.
         m_vehicle->setFlightMode(QStringLiteral("MANUAL"));
         qCWarning(controlSurfaceTestLog) << "Requested MANUAL flight mode during surface sweep (current:" << m_vehicle->flightMode() << ")";
@@ -760,7 +760,7 @@ void ControlSurfaceTestController::_advanceSweepStep()
         m_currentStreamPwm = _sweepCenter(surf);
         break;
     default:
-        // Completed — return to center and stop streaming
+        // Completed: return to center and stop streaming
         m_stepTimer.stop();
         m_streamTimer.stop();
         m_forceManualTimer.stop();
@@ -814,7 +814,7 @@ void ControlSurfaceTestController::_sendActivePwm(int pwmUs)
 ///     deflection and the other to ~center.  Left only  → pitch = −roll,
 ///     right only → pitch = +roll (mirrored around RC center).
 ///   - Pure single-axis (aileron/elevator/rudder/nose_wheel): ONLY the axis'
-///     RCMAP channel is overridden — never elevon channels, never a second axis.
+///     RCMAP channel is overridden: never elevon channels, never a second axis.
 ///   - Fallback (flap / unknown): DO_SET_SERVO only when no RCMAP channel exists.
 void ControlSurfaceTestController::_sendServoPwm(const ControlSurface &surf, int pwmUs)
 {
@@ -822,7 +822,7 @@ void ControlSurfaceTestController::_sendServoPwm(const ControlSurface &surf, int
     const int center = surf.centerPwm > 0 ? surf.centerPwm : 1500;
     const int pwm = qBound(800, pwmUs, 2200);
 
-    // ── Elevon isolation (mode 1 = left, 2 = right) ──
+    // Elevon isolation (mode 1 = left, 2 = right)
     if (surf.elevonMode != 0 && surf.rcChannel > 0 && surf.rcChannel2 > 0) {
         const bool wantRight = (surf.elevonMode == 2) != m_swapElevonLR;
         const int  roll  = pwm;
@@ -832,13 +832,13 @@ void ControlSurfaceTestController::_sendServoPwm(const ControlSurface &surf, int
         return;
     }
 
-    // ── Pure single-axis (aileron / elevator / rudder / nose_wheel) ──
+    // Pure single-axis (aileron and elevator and rudder and nose_wheel)
     if (surf.rcChannel > 0) {
         _sendRcOverride(surf.rcChannel, pwm);
         return;
     }
 
-    // ── Fallback only for surfaces with no RCMAP (e.g. flaps) ──
+    // Fallback only for surfaces with no RCMAP (e.g. flaps)
     if (surf.channel > 0) {
         _sendServoDirectMulti({{ surf.channel, pwm }});
     }
@@ -847,7 +847,7 @@ void ControlSurfaceTestController::_sendServoPwm(const ControlSurface &surf, int
 /// Flaps: ArduPilot refuses MAV_CMD_DO_SET_SERVO on function-assigned channels
 /// (function 14 = Flap), so prefer RC_CHANNELS_OVERRIDE when an RC input channel
 /// drives the flap (FLAP_IN_CHANNEL, resolved during surface loading).  Falls
-/// back to DO_SET_SERVO only when no RC channel is available — in that case
+/// back to DO_SET_SERVO only when no RC channel is available, in that case
 /// ArduPilot Plane will likely reject the command and the test reports
 /// TIMEOUT / no-feedback rather than a clean fail.
 void ControlSurfaceTestController::_sendFlapPwm(int pwmUs)
@@ -877,7 +877,7 @@ void ControlSurfaceTestController::_sendServoDirectMulti(const QVector<QPair<int
     if (!m_vehicle) return;
     for (const auto &pair : chPwms) {
         const int ch  = pair.first;
-        const int pwm = qBound(800, pair.second, 2200); // generous clamp — firmware will cap to SERVOn_MIN/MAX
+        const int pwm = qBound(800, pair.second, 2200); // generous clamp: firmware will cap to SERVOn_MIN/MAX
         qCDebug(controlSurfaceTestLog) << "DO_SET_SERVO CH" << ch << "=" << pwm << "µs";
         m_vehicle->sendMavCommand(
             m_vehicle->defaultComponentId(),
@@ -912,7 +912,7 @@ void ControlSurfaceTestController::_sendRcOverride(int rcChannel, int pwmUs)
 }
 
 /// Sends RC_CHANNELS_OVERRIDE with several RC channels set in a single message
-/// (required for elevon isolation, where roll and pitch must arrive together —
+/// (required for elevon isolation, where roll and pitch must arrive together,
 /// the elevon mixer sees both inputs in the same packet, not sequentially).
 void ControlSurfaceTestController::_sendRcOverrideMulti(const QVector<QPair<int, int>> &overrides)
 {
@@ -932,7 +932,7 @@ void ControlSurfaceTestController::_sendRcOverrideMulti(const QVector<QPair<int,
     }
 
     // Pack ALL channel values into ONE RC_CHANNELS_OVERRIDE message.  Do NOT
-    // loop _sendRcOverride() here — separate messages break elevon mixing.
+    // loop _sendRcOverride() here, separate messages break elevon mixing.
     MAVLinkProtocol *proto = MAVLinkProtocol::instance();
     mavlink_message_t msg;
     mavlink_msg_rc_channels_override_pack(
@@ -1065,7 +1065,7 @@ void ControlSurfaceTestController::confirmSurfaceDirection(const QString &surfac
 
     RcOverrideInterlock::release(QStringLiteral("ControlSurfaceTest"));
 
-    // The vehicle was armed purely for the bench sweep — request a disarm now so
+    // The vehicle was armed purely for the bench sweep, request a disarm now so
     // the rig is left safe and the EDF cannot be driven by a stray override.
     // Unlike the previous optimistic forced state flip, the controller waits for
     // the disarm ACK (see _onCommandResult) before reporting disarmed.
@@ -1099,7 +1099,7 @@ void ControlSurfaceTestController::stopAllSurfaces()
 
     RcOverrideInterlock::release(QStringLiteral("ControlSurfaceTest"));
 
-    // The vehicle was armed purely for the bench sweep — request a disarm and
+    // The vehicle was armed purely for the bench sweep, request a disarm and
     // wait for its ACK before reporting the rig disarmed.
     _requestDisarm();
 }
@@ -1335,7 +1335,7 @@ void ControlSurfaceTestController::_updateSweepVerdict()
         } else if (surf.id == QStringLiteral("elevator")) {
             verdict += QStringLiteral("  SAME (pitch ok)");
         } else {
-            // elevon_l / elevon_r isolation — the non-target elevon must stay put.
+            // elevon_l / elevon_r isolation: the non-target elevon must stay put.
             const int otherRange = m_sweepMaxPwmActual2 - m_sweepMinPwmActual2;
             verdict += otherRange < 100
                 ? QStringLiteral("  ✓ other STAYS")

@@ -1,6 +1,5 @@
 /**
- * @file ChecklistItemModel.h
- * @brief QAbstractListModel providing checklist data to QML for the preflight UI.
+ * QAbstractListModel providing checklist data to QML for the preflight UI.
  *
  * Each row represents a single checklist item with fields for telemetry binding,
  * required value, tolerance, and current status. The ChecklistEngine populates
@@ -57,7 +56,6 @@ public:
     QHash<int, QByteArray> roleNames() const override;
 
     Q_INVOKABLE void loadFromJson(const QJsonArray &items);
-    /// Update the status and message for a single item, emitting dataChanged.
     Q_INVOKABLE void setItemStatus(int row, int status, const QString &message = {});
     /// Reset all items to Pending (status=0).
     Q_INVOKABLE void resetAll();

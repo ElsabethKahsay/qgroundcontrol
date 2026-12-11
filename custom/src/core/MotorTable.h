@@ -1,6 +1,5 @@
 /**
- * @file MotorTable.h
- * @brief Copter battery current from a motor maker's test table and each
+ * Copter battery current from a motor maker's test table and each
  *        motor's throttle.
  *
  * A motor table is a test-stand measurement of one motor with one prop at one
@@ -553,7 +552,7 @@ inline QVector<SetupIssue> setupIssues(const Table &t, const SetupFacts &f)
     return out;
 }
 
-// ── Air density ─────────────────────────────────────────────────────────
+// Air density
 //
 // Thinner air (altitude, heat) changes what the prop does at a given speed:
 // thrust and torque are both × σ, the air density ÷ sea-level density
@@ -839,7 +838,7 @@ inline ThrustAt maxThrustAt(const Table &t, double packVolts, double sigma = kTa
     return out;
 }
 
-// ── Proving the table on the aircraft ───────────────────────────────────
+// Proving the table on the aircraft
 //
 // After a flight the pack is charged and the charger's mAh entered: what it
 // put back is the charge the flight used. Charger ÷ the GCS's count says how

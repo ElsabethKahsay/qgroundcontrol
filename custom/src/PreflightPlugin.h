@@ -7,7 +7,6 @@
 #include <QPointer>
 #include "core/TrainerSwitchTracker.h"
 
-/// @file PreflightPlugin.h
 ///
 /// Main plugin entry point for the Skywin GCS preflight system.
 /// Subclasses QGCCorePlugin to inject custom UI, managers, and logic into
@@ -179,7 +178,7 @@ private:
     void _surfaceCommandRejection(const QString &command, const QString &reason);
     static QString _mavResultToString(int result);
 
-    // --- Owned managers and models (all parented to this for cleanup) ---
+    // Owned managers and models (all parented to this for cleanup)
     QVariantList _analyzePages;                // Lazily-built list of Analyze tab pages
     QVariantList _toolBarIndicators;           // Lazily-built list of toolbar indicator QML URLs
     PreflightManager *_preflightManager = nullptr;          // Runs preflight checks and evaluation cycles
@@ -201,7 +200,7 @@ private:
     VehicleListModel *_vehicleListModel = nullptr;          // Vehicle registry list for the Vehicles page
     MissionController *_planMissionController = nullptr;    // Plan View's mission controller (zone compliance source)
 
-    // --- Flight session tracking ---
+    // Flight session tracking
     SessionRecorder *_sessionRecorder = nullptr;  // the only session/flight writer
     TrainerSwitchTracker _trainer;                // who has control in two-radio training
     void _onRcChannels();

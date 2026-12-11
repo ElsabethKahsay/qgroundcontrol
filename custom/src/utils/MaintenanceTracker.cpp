@@ -7,7 +7,6 @@
 #include "Config.h"
 #include "DatabaseManager.h"
 
-/// Connects the periodic tick timer and loads initial component data from the database.
 MaintenanceTracker::MaintenanceTracker(QObject *parent)
     : QObject(parent)
 {
@@ -15,7 +14,6 @@ MaintenanceTracker::MaintenanceTracker(QObject *parent)
     refreshComponents();
 }
 
-/** @brief Add a new component to track, then refresh the component list. */
 void MaintenanceTracker::addComponent(const QString &name, const QString &type,
                                        double maxHours, int maxCycles)
 {
@@ -23,7 +21,6 @@ void MaintenanceTracker::addComponent(const QString &name, const QString &type,
     refreshComponents();
 }
 
-/// Delete a component from the database and refresh the local list.
 void MaintenanceTracker::removeComponent(int id)
 {
     DatabaseManager::instance().deleteComponent(id);
@@ -37,7 +34,7 @@ void MaintenanceTracker::resetComponent(int id, const QString &notes)
     refreshComponents();
 }
 
-/** @brief Reload the component list from DatabaseManager and notify QML. */
+/** Reload the component list from DatabaseManager and notify QML. */
 void MaintenanceTracker::refreshComponents()
 {
     QString json = DatabaseManager::instance().listComponentsJson();
@@ -52,7 +49,7 @@ void MaintenanceTracker::refreshComponents()
 }
 
 /**
- * @brief Handle arm/disarm state transitions.
+ * Handle arm/disarm state transitions.
  *
  * On arm: starts a timer to track elapsed armed time and a periodic
  * tick for in-flight threshold checks.
@@ -97,7 +94,7 @@ void MaintenanceTracker::onTick()
 }
 
 /**
- * @brief Check all components against their hour and cycle limits.
+ * Check all components against their hour and cycle limits.
  *
  * Computes usage as a percentage (current / max * 100) and emits
  * maintenanceWarning or maintenanceCritical signals for any component

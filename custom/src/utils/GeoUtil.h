@@ -1,12 +1,10 @@
 #pragma once
 
-// ============================================================================
-// GeoUtil — Shared geodesic helpers.
+// GeoUtil: Shared geodesic helpers.
 //
 // haversineMeters computes the great-circle distance between two lat/lon
 // points. Kept here as a single source of truth so the telemetry-event logger
 // and the dual-GPS consistency check cannot drift.
-// ============================================================================
 
 #include <QtMath>
 

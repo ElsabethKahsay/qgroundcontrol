@@ -25,8 +25,8 @@
 // -- Deterministic "failing critical check" injected into the REAL live
 //    PreflightManager so phase A runs against a genuinely closed gate (same
 //    mechanism ArmingFlowIntegrationTest uses: a mandatory safety check forced
-//    to Failed). Everything downstream of the check — gate arbitration,
-//    interceptor install, vehicle veto, wire outcome — is real production code.
+//    to Failed). Everything downstream of the check, gate arbitration,
+//    interceptor install, vehicle veto, wire outcome, is real production code.
 namespace {
 
 class LiveArmFailCheck : public AbstractCheck {
@@ -140,7 +140,7 @@ void LiveArmDriver::_fail(const QString &msg, int exitCode)
 // would otherwise be left dangling in the gate's state), so we close the window
 // first. Then we HARD-EXIT the process: QGC's graceful shutdown (QML engine +
 // MockLink + toolbar teardown) intermittently deadlocked the main thread after
-// the verdict, racing whichever diagnostic state the probe left behind — the
+// the verdict, racing whichever diagnostic state the probe left behind, the
 // queued quit(), deferred singleShot quits, and even fflush()/execl() in this
 // multithreaded Qt process were all observed to stall nondeterministically.
 // For a diagnostics harness the log evidence is the product; the abrupt
@@ -448,7 +448,7 @@ void LiveArmDriver::_tick()
                 // Open the Analyze tool the way the operator does, then select
                 // the "Preflight Checklist" page from it. This is the real,
                 // shipped entry point (PreflightPlugin::analyzePages registers
-                // PreflightChecklistView.qml) — not the one-time wizard.
+                // PreflightChecklistView.qml): not the one-time wizard.
                 // NOTE: the Fly view's openPreflightDialog() is NOT usable here:
                 // it reads mainWindow.toolDrawerLoader, a QML id that is
                 // undefined across component files, so it bails out. Same dead
@@ -505,7 +505,7 @@ void LiveArmDriver::_tick()
             return;
         }
         // Surface-sweep UI lives behind the checklist's "gimbal" view tab, so opening
-        // the checklist is not enough — switch to that view like the operator does.
+        // the checklist is not enough, switch to that view like the operator does.
         if (!surfacePanel && !_panelGimbalOpened && viewPanel) {
             _panelGimbalOpened = true;
             // Set the view selector exactly as the operator's "next" button
@@ -599,7 +599,7 @@ void LiveArmDriver::_tick()
             return;
         }
 
-        // Phase B: operator force-arm (the sanctioned path) — opens the override
+        // Phase B: operator force-arm (the sanctioned path), opens the override
         // window and sends exactly one arm command through the interceptor.
         _mockLink->clearReceivedMavCommandCounts();
         _log("-- Phase B -- forceArm() with gate closed (expect 1 wire command, armed)");
@@ -635,7 +635,7 @@ void LiveArmDriver::_tick()
 
     case Phase::RtlRepro: {
         // Evidence-only RTL wire count (shows the old no-send bug, or the fix
-        // sending once). Does NOT fail the run — the number is what tells the story.
+        // sending once). Does NOT fail the run, the number is what tells the story.
         if (!_rtlReproStarted) {
             _rtlReproStarted = true;
             _mockLink->clearReceivedMavCommandCounts();
@@ -961,12 +961,12 @@ void LiveArmDriver::_tick()
                           .arg(_mockLink->lastArmDisarmParam2()));
         }
         if (_forceArmDirect && _forceArmDirectLogged) {
-            // --- One-shot CALLER-SCOPED override proof ---
+            // One-shot CALLER-SCOPED override proof
             // A legitimate bench override (TelemetryBridge::forceArm) opens the
             // 60s window and mints a one-shot token for ITS OWN command. A
-            // subsequent unattributed arm inside that same window — the terminal
+            // subsequent unattributed arm inside that same window, the terminal
             // of mainWindow.forceArmVehicleRequest, Vehicle::forceArm(), which is
-            // parametrically identical (param1=1 param2=2989) — must be DENIED by
+            // parametrically identical (param1=1 param2=2989), must be DENIED by
             // the interceptor. Pre-fix this window was AMBIENT: the interceptor's
             // first branch short-circuits on isArmingAllowed() (which forceArm()
             // flips true for the whole span) and the stock terminal reaches the
@@ -1016,7 +1016,7 @@ void LiveArmDriver::_tick()
                 // The verdict below only means caller-scope if the window is in
                 // fact STILL OPEN here. If it closed for an unrelated reason (a
                 // stray disarm resets the gate), the denial would come from the
-                // closed-gate path, not from caller-scope — that must not be
+                // closed-gate path, not from caller-scope, that must not be
                 // reported as a caller-scope PASS.
                 if (!_gate->isOverrideActive()) {
                     _log("OVERRIDE VERDICT: INCONCLUSIVE -- the override window is no longer "

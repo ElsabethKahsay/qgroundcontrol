@@ -25,7 +25,7 @@ void RcCalibrationCheck::evaluate()
     QVariantList channels = m_telemetry->property("rcChannelValues").toList();
 
     if (cal.valid) {
-        // ── Verify endpoints ──────────────────────────────────────────
+        // Verify endpoints
         QStringList failures;
 
         double minLo = configDouble(QStringLiteral("rc_min_endpoint_low"), 800.0);
@@ -70,7 +70,7 @@ void RcCalibrationCheck::evaluate()
             }
         }
 
-        // ── Factory-default detection ─────────────────────────────────
+        // Factory-default detection
         if (_isFactoryDefault(cal)) {
             failures << QStringLiteral("All endpoints at factory defaults (min=1100, max=1900) \u2014 calibration required");
         }
@@ -89,7 +89,7 @@ void RcCalibrationCheck::evaluate()
         return;
     }
 
-    // Phase 2: Fallback — channel responsiveness check (no params available).
+    // Phase 2: Fallback, channel responsiveness check (no params available).
     // Four channels are required below, so a short list must not fall through.
     if (channels.size() < 4) {
         setStatus(CheckStatus::Pending, QStringLiteral("No RC channel data"));
@@ -144,7 +144,7 @@ bool RcCalibrationCheck::_isFactoryDefault(const RcCalData &cal) const
 {
     // A freshly-flashed autopilot reports the standard ArduPilot/PX4 RC
     // endpoint defaults (1100/1900) on every channel until RC calibration is
-    // run. Compare against those fixed defaults — NOT against channel 1's
+    // run. Compare against those fixed defaults, NOT against channel 1's
     // values, which may themselves already have been calibrated and would then
     // mask an uncalibrated channel 2-4.
     static constexpr double kFactoryMin = 1100.0;

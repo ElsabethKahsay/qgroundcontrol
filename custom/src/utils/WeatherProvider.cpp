@@ -50,7 +50,7 @@ WeatherProvider::~WeatherProvider()
         s_instance = nullptr;
 }
 
-/** @brief METAR data is considered fresh if observed within the last 60 minutes. */
+/** METAR data is considered fresh if observed within the last 60 minutes. */
 bool WeatherProvider::metarFresh() const
 {
     if (!m_metarTimestamp.isValid())
@@ -98,7 +98,7 @@ QString WeatherProvider::weatherSource() const
     return {};
 }
 
-/** @brief Map a WMO weather code (or Open-Meteo code) to a human-readable description. */
+/** Map a WMO weather code (or Open-Meteo code) to a human-readable description. */
 QString WeatherProvider::describeCode(int code) const
 {
     switch (code) {
@@ -134,7 +134,7 @@ QString WeatherProvider::describeCode(int code) const
     }
 }
 
-// ── Open-Meteo forecast ──────────────────────────────────────────────
+// Open-Meteo forecast
 // Fetches current weather conditions (temp, wind, visibility, humidity)
 // from the free Open-Meteo API by lat/lon coordinates.
 
@@ -231,7 +231,7 @@ void WeatherProvider::handleForecastJson(const QByteArray &data)
     emit weatherUpdated();
 }
 
-// ── METAR (NOAA ADDS) ────────────────────────────────────────────────
+// METAR (NOAA ADDS)
 // Fetches the latest METAR observation for an ICAO station code.
 // Converts knots to m/s for wind and statute miles to km for visibility.
 
@@ -280,7 +280,7 @@ void WeatherProvider::fetchMetarFrom(const QString &icaoCode, QNetworkRequest::C
 }
 
 /**
- * @brief Parse the NOAA METAR JSON response and update all weather properties.
+ * Parse the NOAA METAR JSON response and update all weather properties.
  *
  * Handles unit conversions (knots→m/s, sm→km), derives humidity from
  * temperature/dewpoint using the Magnus formula, maps flight category
@@ -382,7 +382,7 @@ void WeatherProvider::handleMetarJson(const QByteArray &data)
 }
 
 /**
- * @brief Extract precipitation/weather phenomenon codes from a raw METAR string.
+ * Extract precipitation/weather phenomenon codes from a raw METAR string.
  *
  * Matches 2-letter codes (RA, SN, TS, FG, etc.) in the weather phenomena
  * section of the METAR.  Deduplicates results.
@@ -417,7 +417,7 @@ void WeatherProvider::parsePrecipitation(const QString &metar)
     }
 }
 
-// ── TAF (NOAA ADDS) ─────────────────────────────────────────────────
+// TAF (NOAA ADDS)
 // Fetches the Terminal Aerodrome Forecast for an ICAO station.
 // Analyzes the raw TAF string for deteriorating conditions.
 
@@ -459,7 +459,7 @@ void WeatherProvider::fetchTaf(const QString &icaoCode)
 }
 
 /**
- * @brief Parse TAF response and detect deteriorating conditions.
+ * Parse TAF response and detect deteriorating conditions.
  *
  * Checks for: multiple change groups (instability), IFR/LIFR categories,
  * low ceilings (OVC/BKN below 1000ft), convection (TS, +RA, SN),
@@ -540,7 +540,7 @@ void WeatherProvider::handleTafJson(const QByteArray &data)
     emit weatherUpdated();
 }
 
-// ── Refresh all ──────────────────────────────────────────────────────
+// Refresh all
 // Convenience: fetches both METAR and TAF for the given station.
 
 void WeatherProvider::refreshAll(const QString &icaoCode)
@@ -549,7 +549,7 @@ void WeatherProvider::refreshAll(const QString &icaoCode)
     fetchTaf(icaoCode);
 }
 
-// ── NOTAM (FAA) ──────────────────────────────────────────────────────
+// NOTAM (FAA)
 // Fetches NOTAMs (Notices to Air Missions) from the FAA for a given
 // ICAO station.  POSTs a JSON body with the station code.
 
@@ -590,7 +590,6 @@ void WeatherProvider::fetchNotam(const QString &icaoCode)
     });
 }
 
-/** @brief Parse FAA NOTAM JSON response into a QVariantList for QML binding. */
 void WeatherProvider::handleNotamJson(const QByteArray &data)
 {
     QJsonDocument doc = QJsonDocument::fromJson(data);
@@ -623,7 +622,7 @@ void WeatherProvider::handleNotamJson(const QByteArray &data)
     emit weatherUpdated();
 }
 
-// ── Local GeoJSON NOTAM ──────────────────────────────────────────────
+// Local GeoJSON NOTAM
 // Loads NOTAMs from a local GeoJSON file for offline use or testing.
 
 QString WeatherProvider::windSummary() const
@@ -701,7 +700,7 @@ int WeatherProvider::ceilingFromClouds(const QJsonArray &clouds)
 }
 
 /**
- * @brief Look up the nearest ICAO station code for given coordinates.
+ * Look up the nearest ICAO station code for given coordinates.
  *
  * Uses the NOAA station API with a 50 km radius.  Blocks the calling
  * thread with a QEventLoop (max 3 seconds) since this is typically
@@ -750,7 +749,7 @@ QString WeatherProvider::lookupIcao(double latitude, double longitude, QString *
     return arr.first().toObject().value(QStringLiteral("icaoId")).toString();
 }
 
-// ── Weather kept for the mission estimate ────────────────────────────
+// Weather kept for the mission estimate
 
 void WeatherProvider::keepSiteForecast(const QByteArray &data)
 {

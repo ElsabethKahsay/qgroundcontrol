@@ -68,7 +68,7 @@ public:
     QString sortBy() const { return m_sortBy; }
     QVariantMap stats() const { return m_stats; }
 
-    // Setters (WRITE props) — each triggers reload().
+    // Setters (WRITE props), each triggers reload().
     Q_INVOKABLE void setFilterFromDate(const QString &v) { m_filterFromDate = v; emit filterFromDateChanged(); reload(); }
     Q_INVOKABLE void setFilterToDate(const QString &v) { m_filterToDate = v; emit filterToDateChanged(); reload(); }
     Q_INVOKABLE void setFilterVehicleKey(const QString &v) { m_filterVehicleKey = v; emit filterVehicleKeyChanged(); goToPage(0); reload(); }

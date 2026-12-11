@@ -1,19 +1,17 @@
 #pragma once
 
-// ============================================================================
-// ExportHelper — Generates reports and exports in multiple formats (JSON,
+// ExportHelper: Generates reports and exports in multiple formats (JSON,
 // CSV, HTML, PDF) from the checklist and vehicle data stored in
 // DatabaseManager.  All exports are written to ~/Documents/UAVPreflightReports/.
 //
 // Provides two levels of export:
-//   1. Raw data — JSON blobs, CSV spreadsheets for spreadsheet analysis
-//   2. Human-readable — styled HTML reports with pass/fail badges and
+//   1. Raw data: JSON blobs, CSV spreadsheets for spreadsheet analysis
+//   2. Human-readable: styled HTML reports with pass/fail badges and
 //      tabular data suitable for printing or sharing.
 //
 // Also exposes compliance log CRUD as a thin convenience layer over
 // DatabaseManager so QML callers don't need to import the DB layer
 // directly for common operations.
-// ============================================================================
 
 #include <QObject>
 #include <QJsonObject>
@@ -26,7 +24,7 @@ class ExportHelper : public QObject
 public:
     explicit ExportHelper(QObject *parent = nullptr);
 
-    // ── Existing export methods ─────────────────────────────────
+    // Existing export methods
     Q_INVOKABLE QString saveComplianceJson(const QString &baseName, const QString &json);
     Q_INVOKABLE QString saveCompliancePdf(const QString &baseName, const QString &content);
     Q_INVOKABLE QString saveComplianceHtml(const QString &baseName, const QString &jsonRecord);
@@ -38,7 +36,7 @@ public:
     /// tested without writing a file to the user's Documents folder.
     static QString formatVehicleProfileRow(const QJsonObject &vehicle);
 
-    // ── Compliance log access ─────────────────────────────────────
+    // Compliance log access
     Q_INVOKABLE bool saveComplianceLog(const QString &logId, const QString &vehicleId,
                                        const QString &vehicleType, const QString &operatorId,
                                        const QString &logJson, const QString &telemetrySnapshot);
@@ -46,7 +44,7 @@ public:
     Q_INVOKABLE QStringList listComplianceLogs(const QString &vehicleId, int limit = 50);
     Q_INVOKABLE bool deleteComplianceLog(const QString &logId);
 
-    // ── Phase 8 export methods ──────────────────────────────────
+    // Phase 8 export methods
     // Single session: flight record + check results + overrides
     Q_INVOKABLE QString saveSessionCsv(int sessionId, const QString &baseName);
     // Vehicle history: all sessions + check results + profile + battery

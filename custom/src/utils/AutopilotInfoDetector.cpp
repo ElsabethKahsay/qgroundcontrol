@@ -8,7 +8,6 @@ AutopilotInfoDetector::AutopilotInfoDetector(QObject *parent)
 {
 }
 
-/** @brief Return a human-readable name for the detected autopilot. */
 QString AutopilotInfoDetector::autopilotName() const
 {
     switch (m_autopilot) {
@@ -20,7 +19,7 @@ QString AutopilotInfoDetector::autopilotName() const
 }
 
 /**
- * @brief Process a MAVLink HEARTBEAT to identify the autopilot type.
+ * Process a MAVLink HEARTBEAT to identify the autopilot type.
  *
  * Maps the MAV_AUTOPILOT enum to the internal Autopilot enum.  On
  * detection of PX4 or ArduPilot, triggers parameter map loading.
@@ -57,7 +56,7 @@ void AutopilotInfoDetector::consumeHeartbeat(int mavAutopilotEnum)
     }
 }
 
-/** @brief Invoke the registered parameter map loader for the detected autopilot. */
+/** Invoke the registered parameter map loader for the detected autopilot. */
 void AutopilotInfoDetector::loadParamMap()
 {
     switch (m_autopilot) {

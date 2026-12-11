@@ -1,6 +1,5 @@
 /**
- * @file AbstractCheck.h
- * @brief Base class for all preflight checks in the QGC custom plugin.
+ * Base class for all preflight checks in the QGC custom plugin.
  *
  * Defines the check lifecycle (Pending → Passed/Failed/etc.), status query interface,
  * operator override mechanism, and telemetry access helpers. Each concrete check
@@ -90,13 +89,11 @@ class AbstractCheck : public QObject {
     Q_PROPERTY(QVariant currentValue READ currentValue NOTIFY currentValueChanged)
     /// Current value formatted as a display string.
     Q_PROPERTY(QString currentValueString READ getCurrentValueString NOTIFY currentValueChanged)
-    /// Whether this check is mandatory (blocks arming on failure).
     Q_PROPERTY(bool mandatory READ mandatory CONSTANT)
     /// Category index for grouping (CheckCategory enum).
     Q_PROPERTY(int checkCategory READ categoryInt CONSTANT)
     /// Type index (CheckType enum: Auto, Manual, Action).
     Q_PROPERTY(int type READ typeInt CONSTANT)
-    /// Whether an override can be applied to this check.
     Q_PROPERTY(bool canOverride READ canOverride CONSTANT)
     /// Rationale explaining why this check exists.
     Q_PROPERTY(QString rationale READ getRationale CONSTANT)
@@ -104,7 +101,6 @@ class AbstractCheck : public QObject {
     Q_PROPERTY(QStringList fixSteps READ getFixSteps CONSTANT)
     /// Threshold/limit description for pass/fail criteria.
     Q_PROPERTY(QString threshold READ getThreshold CONSTANT)
-    /// Whether this check belongs to the post-flight phase.
     Q_PROPERTY(bool isPostFlight READ isPostFlight CONSTANT)
     /// Whether this check is informational only (shown to the operator but
     /// excluded from checklist progress/count).
@@ -112,13 +108,6 @@ class AbstractCheck : public QObject {
 
 public:
     /// Construct a new check.
-    /// @param id        Unique string identifier (e.g. "battery_voltage")
-    /// @param label     Display label for UI
-    /// @param category  Functional category for grouping
-    /// @param type      Evaluation mode (Auto / Manual / Action)
-    /// @param mandatory Whether failure blocks arming
-    /// @param canOverride Whether operator can override this check
-    /// @param parent    QObject parent
     explicit AbstractCheck(const QString &id, const QString &label,
                            CheckCategory category, CheckType type,
                            bool mandatory = true, bool canOverride = true,
@@ -138,7 +127,7 @@ public:
     CheckType checkType() const { return m_type; }
     int typeInt() const { return static_cast<int>(m_type); }
     bool mandatory() const { return m_mandatory; }
-    // Auto checks cannot be overridden — only manual/action checks allow operator override.
+    // Auto checks cannot be overridden, only manual/action checks allow operator override.
     bool canOverride() const { return m_canOverride && m_type != CheckType::Auto; }
     QVariant currentValue() const { return m_currentValue; }
 
@@ -152,7 +141,6 @@ public:
     /// of evaluating it against cached values.
     QList<TelemetryStream> requiredStreams() const { return m_requiredStreams; }
     void setRequiredStreams(const QList<TelemetryStream> &streams) { m_requiredStreams = streams; }
-    /// Whether the check data is stale and requires re-evaluation.
     bool requiresReevaluation() const;
 
     /// Run the check evaluation logic. Subclasses implement the actual test here.
@@ -171,11 +159,8 @@ public:
     /// Threshold or limit description for pass/fail criteria.
     virtual QString getThreshold() const;
     virtual void applyVehicleConfig(const QJsonObject &config);
-    /// Whether this check blocks arming (same as mandatory).
     bool isBlocking() const { return m_mandatory; }
-    /// Whether this check is evaluated automatically.
     bool isAuto() const { return m_type == CheckType::Auto; }
-    /// Whether this check belongs to the post-flight phase.
     bool isPostFlight() const { return m_isPostFlight; }
     /// Whether this check is informational only (excluded from counts).
     bool isInformational() const { return m_isInformational; }
@@ -193,31 +178,23 @@ public:
     /// confirm()). Auto checks are refused so their result cannot be forced.
     /// Returns true if the confirmation was applied.
     Q_INVOKABLE bool confirm(const QString &reason = {});
-    /// Reset the check to Pending status.
     Q_INVOKABLE virtual void reset();
 
     /// History of all status overrides applied to this check.
     QList<OverrideRecord> overrideHistory() const { return m_overrideHistory; }
 
 signals:
-    /// Emitted when the check status changes.
     void statusChanged(const QString &checkId, int newStatus);
-    /// Emitted when the status detail message changes.
     void messageChanged(const QString &checkId, const QString &message);
-    /// Emitted when the monitored telemetry value changes.
     void currentValueChanged(const QString &checkId, const QVariant &value);
-    /// Emitted when the check passes evaluation.
     void checkPassed(const QString &checkId);
-    /// Emitted when the check fails evaluation.
     void checkFailed(const QString &checkId, const QString &reason);
-    /// Emitted when an override is logged for audit trail.
     void overrideLogged(const QString &checkId, const QString &previousStatus,
                         const QString &newStatus, const QString &reason);
 
 protected:
     /// Update check status and emit appropriate signals. Called by subclasses in evaluate().
     void setStatus(CheckStatus newStatus, const QString &message = {});
-    /// Update the displayed telemetry value and emit currentValueChanged.
     void setCurrentValue(const QVariant &value);
     /// Whether the vehicle is connected with acceptable signal quality (>= 10%).
     bool hasTelemetry() const;
@@ -225,9 +202,7 @@ protected:
     bool isParamAvailable(const QString &prop) const;
     /// Read a double property from TelemetryBridge, falling back to dynamic properties and param_ prefix.
     double getTelemetryDouble(const QString &prop) const;
-    /// Read a boolean property from TelemetryBridge.
     bool getTelemetryBool(const QString &prop) const;
-    /// Read any QVariant property from TelemetryBridge.
     QVariant getTelemetryVariant(const QString &prop) const;
 
     /// Read a configurable double from the check_config table, falling back to defaultVal.
@@ -239,13 +214,13 @@ protected:
 
     friend class PreflightManager;
 
-    // --- Core identity ---
+    // Core identity
     QString m_id;          ///< Unique string identifier (e.g. "battery_voltage")
     QString m_label;       ///< Human-readable display label
     CheckCategory m_category;
     CheckType m_type;
 
-    // --- Runtime state ---
+    // Runtime state
     CheckStatus m_status = CheckStatus::Pending;
     QString m_message;             ///< Detail message (failure reason, etc.)
     QVariant m_currentValue;       ///< Latest telemetry value being monitored
@@ -257,7 +232,7 @@ protected:
     QList<TelemetryStream> m_requiredStreams; ///< Streams evaluate() depends on (see requiredStreams())
     QList<OverrideRecord> m_overrideHistory; ///< Audit trail of overrides
 
-    // --- Telemetry & config ---
+    // Telemetry & config
     TelemetryBridge *m_telemetry = nullptr;
     mutable QHash<QString, QVariant> m_configCache; ///< Cached check_config values (mutable for const accessors)
 

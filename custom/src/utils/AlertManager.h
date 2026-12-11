@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (c) 2026 UAV Preflight Contributors
-// File: src/AlertManager.h
-// Description: Alert severity system with QAbstractListModel for UI binding.
+// Alert severity system with QAbstractListModel for UI binding.
 //
 // Thread affinity: AlertManager is a Meyers' singleton accessed from the main
 // thread only.  All methods are called from QML or signal handlers that
@@ -43,126 +42,68 @@ public:
     };
     Q_ENUM(AlertRoles)
 
-    /**
-     * @brief Get the singleton instance of AlertManager
-     */
     static AlertManager &instance();
 
-    // ── QAbstractListModel overrides ─────────────────────────────────
-    /**
-     * @brief Returns the number of alerts in the model
-     */
+    // QAbstractListModel overrides
     int rowCount(const QModelIndex &parent = QModelIndex()) const override;
-    /**
-     * @brief Returns data for a given role and index
-     */
     QVariant data(const QModelIndex &index, int role = Qt::DisplayRole) const override;
-    /**
-     * @brief Returns the role name mapping for QML
-     */
     QHash<int, QByteArray> roleNames() const override;
 
-    // ── Alert management ────────────────────────────────────────────────
+    // Alert management
     /**
-     * @brief Post a new alert to the system
-     * @param id Unique alert identifier
-     * @param severity Severity level (0=Advisory, 1=Caution, 2=Warning)
-     * @param category Alert category (e.g., "telemetry", "system")
-     * @param message Human-readable alert message
-     * 
+     * Post a new alert to the system
+     * severity: Severity level (0=Advisory, 1=Caution, 2=Warning)
+     *
      * If an unacknowledged alert with the same ID exists, it is updated
      * instead of creating a duplicate. New alerts are inserted at the top.
      */
     Q_INVOKABLE void postAlert(const QString &id, int severity, const QString &category, const QString &message);
     /**
-     * @brief Mark an alert as acknowledged
-     * @param id Unique alert identifier
-     * 
+     * Mark an alert as acknowledged
+     *
      * Acknowledged alerts remain in the list but are not counted as "active".
      */
     Q_INVOKABLE void acknowledgeAlert(const QString &id);
-    /**
-     * @brief Remove an alert from the list
-     * @param id Unique alert identifier
-     */
     Q_INVOKABLE void clearAlert(const QString &id);
-    /**
-     * @brief Remove all alerts from the list
-     */
+    // Remove all alerts from the list
 
-    // ── Momentary triggers ─────────────────────────────────────────────
+    // Momentary triggers
     /**
-     * @brief Register a momentary alert trigger
-     * @param id Unique trigger identifier
-     * @param intervalMs Interval between triggers in milliseconds
-     * @param severity Severity level (0=Advisory, 1=Caution, 2=Warning)
-     * @param category Alert category
-     * @param message Alert message
-     * 
+     * Register a momentary alert trigger
+     * severity: Severity level (0=Advisory, 1=Caution, 2=Warning)
+     *
      * Momentary triggers fire repeatedly at the specified interval.
      * Used for conditions that need to be monitored continuously.
      */
     /**
-     * @brief Unregister a momentary trigger
-     * @param id Unique trigger identifier
-     * 
+     * Unregister a momentary trigger
+     *
      * Stops the trigger timer and removes the associated alert.
      */
 
-    // ── Property getters ────────────────────────────────────────────────
+    // Property getters
     /**
-     * @brief Returns count of unacknowledged Warning alerts
      */
     int warningCount() const;
-    /**
-     * @brief Returns count of unacknowledged Caution alerts
-     */
     int cautionCount() const;
-    /**
-     * @brief Returns count of unacknowledged Advisory alerts
-     */
     int advisoryCount() const;
-    /**
-     * @brief Returns true if there are any unacknowledged alerts
-     */
     bool hasActiveAlerts() const;
 
 signals:
-    /**
-     * @brief Emitted when warning count changes
-     */
+    // Emitted when warning count changes
     void warningCountChanged();
-    /**
-     * @brief Emitted when caution count changes
-     */
     void cautionCountChanged();
-    /**
-     * @brief Emitted when advisory count changes
-     */
     void advisoryCountChanged();
-    /**
-     * @brief Emitted when hasActiveAlerts status changes
-     */
     void hasActiveAlertsChanged();
-    /**
-     * @brief Emitted when a new alert is posted
-     */
     void newAlertPosted(const QString &id, int severity, const QString &message);
 
 private:
-    /**
-     * @brief Constructor for AlertManager
-     * @param parent Parent QObject
-     */
     explicit AlertManager(QObject *parent = nullptr);
-    /**
-     * @brief Destructor for AlertManager
-     */
     ~AlertManager() override;
 
     /**
-     * @brief Update all count properties and emit signals if changed
-     * 
+     * Update all count properties and emit signals if changed
+     *
      * Recalculates warning, caution, and advisory counts and emits
      * signals only if values actually changed.
      */

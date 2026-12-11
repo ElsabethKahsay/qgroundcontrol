@@ -1,11 +1,14 @@
-/**
- * @file VehicleProfileManager.h
- * @brief Manages per-vehicle profile data, flight sessions, and battery tracking.
- *
- * Resolves device UIDs, auto-starts/ends flight sessions on connect/disarm,
- * tracks battery cycles for health monitoring, and records GPS/payload metadata.
- * Listens to TelemetryBridge for connection and arm/disarm events.
- */
+// One profile per physical vehicle: pack, empty weight, motor table, payload and the
+// live estimates the Fly view shows (refreshed every 2 s).
+//
+// The vehicle is keyed by VehicleRegistry::currentDeviceKey(), not the MAVLink sysid. The key
+// can change shortly after connect, so the profile reloads on identitySettled.
+//
+// Flight sessions are opened and closed by PreflightPlugin; this class only takes the id
+// (setFlightSessionId) to update the row. SessionRecorder is the only writer of cycle,
+// energy and distance counts, so nothing here adds to them.
+//
+// No pack is assumed: with none entered, the estimates stay empty.
 
 #pragma once
 
@@ -34,7 +37,7 @@ class TelemetryBridge;
 enum class VehicleKind : int {
     Multirotor,       ///< Quad, Hex, Octa, Tri
     FixedWing,        ///< Fixed wing, flying wing
-    VtolConventional, ///< QuadPlane — has hover motors AND fixed-wing surfaces
+    VtolConventional, ///< QuadPlane: has hover motors AND fixed-wing surfaces
     Unknown
 };
 
@@ -106,7 +109,7 @@ class VehicleProfileManager : public QObject {
     /// is unconfigured (flight time can then not be displayed).
     Q_PROPERTY(double capacityAh READ capacityAh NOTIFY batteryConfigChanged)
 
-    /// Live battery delivery into the FlyView chip — recomputed every 2 s by an
+    /// Live battery delivery into the FlyView chip, recomputed every 2 s by an
     /// internal timer from TelemetryBridge telemetry while a vehicle is connected.
     /// liveSOC is the selected pack's state of charge (packSocPct: pack rated mAh
     /// minus the FC's mAh used; the FC's battery_remaining only as fallback),
@@ -214,7 +217,6 @@ public:
     Q_INVOKABLE bool payloadDroppedTap();
     /// A servo output's range on the copter, for the settings page:
     /// {known, minUs, maxUs (SERVOn_MIN / SERVOn_MAX), thresholdUs (the
-    /// middle: "released" is past it), text}.
     Q_INVOKABLE QVariantMap servoOutputInfo(int output) const;
     /// The payload aboard now (kg): the entered payload less what has been
     /// released this flight; 0 after the target is reached.
@@ -287,7 +289,7 @@ public:
     /// A GCS that joined a flight already armed, on a copter whose current
     /// sensor does not measure, has no idea of the charge used: the FC's %
     /// reads 100 all flight and must not stand in for the GCS's count. Advice
-    /// only — nothing here holds the arm or changes what reaches the vehicle.
+    /// only: nothing here holds the arm or changes what reaches the vehicle.
     static bool chargeUnknown(bool armed, bool sensorDead, bool countKnown)
     {
         return armed && sensorDead && !countKnown;
@@ -433,7 +435,7 @@ public:
     /// live pack voltage to infer cell count (6S fallback). 0 when unknown.
     Q_INVOKABLE double batteryWh() const;
 
-    // ── Motor thrust/current datasheet (battery time estimator) ─────────
+    // Motor thrust/current datasheet (battery time estimator)
 
     /// Human-readable summary of the active table, e.g.
     /// "HobbyWing X9 24×8 @33.6V · 9 pts" or "built-in default table".
@@ -473,7 +475,6 @@ public:
     double planLongitude() const { return m_planLon; }
     void setPlanLongitude(double lon);
 
-    /// Record battery serial for cycle tracking and persist to the battery table.
     Q_INVOKABLE void setBatterySerial(const QString &serial, const QString &operatorLabel = {});
     /// Fly this flight without a registered pack. Needs the pilot's name; the
     /// waiver is written to compliance_logs. Returns false (nothing changes)
@@ -492,7 +493,7 @@ public:
                                            const QString &notes);
     Q_INVOKABLE bool updateVehicleFirmware(const QString &fingerprint, const QString &firmwareVersion);
 
-    // ── Motor table (MotorTable.h): the estimate from each motor's throttle ──
+    // Motor table (MotorTable.h): the estimate from each motor's throttle
     QString motorTableId() const { return m_motorTableId; }
     /// Links the connected copter to a motor table (empty unlinks). False with
     /// no aircraft or an unknown table.
@@ -622,7 +623,7 @@ public:
     static bool takeoffEstimateFits(const QVariantMap &estimate);
     /// Hold the mission RETURN NOW while the hover model still comes from
     /// take-off: fewer than MotorTable::kMinHoverSamples learned this flight
-    /// and inside the cap after the arm. Advice only — never an arm or flight
+    /// and inside the cap after the arm. Advice only, never an arm or flight
     /// change. One hover sample changes nothing in the estimate.
     static constexpr qint64 kHoverHoldMaxMs = 90'000;
     static bool holdMissionReturnNow(const QVariantMap &takeoffEstimate, int hoverSamples, qint64 sinceArmMs);
@@ -682,7 +683,7 @@ public:
     /// next arm resets the count.
     QPair<double, double> recordedGcsCharge() const;
 
-    // ── Terrain along the mission (TerrainClearance.h) ──
+    // Terrain along the mission (TerrainClearance.h)
     /// The mission's legs as last worked out before take-off (the mission
     /// estimate keeps them; in flight the legs not yet flown are checked).
     QVector<TerrainClearance::Leg> terrainLegs() const { return m_terrainLegs; }
@@ -806,7 +807,6 @@ private:
     int m_readings = 0;
     qint64 m_lastReadingMs = -1;
     double m_lastSigma = 1.0;           ///< The air density the last update used.
-    /// Counts one motor-output reading (TelemetryBridge::motorOutputsReceived).
     void _onMotorOutputs();
     /// The pack's internal resistance (Ω): remembered from its last flight
     /// (QSettings, per aircraft), and measured again in each flight.
@@ -982,9 +982,6 @@ private:
     /// Install a table + meta and persist it for the connected vehicle.
     void _applyThrustTable(const QVector<QPair<double, double>> &table,
                            const QString &info, const QString &warning);
-    /// Reset to the built-in default table (used on disconnect and when no
-    /// per-vehicle datasheet has been persisted).
     void _applyDefaultThrustTable();
-    /// Read vehicles.motor_thrust_table for deviceUid and install it.
     void _loadPersistedThrustTable(const QString &deviceUid);
 };

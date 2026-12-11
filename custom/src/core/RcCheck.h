@@ -1,6 +1,5 @@
 /**
- * @file RcCheck.h
- * @brief Combined RC transmitter preflight check.
+ * Combined RC transmitter preflight check.
  *
  * Aggregates the individual RC detail checks (arming switch configuration,
  * calibration, throttle minimum, trim centering and channel count) behind a

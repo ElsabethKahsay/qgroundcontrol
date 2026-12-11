@@ -1,6 +1,5 @@
 /**
- * @file PowerTypeModel.h
- * @brief Battery maths for the copter estimates: a hover/cruise current
+ * Battery maths for the copter estimates: a hover/cruise current
  *        model, the out-and-back trip to a target, the live time and
  *        distance left, and the pack's charge from its resting voltage.
  *
@@ -52,7 +51,7 @@ struct Model {
     double cruiseA(double payloadKg) const { return cruise0 + cruiseK * payloadKg; }
 };
 
-// ── The out-and-back trip to a target (before take-off) ──────────────────
+// The out-and-back trip to a target (before take-off)
 // Used by VehicleProfileManager::missionCheck() (the trip's figures; its
 // checklist item was replaced by the mission estimate, MissionAssess.h).
 
@@ -108,7 +107,7 @@ inline MissionResult checkMission(const Model &m, const Mission &x)
     return r;
 }
 
-// ── In flight ────────────────────────────────────────────────────────────
+// In flight
 
 /// Correction of the model current from the live synthetic current (already
 /// averaged over 30 s), limited to ±30 %.
@@ -160,7 +159,7 @@ inline double returnShortAh(double usableLeftAh, double remainingAh)
     return std::max(0.0, remainingAh - usableLeftAh);
 }
 
-// ── Phase and pack helpers ───────────────────────────────────────────────
+// Phase and pack helpers
 
 inline bool isHover(double groundSpeedMs) { return groundSpeedMs < kHoverMaxSpeedMs; }
 
@@ -267,7 +266,7 @@ inline double distanceM(double lat1, double lon1, double lat2, double lon2)
     return 2.0 * kEarthRadiusM * std::asin(std::min(1.0, std::sqrt(a)));
 }
 
-// ── Live estimate (Fly view) ─────────────────────────────────────────────
+// Live estimate (Fly view)
 
 /// What the Fly view knows every update.
 struct LiveInput {

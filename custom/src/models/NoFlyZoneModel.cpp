@@ -71,7 +71,7 @@ void NoFlyZoneModel::reload()
     _reloadCompliance();
 }
 
-// ── Search / sort ────────────────────────────────────────────────────────────
+// Search and sort
 
 void NoFlyZoneModel::setNameFilter(const QString &filter)
 {
@@ -143,7 +143,7 @@ void NoFlyZoneModel::_applyFilterSort()
     }
 }
 
-// ── Zone CRUD ────────────────────────────────────────────────────────────────
+// Zone CRUD
 
 int NoFlyZoneModel::createZone(const QString &name, const QString &description,
                                double lat, double lon, double radiusM,
@@ -269,7 +269,7 @@ QString NoFlyZoneModel::nameFromId(int id) const
     return QStringLiteral("#%1").arg(id);
 }
 
-// ── Manual compliance ────────────────────────────────────────────────────────
+// Manual compliance
 
 bool NoFlyZoneModel::submitCompliance(const QString &result,
                                       const QString &notes,

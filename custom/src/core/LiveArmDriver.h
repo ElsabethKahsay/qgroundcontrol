@@ -16,7 +16,7 @@ class ArmingGate;
 ///
 /// Boots the REAL app normally (runningUnitTests() == false, real
 /// PreflightPlugin::init, real QML root) inside whatever network the process
-/// runs in — the operator is expected to launch it inside a loopback-only
+/// runs in: the operator is expected to launch it inside a loopback-only
 /// namespace so no external MAVLink source can join. Once the loopback MockLink
 /// vehicle appears the driver drives the REAL production arm pathway end-to-end:
 ///
@@ -28,7 +28,7 @@ class ArmingGate;
 ///   phase B: real operator force-arm (TelemetryBridge::forceArm) opens the
 ///            gate override window, the arm goes out EXACTLY once, vehicle arms.
 ///   RTL repro: `--live-arm` also invokes TelemetryBridge::returnToLaunch
-///            in the armed state and counts MAV_CMD_DO_SET_MODE on the wire —
+///            in the armed state and counts MAV_CMD_DO_SET_MODE on the wire,
 ///            evidence-only (no pass/fail), so the same driver shows the bug
 ///            on the unpatched path (0 wires) and the fix on the patched path
 ///            (1 wire via MAV_CMD_DO_SET_MODE).
@@ -39,8 +39,8 @@ class LiveArmDriver : public QObject {
     Q_OBJECT
 
     // Depth-first search of the VISUAL (QQuickItem) tree for a named item.
-    // QML Items that get reparented — which every Loader/overlay-hosted item is
-    // — are not QObject children of their visual parent, so QObject::findChild()
+    // QML Items that get reparented, which every Loader/overlay-hosted item is
+    // are not QObject children of their visual parent, so QObject::findChild()
     // misses them even while they are live and logging their sentinels.
     static QObject* findNamedItem(QQuickItem* item, const QString& objectName);
 

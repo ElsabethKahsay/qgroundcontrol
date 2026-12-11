@@ -1,6 +1,5 @@
 /**
- * @file ChecklistEngine.h
- * @brief Signal-driven engine that evaluates checklist items by binding to TelemetryBridge properties.
+ * Signal-driven engine that evaluates checklist items by binding to TelemetryBridge properties.
  *
  * Connects to TelemetryBridge property change signals and re-evaluates only the
  * checklist items that depend on the changed property. Each ChecklistItemData has
@@ -64,11 +63,8 @@ private slots:
     void _onTelemetryPropertyChanged();
 
 private:
-    /// Disconnect old signal connections and rebuild from current model bindings.
     void _rebuildBindings();
-    /// Evaluate a single checklist item by reading its bound telemetry property.
     void _evaluateItem(int row);
-    /// Read a double property from the TelemetryBridge (NaN if unavailable).
     double _readBridgeProperty(const QString &prop) const;
     /// Convert a property name to its Qt signal name (e.g. "batteryVoltage" → "batteryVoltageChanged").
     static QString _signalNameForProperty(const QString &prop);

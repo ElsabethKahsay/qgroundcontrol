@@ -23,7 +23,7 @@ namespace ParameterWatchlist {
 inline const QVector<ParameterDef> &all()
 {
     static const QVector<ParameterDef> params = {
-        // ── Power ──
+        // Power
         {"BAT1_A_PER_V",    "POW", "Current per volt scalar",         0.0f,   100.0f,  17.0f},
         {"BAT1_V_DIV",      "POW", "Voltage divider",                 0.0f,   100.0f,  10.0f},
         {"BATT_MONITOR",    "POW", "Battery monitor enable",          0.0f,   1.0f,    1.0f},
@@ -34,7 +34,7 @@ inline const QVector<ParameterDef> &all()
         {"BATT_CRT_VOLT",   "POW", "Battery critical voltage (V)",     0.0f,   100.0f,  0.0f},
         {"BATT_LOW_TIMER",  "POW", "Low-voltage hold before failsafe (s)", 0.0f, 120.0f, 10.0f},
 
-        // ── Navigation & Sensors ──
+        // Navigation & Sensors
         {"GPS_GNSSMODE",    "NAV", "GPS GNSS mode",                   0.0f,   6.0f,    0.0f},
         {"GPS_HDOP_GOOD",   "NAV", "GPS HDOP threshold",             0.5f,   5.0f,    2.0f},
         {"AHRS_GPS_MINSATS","NAV", "Satellites needed to use the GPS", 0.0f,  32.0f,   6.0f},
@@ -60,7 +60,7 @@ inline const QVector<ParameterDef> &all()
         {"AHRS_TRIM_X",     "NAV", "Level calibration pitch trim",   -1.0f,   1.0f,    0.0f},
         {"AHRS_TRIM_Y",     "NAV", "Level calibration roll trim",    -1.0f,   1.0f,    0.0f},
 
-        // ── Communication ──
+        // Communication
         {"RC_CHAN_CNT",     "COM", "RC channel count",                0.0f,   32.0f,   8.0f},
         {"RC_MAP_THROTTLE", "COM", "RC throttle channel map",         0.0f,   16.0f,   3.0f},
         {"RC_MAP_MODE_SW",  "COM", "RC mode switch channel",          0.0f,   16.0f,   5.0f},
@@ -69,7 +69,7 @@ inline const QVector<ParameterDef> &all()
         {"FLTMODE_CH",      "COM", "Flight mode channel",             0.0f,   16.0f,   5.0f},
         {"RC3_MIN",         "COM", "RC channel 3 minimum PWM",        800.0f, 2200.0f, 1000.0f},
 
-        // ── Safety & Mission ──
+        // Safety & Mission
         {"FENCE_ENABLE",    "SAF", "Geofence enable",                 0.0f,   1.0f,    0.0f},
         {"FENCE_TYPE",      "SAF", "Geofence type",                   0.0f,   3.0f,    1.0f},
         {"FENCE_ACTION",    "SAF", "Geofence breach action",          0.0f,   4.0f,    1.0f},
@@ -83,7 +83,7 @@ inline const QVector<ParameterDef> &all()
         {"RTL_ALT",         "SAF", "RTL altitude (m)",                0.0f,   10000.0f, 30.0f},
         {"RTL_ALT_TYPE",    "SAF", "RTL altitude type",               0.0f,   2.0f,    0.0f},
 
-        // ── Mission timing (waypoint times and the motor-table cruise speed) ──
+        // Mission timing (waypoint times and the motor-table cruise speed)
         // ArduPilot 4.7 names in metres and m/s, then the older names in cm
         // and cm/s; MissionWalk::Settings reads whichever the copter has.
         {"WP_SPD",          "NAV", "Mission horizontal speed (m/s)",  0.0f,   50.0f,   10.0f},
@@ -115,7 +115,7 @@ inline const QVector<ParameterDef> &all()
         {"BAT_CRIT_THR",    "SAF", "Battery critical threshold (%)",  0.0f,   100.0f,  10.0f},
         {"BAT_EMERGEN_THR", "SAF", "Battery emergency threshold (%)", 0.0f,   100.0f,  5.0f},
 
-        // ── Failsafe Actions ──
+        // Failsafe Actions
         {"BATT_FS_LOW_ACT", "SAF", "Battery low failsafe action",     0.0f,   3.0f,    1.0f},
         {"FS_BATT_ENABLE",  "SAF", "Battery failsafe enable",         0.0f,   1.0f,    0.0f},
         {"FS_THR_ENABLE",   "SAF", "Throttle failsafe enable",        0.0f,   2.0f,    0.0f},
@@ -145,7 +145,7 @@ inline const QVector<ParameterDef> &all()
         {"FS_EKF_ACTION",   "SAF", "EKF failsafe action",             0.0f,   3.0f,    0.0f},
         {"FS_EKF_THRESH",   "SAF", "EKF failsafe threshold",          0.0f,   100.0f,  0.8f},
 
-        // ── Arming / Airframe ──
+        // Arming and Airframe
         {"ARMING_CHECK",    "ARM", "Arming check bitmask",            0.0f,   1.0f,    1.0f},
         {"COM_ARM_ENABLE",  "ARM", "Arm enable",                      0.0f,   1.0f,    1.0f},
         {"COM_ARM_VIBE",    "ARM", "Vibration arming threshold (m/s^2)", 0.0f, 100.0f,  30.0f},
@@ -158,7 +158,7 @@ inline const QVector<ParameterDef> &all()
         {"FRAME_CLASS",     "ARM", "Frame class (quad=1, hex=2, ...)",0.0f,   10.0f,   0.0f},
         {"FRAME_TYPE",      "ARM", "Frame type (plus=1, x=2, ...)",   0.0f,   10.0f,   1.0f},
 
-        // ── Motors (the motor-table flight-time estimate) ──
+        // Motors (the motor-table flight-time estimate)
         // ESC range that turns each motor output into throttle, the settings
         // that turn the learned hover throttle into motor output, and which
         // output drives which motor.

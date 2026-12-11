@@ -57,7 +57,7 @@
 
 Q_LOGGING_CATEGORY(preflightLog, "qgc.custom.preflight")
 
-// --- QML list property accessors ---
+// QML list property accessors
 // These static functions allow QML to iterate over checks via QQmlListProperty<AbstractCheck>.
 
 QQmlListProperty<AbstractCheck> PreflightManager::qmlChecks() {
@@ -490,7 +490,7 @@ void PreflightManager::evaluateAll() {
 //   - Otherwise → ChecklistInProgress (or retreat from ArmingAllowed if checks degrade)
 void PreflightManager::attemptStateTransition() {
   // Once the autopilot confirms the vehicle is armed, check-result transitions
-  // no longer drive the FSM — leaving Armed is owned by markDisarmed(). Without
+  // no longer drive the FSM, leaving Armed is owned by markDisarmed(). Without
   // this guard the periodic tick's else-branch (state >= ArmingAllowed) would
   // retreat an airborne vehicle back to ChecklistInProgress.
   if (m_stateMachine.state() == PreflightStateMachine::Armed)
@@ -598,7 +598,7 @@ void PreflightManager::activatePostFlightChecks() {
     } else {
       // Pre-flight items are not applicable now. Set the status directly
       // (overrideStatus refuses Auto checks, and PreflightManager is a friend
-      // of AbstractCheck) so the periodic tick cannot revive them — tick()
+      // of AbstractCheck) so the periodic tick cannot revive them, tick()
       // skips non-post-flight checks while m_postFlightMode is set.
       check->setStatus(CheckStatus::Skipped, QStringLiteral("Post-flight checklist"));
     }
@@ -656,7 +656,7 @@ QString staleStreamReason(const TelemetryBridge *bridge, const AbstractCheck *ch
 void PreflightManager::tick() {
   Vehicle *vehicle = m_telemetry ? m_telemetry->vehicle() : nullptr;
 
-  // ── SYS-001: Parameter loading state machine ──
+  // SYS-001: Parameter loading state machine
     if (vehicle && vehicle->parameterManager()) {
         ParameterManager *pm = vehicle->parameterManager();
         int compId = vehicle->defaultComponentId();
@@ -681,7 +681,7 @@ void PreflightManager::tick() {
         m_stateMachine.transitionTo(PreflightStateMachine::ChecklistInProgress);
       }
     } else {
-      // Parameters not yet ready — still in Connecting/ParamLoading
+      // Parameters not yet ready: still in Connecting/ParamLoading
       if (m_telemetry->heartbeatReceived() &&
           m_stateMachine.state() == PreflightStateMachine::Disconnected) {
         m_stateMachine.transitionTo(PreflightStateMachine::Connecting);
@@ -692,7 +692,7 @@ void PreflightManager::tick() {
     m_stateMachine.transitionTo(PreflightStateMachine::Connecting);
   }
 
-  // ── SYS-002: Autopilot type propagation to param manager ──
+  // SYS-002: Autopilot type propagation to param manager
   if (m_autopilotDetector.isDetected() &&
       m_paramManager.autopilotType() == UavParameterManager::Generic) {
     if (m_autopilotDetector.autopilot() == AutopilotInfoDetector::PX4)
@@ -702,7 +702,7 @@ void PreflightManager::tick() {
       m_paramManager.setAutopilotType(UavParameterManager::ArduPilot);
   }
 
-  // ── Evaluate checks that need reevaluation ──
+  // Evaluate checks that need reevaluation
   for (auto *check : m_checks) {
     // In post-flight mode only the post-flight items are live; everything else
     // was set Skipped by activatePostFlightChecks() and must stay that way.
@@ -731,7 +731,7 @@ void PreflightManager::tick() {
     }
   }
 
-  // ── Debug: log non-passed check summary ──
+  // Debug: log non-passed check summary
   if (preflightLog().isDebugEnabled()) {
     int pendingCount = 0, failedCount = 0, warnCount = 0, skipCount = 0, passCount = 0;
     for (auto *check : m_checks) {
@@ -768,16 +768,16 @@ void PreflightManager::tick() {
     }
   }
 
-  // ── State machine: check-result transitions (single authoritative path) ──
+  // State machine: check-result transitions (single authoritative path)
   attemptStateTransition();
 
   // Staleness is now decided per telemetry stream before each evaluation
-  // (staleStreamReason above). The old rule — "status unchanged for
-  // m_stalenessThresholdMs" — measured the time since a status CHANGE, not the
+  // (staleStreamReason above). The old rule, "status unchanged for
+  // m_stalenessThresholdMs": measured the time since a status CHANGE, not the
   // time since data arrived, and flipped every passed check to Stale on a
   // ~15 s cycle.
 
-  // Only emit progressChanged — this triggers dataChanged() in the model,
+  // Only emit progressChanged: this triggers dataChanged() in the model,
   // which updates bindings without destroying delegates.
   // Do NOT emit modelChanged() here; that triggers rebuild() which does
   // beginResetModel/endResetModel and destroys all QML delegates every tick.
@@ -894,7 +894,7 @@ bool PreflightManager::updateCriticalChecks(const QString &kindString) {
 // Checks are organized by tier/priority and category, then sorted by category
 // for deterministic display order. Duplicate IDs are removed as a safety measure.
 void PreflightManager::createPhase1Checks() {
-  // ── New SRS coverage additions ──
+  // New SRS coverage additions
   m_checks.append(new MavlinkProtocolCheck(m_telemetry, this));
 
   // Airspace: planned route vs no-fly zones.  The zone model and mission
@@ -913,26 +913,26 @@ void PreflightManager::createPhase1Checks() {
   m_checks.append(new RtlAltParamCheck(m_telemetry, 10.0, 122.0, this));
   m_checks.append(new HomePositionCheck(m_telemetry, 0.005, this));
 
-  // Tier 1 — Navigation
+  // Tier 1: Navigation
   m_checks.append(new GpsFixCheck(m_telemetry, this));
 
   // VehicleProfileManager singleton exists (it needs the profile manager).
 
-  // Tier 1 — Communication
+  // Tier 1: Communication
   m_checks.append(new TelemetryDropRateCheck(m_telemetry, 10, 5, this));
   m_checks.append(new RcCheck(m_telemetry, this));
 
-  // Tier 2 — rc communication
+  // Tier 2: rc communication
   m_checks.append(new RcModeSwitchCheck(m_telemetry, this));
   m_checks.append(new RcFailsafeCheck(m_telemetry, 50, this));
 
-  // Tier 3 — Warning / non-blocking auto-checks/ side bar info
+  // Tier 3: Warning / non-blocking auto-checks/ side bar info
   m_checks.append(new MotorCountCheck(m_telemetry, this));
 
   // Manual check (operator must confirm)
   m_checks.append(new MotorSpinCheck(m_telemetry, this));
 
-  // Tier 4 — Enhancement / Niche checks
+  // Tier 4: Enhancement / Niche checks
   m_checks.append(new BaroHealthCheck(m_telemetry, this));
   // Fixed-wing: airspeed sensor configured (ARSPD_TYPE) but not found.
   m_checks.append(new AirspeedSensorCheck(m_telemetry, this));
@@ -940,7 +940,7 @@ void PreflightManager::createPhase1Checks() {
   m_checks.append(new GcsLinkDropsCheck(this));
   m_checks.append(new RcRssiCheck(m_telemetry, 50, 50, this));
 
-  // Tier 5 — Failsafe / Safety checks
+  // Tier 5: Failsafe / Safety checks
   m_checks.append(new BatteryFailsafeCheck(m_telemetry, this));
   m_checks.append(new BatteryFailsafeParamCheck(m_telemetry, this));
   m_checks.append(new EkfFailsafeCheck(m_telemetry, this));
@@ -951,7 +951,7 @@ void PreflightManager::createPhase1Checks() {
   m_checks.append(new EscResponsivenessCheck(m_telemetry, 800, 2200, this));
   m_checks.append(new RadioFailsafeCheck(m_telemetry, this));
 
-  // Tier 6 — Environmental / Weather
+  // Tier 6: Environmental / Weather
   // These are informational only: shown to the operator but excluded from the
   // checklist count/progress (they never gate arming either, being non-mandatory).
   auto *ambientTemp = new AmbientTemperatureCheck(m_telemetry, 50.0, -10.0, this);
@@ -967,7 +967,7 @@ void PreflightManager::createPhase1Checks() {
   tafDeterioration->setIsInformational(true);
   m_checks.append(tafDeterioration);
 
-  // Airframe — combined weight/balance + visual inspection (antenna placement
+  // Airframe: combined weight/balance + visual inspection (antenna placement
   // folded in here too).
   m_checks.append(new ManualConfirmCheck(
       QStringLiteral("airframe.visual_inspection"),

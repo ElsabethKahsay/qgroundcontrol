@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (c) 2026 UAV Preflight Contributors
-// File: src/HardwareTestProfile.cpp
-// Description: Hardware test profile validation and JSON template loading.
+// Hardware test profile validation and JSON template loading.
 
 #include "HardwareTestProfile.h"
 

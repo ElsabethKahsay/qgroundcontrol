@@ -1,6 +1,5 @@
 /**
- * @file PowerModel.h
- * @brief Pre-flight flight time and range from this aircraft's own recorded flights.
+ * Pre-flight flight time and range from this aircraft's own recorded flights.
  *
  * The energy left comes from the pack the operator selected. How fast the
  * aircraft burns it is learned from its own past flights; until there are

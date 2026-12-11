@@ -97,7 +97,7 @@ QHash<int, QByteArray> PreflightChecklistModel::roleNames() const
     };
 }
 
-/// Count checks with failed (2) or warning (4) status — used for the critical-failures badge.
+/// Count checks with failed (2) or warning (4) status, used for the critical-failures badge.
 int PreflightChecklistModel::criticalCount() const
 {
     int n = 0;

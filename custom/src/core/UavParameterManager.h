@@ -1,6 +1,5 @@
 /**
- * @file UavParameterManager.h
- * @brief Tracks parameter loading progress for the preflight checklist.
+ * Tracks parameter loading progress for the preflight checklist.
  *
  * Given a "watchlist" of parameter names, monitors which have been received
  * from the vehicle and transitions through Loading -> Ready (all received) or

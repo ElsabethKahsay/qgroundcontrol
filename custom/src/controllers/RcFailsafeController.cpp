@@ -1,6 +1,5 @@
 /**
- * @file RcFailsafeController.cpp
- * @brief GCS failsafe: the vehicle side of RcFailsafe::Flow.
+ * GCS failsafe: the vehicle side of RcFailsafe::Flow.
  */
 
 #include "RcFailsafeController.h"
@@ -89,7 +88,6 @@ double RcFailsafeController::param(const QString &name, double fallback) const
     return f ? f->rawValue().toDouble() : fallback;
 }
 
-// ---------------------------------------------------------------------------
 // Sampling
 
 void RcFailsafeController::sample()
@@ -254,7 +252,6 @@ void RcFailsafeController::apply(const QList<RcFailsafe::Command> &cmds)
     }
 }
 
-// ---------------------------------------------------------------------------
 // The remote, as seen in RC_CHANNELS
 
 double RcFailsafeController::remoteThrottle() const
@@ -341,7 +338,6 @@ QStringList RcFailsafeController::reversed() const
     return out;
 }
 
-// ---------------------------------------------------------------------------
 // The GCS pad
 
 void RcFailsafeController::setStrength(double s)
@@ -438,7 +434,6 @@ void RcFailsafeController::clearSteps()
         st = Step();
 }
 
-// ---------------------------------------------------------------------------
 // Sending
 
 void RcFailsafeController::sendControls()
@@ -584,7 +579,6 @@ void RcFailsafeController::updateRcRate()
     qCInfo(rcFailsafeLog) << "RC_CHANNELS rate" << (want ? QStringLiteral("%1 Hz").arg(kRcFastHz) : QStringLiteral("default"));
 }
 
-// ---------------------------------------------------------------------------
 // QML-facing state
 
 QString RcFailsafeController::state() const
@@ -683,7 +677,6 @@ void RcFailsafeController::setLandPicking(bool picking)
     emit changed();
 }
 
-// ---------------------------------------------------------------------------
 // The pilot's choices. Each runs the flow and applies what it returns.
 
 void RcFailsafeController::letFailsafeContinue()  { apply(m_flow.letFailsafeContinue()); emit changed(); }
@@ -707,7 +700,6 @@ void RcFailsafeController::landAt(double lat, double lon)
     emit changed();
 }
 
-// ---------------------------------------------------------------------------
 // Tests
 
 void RcFailsafeController::feedForTest(const RcFailsafe::Inputs &in)

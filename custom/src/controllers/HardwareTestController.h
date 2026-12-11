@@ -1,20 +1,13 @@
-/**
- * @file HardwareTestController.h
- * @brief QML-exposed controller for preflight motor and servo hardware tests.
- *
- * Manages two testing paths:
- *   1. Individual motor tests — all vehicles use MAV_CMD_DO_MOTOR_TEST.  For
- *      multirotors the MAVLink motor instance equals the board output; for
- *      fixed-wing the output channel is auto-detected from the SERVOn_FUNCTION
- *      parameters (Throttle/Motor) so the correct output is spun without
- *      requiring RC input.
- *   2. Profile-based servo sweep tests — a sequence of DO_SET_SERVO commands
- *      driven by a HardwareTestProfile loaded from a JSON template.
- *
- * After each motor test the controller runs a configurable cooldown period
- * (kCooldownMs) before the motor is marked available again.  Feedback from
- * SERVO_OUTPUT_RAW is compared against the expected PWM to determine pass/fail.
- */
+// Bench motor and servo tests for the preflight pages.
+//
+// A motor test is a MAV_CMD_DO_MOTOR_TEST; the result is judged from SERVO_OUTPUT_RAW
+// (within kPwmTolerance) once the test window ends, then the motor cools down for
+// kCooldownMs before it can spin again. On fixed wing the throttle output is found from
+// the SERVOx_FUNCTION params. Motor count comes from FRAME_CLASS on ArduPilot and
+// CA_AIRFRAME / CA_ROTOR_CNT on PX4, falling back to the HEARTBEAT type.
+//
+// The RC override hold sends neutral roll/pitch/yaw at 10 Hz and leaves throttle alone.
+// Forced arming goes through the ArmingGate / TelemetryBridge, never straight to the vehicle.
 
 #pragma once
 
@@ -32,8 +25,7 @@
 class Vehicle;
 
 /**
- * @class HardwareTestController
- * @brief Exposes motor/servo preflight testing to QML.
+ * Exposes motor/servo preflight testing to QML.
  *
  * Properties drive the test UI (motor states, active motor, cooldown timer,
  * PWM values, vehicle labels).  Invokable methods let QML start/stop tests,
@@ -77,7 +69,7 @@ public:
     static constexpr int kResultGraceMs = 1500;    /// Extra ms after test duration before evaluating SERVO_OUTPUT_RAW
     static constexpr int kFwMinPwmUs    = 1000;    /// Fixed-wing throttle output PWM floor
     static constexpr int kFwMaxPwmUs    = 1800;    /// Fixed-wing throttle output PWM ceiling for spin tests
-    static constexpr int kFwDefaultPwmUs = 1500;   /// Default fixed-wing test PWM — SERVO3 ≈1500 µs, well above ESC start threshold
+    static constexpr int kFwDefaultPwmUs = 1500;   /// Default fixed-wing test PWM: SERVO3 ≈1500 µs, well above ESC start threshold
     static constexpr int kMultiMaxPwmUs = 1300;    /// Multirotor motor test ceiling
 
     /// The motor test PWM ceilings, for the panel's sliders.
@@ -95,7 +87,6 @@ public:
     bool isVtol() const { return _vtolMode; }
     int hoverMotorCount() const { return _hoverMotorCount; }
 
-    /// True when a motor is in its post-test cooldown window.
     bool isCooldownActive() const { return _cooldownIndex >= 0; }
 
     /// Milliseconds remaining in the current cooldown (250 ms tick granularity).
@@ -118,7 +109,7 @@ public:
 
     QVariantList motorPwmValues() const;
 
-    // ── Per-motor accessors ─────────────────────────────────────────────
+    // Per-motor accessors
 
     /// Human-readable position label for the given motor (1-based index).
     Q_INVOKABLE QString motorPosition(int motorIndex) const;
@@ -154,14 +145,13 @@ public:
     /// arm sends unless the gate allows it or an override is active).
     void setArmingGate(QObject *gate);
 
-    /// Register the TelemetryBridge used as the single force-arm funnel.
     void setTelemetryBridge(class TelemetryBridge *bridge);
 
     /// Determine motor count from vehicle parameters (PX4 CA_AIRFRAME / ArduPilot FRAME_CLASS)
     /// or fall back to HEARTBEAT type.  Also detects VTOL mode.
     void resolveMotorCount();
 
-    // ── Individual motor test (QML-invokable) ───────────────────────────
+    // Individual motor test (QML-invokable)
 
     /// Start a test on the given motor (1-based).  All vehicles send
     /// MAV_CMD_DO_MOTOR_TEST; fixed-wing spins the auto-detected output channel.
@@ -182,10 +172,9 @@ public:
     Q_INVOKABLE void disarmVehicle();
 
 
-    /// Reset all motors to Idle and clear all feedback/cooldown data.
     Q_INVOKABLE void resetAll();
 
-    // ── Legacy profile/servo sweep API ──────────────────────────────────
+    // Legacy profile/servo sweep API
 
     /// Run a built-in servo sweep across servos 1–4 (1200 → 1500 → 1800 → 1500 → 1200 µs).
     Q_INVOKABLE void runServoSweep();
@@ -232,7 +221,6 @@ signals:
     void lastErrorMessageChanged();
     void stepProgressChanged();
 
-    /// Emitted when a servo sweep / profile sequence finishes, with the aggregate result.
     void servoSweepFinished(bool passed, const QString &message);
 
 private slots:
@@ -294,7 +282,6 @@ public:
     static int motorCountFromCaAirframe(int caAirframe);
 
 private:
-    /// Writes a test result row (motor, throttle, PWM, delta, result) to the database and logs it.
     void _logTestResult(int motorIndex, int throttlePct, int durationSec,
                         int expectedPwm, int actualPwm, int pwmDelta,
                         const QString &result);
@@ -305,7 +292,6 @@ private:
     /// Enables or disables SERVO_OUTPUT_RAW streaming at 10 Hz for feedback collection.
     void _setServoStreaming(bool enable);
 
-    /// Initializes all profile-sequence state and emits isRunningChanged().
     void _startTest();
 
     /// Marks the sequence complete, sets final state, and emits all completion signals.
@@ -329,7 +315,7 @@ private:
     /// Returns a position string (e.g. "Front Right") for a motor given its index and total count.
     static QString _positionForMotor(int motorIndex, int totalCount);
 
-    // ── Fixed-wing motor test helpers ───────────────────────────────────
+    // Fixed-wing motor test helpers
 
     /// Returns the RC channel used for throttle (from RCMAP_THROTTLE param, default 3).
     /// Used only as a fallback when no SERVOn_FUNCTION mapping is found.
@@ -396,7 +382,7 @@ private:
     QVector<int> _motorPwmValues;     /// Per-motor raw PWM µs for the motor tests (see setMotorPwm)
     int _durationSec = kDefaultDurationSec; /// Shared test duration used by copter path and profiles
 
-    // ── Feedback and cooldown state ─────────────────────────────────────
+    // Feedback and cooldown state
 
     uint16_t _feedbackPwm[kServoCount] = {};      /// Latest SERVO_OUTPUT_RAW values per channel
     uint16_t _peakFeedbackPwm[kServoCount] = {};   /// Highest PWM observed during the active test window
@@ -420,7 +406,7 @@ private:
 
     bool _firstTestDone = false;  /// Latched true after the first test completes (UI transitions)
 
-    // ── Legacy profile-based testing members ────────────────────────────
+    // Legacy profile-based testing members
 
     bool _running = false;        /// True while a profile/sweep sequence is executing
     bool _allPassed = false;      /// Aggregate result of all completed steps in the sequence
@@ -433,7 +419,7 @@ private:
     QTimer _stepTimer;            /// Single-shot timer between profile steps
     QVector<TestStep> _profileSteps; /// The loaded sequence of test steps
 
-    // ── Fixed-wing motor test state ─────────────────────────────────────
+    // Fixed-wing motor test state
 
     /// Cached fixed-wing motor output channel (1-based), -1 until detected by
     /// _fwDetectMotorChannel() so params aren't re-scanned on every access.
@@ -456,7 +442,7 @@ private:
     /// (ArduPilot drops the override after RC_OVERRIDE_TIME without refresh).
     QTimer _fwOverrideTimer;
 
-    // ── RC override hold (MANUAL-mode bench testing) ────────────────────
+    // RC override hold (MANUAL-mode bench testing)
 
     /// Streams a neutral-hold RC_CHANNELS_OVERRIDE while _rcOverrideActive.
     QTimer _rcOverrideTimer;

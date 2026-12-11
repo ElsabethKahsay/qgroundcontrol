@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (c) 2026 UAV Preflight Contributors
-// File: src/TemplateManager.cpp
-// Description: Implementation of TemplateManager.
+// Implementation of TemplateManager.
 
 #include "TemplateManager.h"
 
@@ -13,9 +12,8 @@
 #include "DatabaseManager.h"
 
 /**
- * @brief Get the singleton instance of TemplateManager
- * @return Reference to the singleton instance
- * 
+ * Get the singleton instance of TemplateManager
+ *
  * Uses Meyers' singleton pattern for thread-safe lazy initialization.
  */
 TemplateManager &TemplateManager::instance()
@@ -24,29 +22,18 @@ TemplateManager &TemplateManager::instance()
     return instance;
 }
 
-/**
- * @brief Constructor for TemplateManager
- * @param parent Parent QObject
- */
 TemplateManager::TemplateManager(QObject *parent) : QObject(parent)
 {
 }
 
-/**
- * @brief Destructor for TemplateManager
- */
 TemplateManager::~TemplateManager()
 {
 }
 
 /**
- * @brief Save a checklist template to the database
- * @param templateId Unique template identifier
- * @param vehicleType Vehicle type (Quad, FixedWing, VTOL)
- * @param templateName Human-readable template name
- * @param items List of checklist items as QVariantList
- * @return true if save successful, false on error
- * 
+ * Save a checklist template to the database
+ * Returns true if save successful, false on error
+ *
  * Converts the QVariantList to JSON and stores it in the database
  * via DatabaseManager.
  */
@@ -73,10 +60,9 @@ bool TemplateManager::saveTemplate(const QString &templateId, const QString &veh
 }
 
 /**
- * @brief Load a checklist template from the database
- * @param templateId Unique template identifier
- * @return List of checklist items as QVariantList, or empty list if not found
- * 
+ * Load a checklist template from the database
+ * Returns list of checklist items as QVariantList, or empty list if not found
+ *
  * Loads JSON from the database via DatabaseManager and converts
  * it to QVariantList for QML consumption.
  */

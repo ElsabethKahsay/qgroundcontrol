@@ -12,7 +12,7 @@ class TelemetryBridge;
 class MotorSpinCheck : public AbstractCheck {
     Q_OBJECT
 public:
-    /// @param timeoutOverrideMs   Explicit Pending timeout for tests; -1 (default)
+    /// timeoutOverrideMs: Explicit Pending timeout for tests; -1 (default)
     ///                            resolves the configurable motorspin_timeout_ms.
     MotorSpinCheck(TelemetryBridge *telemetry, QObject *parent = nullptr, int timeoutOverrideMs = -1);
     void evaluate() override;

@@ -145,10 +145,8 @@ PreflightPlugin *PreflightPlugin::instance()
     return _preflightPluginInstance();
 }
 
-// ---------------------------------------------------------------------------
-// init() — Called once after plugin construction. Sets up fonts, creates all
+// init() is called once after plugin construction. Sets up fonts, creates all
 // managers, wires signals, and connects to any already-active vehicle.
-// ---------------------------------------------------------------------------
 void PreflightPlugin::init()
 {
     if (_initialized)
@@ -169,7 +167,7 @@ void PreflightPlugin::init()
         }
     }
 
-    // --- Create core managers ---
+    // Create core managers
     // PreflightManager owns the check definitions; the checklist model wraps them for QML.
     _preflightManager = new PreflightManager(1, this);
     _checklistModel = new PreflightChecklistModel(this);
@@ -192,7 +190,7 @@ void PreflightPlugin::init()
     _checklistEngine->setModel(_checklistItemModel);
     _checklistEngine->setTelemetryBridge(_telemetryBridge);
 
-    // OperatorManager is QML_SINGLETON — instantiation registers it
+    // OperatorManager is QML_SINGLETON: instantiation registers it
     new OperatorManager(this);
     new FlightSession(this);
     auto *telemetryLogger = new TelemetryEventLogger(this);
@@ -269,7 +267,7 @@ void PreflightPlugin::init()
     _vehicleListModel = new VehicleListModel(this);
 
     // The zone-compliance check was registered during PreflightManager
-    // construction (before the model existed) — wire it up now.
+    // construction (before the model existed), wire it up now.
     _wireZoneComplianceCheck();
 
     _powerModel = new PowerModel(this);
@@ -445,7 +443,7 @@ void PreflightPlugin::init()
         shownReserve = onReserve;
     });
 
-    // --- Vehicle registry signals ---
+    // Vehicle registry signals
     // knownVehicleConnected: a previously-seen vehicle reconnected; load its saved config.
     auto *registry = VehicleRegistry::instance();
     connect(registry, &VehicleRegistry::knownVehicleConnected,
@@ -539,7 +537,7 @@ void PreflightPlugin::init()
             if (FlightSession::instance())
                 FlightSession::instance()->clearTargetLocation(started);
             // Vehicle flight time and count are accumulated here, once for
-            // every real flight — including RC arms with no Flight form.
+            // every real flight: including RC arms with no Flight form.
             // FlightSession::closeSession() deliberately does not do it: that
             // would double-count a form flight whose row the recorder adopts.
             DatabaseManager::instance().incrementVehicleFlightTime(
@@ -616,11 +614,9 @@ void PreflightPlugin::init()
     _initialized = true;
 }
 
-// ---------------------------------------------------------------------------
-// createQmlApplicationEngine() — Builds the QML engine and registers all
+// Builds the QML engine and registers all
 // custom context properties and singleton types that QML views bind to.
 // This is the bridge between C++ managers and QML UI.
-// ---------------------------------------------------------------------------
 QQmlApplicationEngine *PreflightPlugin::createQmlApplicationEngine(QObject *parent)
 {
     QQmlApplicationEngine *qmlEngine = QGCCorePlugin::createQmlApplicationEngine(parent);
@@ -628,7 +624,7 @@ QQmlApplicationEngine *PreflightPlugin::createQmlApplicationEngine(QObject *pare
     // Add import path for custom QML components (CPTS = custom preflight tools)
     qmlEngine->addImportPath(QStringLiteral("qrc:/qml/cpts"));
 
-    // Register QML singletons — these are global objects accessible from any QML file
+    // Register QML singletons: these are global objects accessible from any QML file
     // under the com.uav.preflight module namespace.
     qmlRegisterSingletonType(QUrl(QStringLiteral("qrc:/qml/singletons/Colors.qml")), "com.uav.preflight", 1, 0, "Colors");
     qmlRegisterSingletonType(QUrl(QStringLiteral("qrc:/qml/singletons/Config.qml")), "com.uav.preflight", 1, 0, "Config");
@@ -652,7 +648,7 @@ QQmlApplicationEngine *PreflightPlugin::createQmlApplicationEngine(QObject *pare
     qmlRegisterSingletonInstance("com.uav.preflight", 1, 0, "FlightSession", FlightSession::instance());
     qmlRegisterSingletonInstance("com.uav.preflight", 1, 0, "OperatorManager", OperatorManager::instance());
 
-    // Expose C++ objects as QML context properties — available globally in QML
+    // Expose C++ objects as QML context properties, available globally in QML
     // without needing an import. Each lets QML bind directly to the manager's
     // properties and invoke its methods.
     if (_weatherProvider) {
@@ -727,12 +723,10 @@ QQmlApplicationEngine *PreflightPlugin::createQmlApplicationEngine(QObject *pare
     return qmlEngine;
 }
 
-// ---------------------------------------------------------------------------
-// createRootWindow() — Loads the main window QML, then resolves the Plan
+// Loads the main window QML, then resolves the Plan
 // View's MissionController so the zone-compliance check can read the planned
 // route.  MainWindow.qml instantiates PlanView (with its PlanMasterController)
 // eagerly but hidden, so the controller exists by the time the load completes.
-// ---------------------------------------------------------------------------
 void PreflightPlugin::createRootWindow(QQmlApplicationEngine *qmlEngine)
 {
     QGCCorePlugin::createRootWindow(qmlEngine);
@@ -747,7 +741,7 @@ void PreflightPlugin::_resolvePlanMissionController(QQmlApplicationEngine *qmlEn
         found.append(root->findChildren<PlanMasterController *>());
     }
 
-    // Prefer the Plan View's controller (flyView == false) — that is the
+    // Prefer the Plan View's controller (flyView == false), that is the
     // mission the operator edits.  Fall back to the Fly View's copy.
     PlanMasterController *planController = nullptr;
     PlanMasterController *flyController = nullptr;
@@ -794,11 +788,9 @@ void PreflightPlugin::_wireZoneComplianceCheck()
             zoneCheck, &ZoneComplianceCheck::evaluate);
 }
 
-// ---------------------------------------------------------------------------
-// _populateChecklistModel() — Converts PreflightManager's AbstractCheck list
+// Converts PreflightManager's AbstractCheck list
 // into a flat JSON array and loads it into ChecklistItemModel. This gives
 // ChecklistEngine the items it needs to evaluate against telemetry data.
-// ---------------------------------------------------------------------------
 void PreflightPlugin::_populateChecklistModel()
 {
     if (!_checklistItemModel || !_preflightManager)
@@ -818,11 +810,9 @@ void PreflightPlugin::_populateChecklistModel()
     _checklistItemModel->loadFromJson(items);
 }
 
-// ---------------------------------------------------------------------------
-// _onActiveVehicleChanged() — Called when the user switches between vehicles
+// Called when the user switches between vehicles
 // (or connects/disconnects). Sets up telemetry and checks for the new vehicle,
 // or tears everything down if no vehicle is active.
-// ---------------------------------------------------------------------------
 void PreflightPlugin::_onActiveVehicleChanged(Vehicle *vehicle)
 {
     qCDebug(preflightPluginLog) << "PreflightPlugin: Active vehicle changed"
@@ -904,11 +894,9 @@ void PreflightPlugin::_onActiveVehicleChanged(Vehicle *vehicle)
     }
 }
 
-// ---------------------------------------------------------------------------
-// _onKnownVehicleConnected() — A previously-configured vehicle reconnected.
+// A previously-configured vehicle reconnected.
 // Loads its saved per-vehicle check configuration from the database and
 // applies it to override default check thresholds.
-// ---------------------------------------------------------------------------
 void PreflightPlugin::_onKnownVehicleConnected(int vehicleId)
 {
     Q_UNUSED(vehicleId)
@@ -1025,13 +1013,11 @@ void PreflightPlugin::_openConnectionSession()
     }
 }
 
-// ---------------------------------------------------------------------------
-// _onGateOpened() — ArmStateTracker saw the vehicle ARM (HEARTBEAT), whoever
+// ArmStateTracker saw the vehicle ARM (HEARTBEAT), whoever
 // armed it. Builds the FlightStart (pack, operator, arm source, session mode,
 // bench flag, weather) and hands it to SessionRecorder, which opens the
 // flight row. Also called from _openConnectionSession() to join a flight
 // that was already armed; s_joiningArmedFlight tells the two apart.
-// ---------------------------------------------------------------------------
 void PreflightPlugin::_onGateOpened()
 {
     if (!_sessionRecorder)
@@ -1239,10 +1225,8 @@ void PreflightPlugin::_onRcChannels()
     emit trainerChanged();
 }
 
-// ---------------------------------------------------------------------------
-// _onGateClosed() — ArmStateTracker saw the vehicle DISARM. SessionRecorder
+// ArmStateTracker saw the vehicle DISARM. SessionRecorder
 // closes the flight; its closed-handler does the battery cycle and calibration.
-// ---------------------------------------------------------------------------
 void PreflightPlugin::_onGateClosed(const QString &reason)
 {
     Q_UNUSED(reason)
@@ -1257,11 +1241,9 @@ void PreflightPlugin::_onGateClosed(const QString &reason)
     s_benchArm = false;
 }
 
-// ---------------------------------------------------------------------------
-// _setupForVehicle() — Wires all managers to a specific vehicle. Called both
+// Wires all managers to a specific vehicle. Called both
 // on initial connection and when switching active vehicles. Starts telemetry
 // streaming, checklist evaluation, and weather refresh.
-// ---------------------------------------------------------------------------
 void PreflightPlugin::_setupForVehicle(Vehicle *vehicle)
 {
     if (!vehicle || !_telemetryBridge || !_preflightManager) return;
@@ -1290,13 +1272,11 @@ void PreflightPlugin::_setupForVehicle(Vehicle *vehicle)
                                 << vehicle->id();
 }
 
-// ---------------------------------------------------------------------------
-// _refreshWeather() — Fetches the airport's METAR and TAF (the station set in
+// Fetches the airport's METAR and TAF (the station set in
 // Preflight Settings, HAAB by default) and the forecast at the site, both
 // together: the mission estimate uses the site forecast and checks it against
 // the METAR. The site is the vehicle's home, or its GPS position before home
 // is set. A fresh METAR keeps priority in the weather panels.
-// ---------------------------------------------------------------------------
 void PreflightPlugin::_refreshWeather()
 {
     if (!_weatherProvider || !_telemetryBridge) return;
@@ -1327,10 +1307,8 @@ void PreflightPlugin::_startWeatherRefresh()
     _weatherRefreshTimer.start(interval * 60 * 1000);
 }
 
-// ---------------------------------------------------------------------------
-// analyzePages() — Returns the list of pages shown in the Analyze tab.
+// Returns the list of pages shown in the Analyze tab.
 // Lazily built: copies the base QGC pages then appends custom ones.
-// ---------------------------------------------------------------------------
 const QVariantList &PreflightPlugin::analyzePages()
 {
     if (_analyzePages.isEmpty()) {
@@ -1374,24 +1352,20 @@ const QVariantList &PreflightPlugin::analyzePages()
     return _analyzePages;
 }
 
-// ---------------------------------------------------------------------------
-// paletteOverride() — Custom theming for the Skywin GCS dark theme.
+// Custom theming for the Skywin GCS dark theme.
 // Called by QGCPalette for each named color. Overrides the dark theme entries
 // with a steel-blue accent on near-black backgrounds. Safety colors (green,
 // red, yellow) are intentionally NOT overridden so they remain standard.
 // Light theme is left at QGC defaults.
-// ---------------------------------------------------------------------------
 void PreflightPlugin::paletteOverride(const QString &colorName, QGCPalette::PaletteColorInfo_t &colorInfo)
 {
-    // ══════════════════════════════════════════════════════════════════════
-    //  Skywin GCS Theme — Steel Blue accent (#3B82A0)
+    //  Skywin GCS Theme: Steel Blue accent (#3B82A0)
     //  Near-black backgrounds, off-white text, single accent throughout.
     //  Safety colors (colorGreen, colorRed, colorYellow) are NOT overridden.
     //  colorOrange replaced with accent for decorative use.
-    //  Dark theme only — light theme left at defaults.
-    // ══════════════════════════════════════════════════════════════════════
+    //  Dark theme only: light theme left at defaults.
 
-    static const QColor kAccent         ("#3B82A0");   // steel blue — ONE value
+    static const QColor kAccent         ("#3B82A0");   // steel blue: ONE value
     static const QColor kAccentDim      ("#2A5F78");   // darker shade for disabled
     static const QColor kBgWindow       ("#0B0D12");   // near-black with blue tint
     static const QColor kBgShade        ("#080A0F");
@@ -1404,7 +1378,7 @@ void PreflightPlugin::paletteOverride(const QString &colorName, QGCPalette::Pale
     static const QColor kBtnBorder      ("#1A1E28");
     static const QColor kBtnBorderAct   ("#3B82A0");
 
-    // ── Backgrounds ────────────────────────────────────────────────────────
+    // Backgrounds
     if (colorName == QStringLiteral("window")) {
         colorInfo[QGCPalette::Dark][QGCPalette::ColorGroupDisabled]  = kBgWindow;
         colorInfo[QGCPalette::Dark][QGCPalette::ColorGroupEnabled]   = kBgWindow;
@@ -1418,7 +1392,7 @@ void PreflightPlugin::paletteOverride(const QString &colorName, QGCPalette::Pale
         colorInfo[QGCPalette::Dark][QGCPalette::ColorGroupDisabled]  = kBgShadeLight;
         colorInfo[QGCPalette::Dark][QGCPalette::ColorGroupEnabled]   = kBgShadeLight;
 
-    // ── Text ───────────────────────────────────────────────────────────────
+    // Text
     } else if (colorName == QStringLiteral("text")) {
         colorInfo[QGCPalette::Dark][QGCPalette::ColorGroupDisabled]  = kTextDisabled;
         colorInfo[QGCPalette::Dark][QGCPalette::ColorGroupEnabled]   = kTextEnabled;
@@ -1426,7 +1400,7 @@ void PreflightPlugin::paletteOverride(const QString &colorName, QGCPalette::Pale
         colorInfo[QGCPalette::Dark][QGCPalette::ColorGroupDisabled]  = kAccentDim;
         colorInfo[QGCPalette::Dark][QGCPalette::ColorGroupEnabled]   = kAccent;
 
-    // ── Buttons ────────────────────────────────────────────────────────────
+    // Buttons
     } else if (colorName == QStringLiteral("button")) {
         colorInfo[QGCPalette::Dark][QGCPalette::ColorGroupDisabled]  = kBtnBg;
         colorInfo[QGCPalette::Dark][QGCPalette::ColorGroupEnabled]   = kBtnBg;
@@ -1442,7 +1416,7 @@ void PreflightPlugin::paletteOverride(const QString &colorName, QGCPalette::Pale
     } else if (colorName == QStringLiteral("buttonHighlightText")) {
         // Text drawn ON TOP of buttonHighlight (e.g. checked SubMenuButton in
         // the Analyze Tools sidebar).  Must contrast with the kAccent button
-        // highlight background — using kAccent here rendered the selected nav
+        // highlight background: using kAccent here rendered the selected nav
         // item invisible (teal-on-teal).  Off-white keeps the label readable.
         colorInfo[QGCPalette::Dark][QGCPalette::ColorGroupDisabled]  = kTextDisabled;
         colorInfo[QGCPalette::Dark][QGCPalette::ColorGroupEnabled]   = QColor("#F2F6FA");
@@ -1453,7 +1427,7 @@ void PreflightPlugin::paletteOverride(const QString &colorName, QGCPalette::Pale
         colorInfo[QGCPalette::Dark][QGCPalette::ColorGroupDisabled]  = kTextEnabled;
         colorInfo[QGCPalette::Dark][QGCPalette::ColorGroupEnabled]   = QColor("#000000");
 
-    // ── Text fields ────────────────────────────────────────────────────────
+    // Text fields
     } else if (colorName == QStringLiteral("textField")) {
         colorInfo[QGCPalette::Dark][QGCPalette::ColorGroupDisabled]  = kBgShadeDark;
         colorInfo[QGCPalette::Dark][QGCPalette::ColorGroupEnabled]   = kBgWindow;
@@ -1461,7 +1435,7 @@ void PreflightPlugin::paletteOverride(const QString &colorName, QGCPalette::Pale
         colorInfo[QGCPalette::Dark][QGCPalette::ColorGroupDisabled]  = kTextDisabled;
         colorInfo[QGCPalette::Dark][QGCPalette::ColorGroupEnabled]   = kTextEnabled;
 
-    // ── Map ────────────────────────────────────────────────────────────────
+    // Map
     } else if (colorName == QStringLiteral("mapButton")) {
         colorInfo[QGCPalette::Dark][QGCPalette::ColorGroupDisabled]  = kBgWindow;
         colorInfo[QGCPalette::Dark][QGCPalette::ColorGroupEnabled]   = kBgWindow;
@@ -1475,7 +1449,7 @@ void PreflightPlugin::paletteOverride(const QString &colorName, QGCPalette::Pale
         colorInfo[QGCPalette::Dark][QGCPalette::ColorGroupDisabled]  = kAccentDim;
         colorInfo[QGCPalette::Dark][QGCPalette::ColorGroupEnabled]   = kAccent;
 
-    // ── Accent colors — replace decorative orange with accent ─────────────
+    // Accent colors: replace decorative orange with accent
     } else if (colorName == QStringLiteral("colorOrange")) {
         colorInfo[QGCPalette::Dark][QGCPalette::ColorGroupDisabled]  = kAccentDim;
         colorInfo[QGCPalette::Dark][QGCPalette::ColorGroupEnabled]   = kAccent;
@@ -1486,7 +1460,7 @@ void PreflightPlugin::paletteOverride(const QString &colorName, QGCPalette::Pale
         colorInfo[QGCPalette::Dark][QGCPalette::ColorGroupDisabled]  = QColor("#4B5563");
         colorInfo[QGCPalette::Dark][QGCPalette::ColorGroupEnabled]   = QColor("#8B95A8");
 
-    // ── Branding — accent-derived ──────────────────────────────────────────
+    // Branding: accent-derived
     } else if (colorName == QStringLiteral("brandingPurple")) {
         colorInfo[QGCPalette::Light][QGCPalette::ColorGroupDisabled]  = kAccentDim;
         colorInfo[QGCPalette::Light][QGCPalette::ColorGroupEnabled]   = kAccent;
@@ -1498,7 +1472,7 @@ void PreflightPlugin::paletteOverride(const QString &colorName, QGCPalette::Pale
         colorInfo[QGCPalette::Dark][QGCPalette::ColorGroupDisabled]   = kAccentDim;
         colorInfo[QGCPalette::Dark][QGCPalette::ColorGroupEnabled]    = kAccent;
 
-    // ── Toolbar ────────────────────────────────────────────────────────────
+    // Toolbar
     } else if (colorName == QStringLiteral("toolbarBackground")) {
         colorInfo[QGCPalette::Dark][QGCPalette::ColorGroupDisabled]  = kBgShadeDark;
         colorInfo[QGCPalette::Dark][QGCPalette::ColorGroupEnabled]   = QColor("#090B10");
@@ -1506,7 +1480,7 @@ void PreflightPlugin::paletteOverride(const QString &colorName, QGCPalette::Pale
         colorInfo[QGCPalette::Dark][QGCPalette::ColorGroupDisabled]  = kBgShadeLight;
         colorInfo[QGCPalette::Dark][QGCPalette::ColorGroupEnabled]   = QColor("#1E3040");
 
-    // ── Status text ────────────────────────────────────────────────────────
+    // Status text
     } else if (colorName == QStringLiteral("statusPassedText")) {
         colorInfo[QGCPalette::Dark][QGCPalette::ColorGroupDisabled]  = kTextDisabled;
         colorInfo[QGCPalette::Dark][QGCPalette::ColorGroupEnabled]   = kTextEnabled;
@@ -1517,7 +1491,7 @@ void PreflightPlugin::paletteOverride(const QString &colorName, QGCPalette::Pale
         colorInfo[QGCPalette::Dark][QGCPalette::ColorGroupDisabled]  = QColor("#4B5563");
         colorInfo[QGCPalette::Dark][QGCPalette::ColorGroupEnabled]   = QColor("#8B95A8");
 
-    // ── Mission editor ────────────────────────────────────────────────────
+    // Mission editor
     } else if (colorName == QStringLiteral("missionItemEditor")) {
         colorInfo[QGCPalette::Dark][QGCPalette::ColorGroupDisabled]  = kBgWindow;
         colorInfo[QGCPalette::Dark][QGCPalette::ColorGroupEnabled]   = kBgShadeLight;
@@ -1562,7 +1536,7 @@ bool PreflightPlugin::mavlinkMessage(Vehicle *vehicle, LinkInterface *link, cons
             // Single source of truth for arm gating: ArmingGate::interceptCommandLong.
             // All inbound arm commands (force-arm included) are evaluated there; an
             // inbound force-arm (param2 == kForceArmParam2/kForceDisarmParam2) must
-            // NOT auto-open the gate — ArmingGate only honors a local operator override
+            // NOT auto-open the gate: ArmingGate only honors a local operator override
             // or one-time ACK, so any link peer keeps being gated exactly like a normal
             // arm command (see the force-arm note on ArmingGate::forceArm()).
             if (_armingGate) {
@@ -1654,9 +1628,7 @@ const QVariantList &PreflightPlugin::toolBarIndicators()
     return _toolBarIndicators;
 }
 
-// ---------------------------------------------------------------------------
-// ArmStateTracker — see PreflightPlugin.h.
-// ---------------------------------------------------------------------------
+// ArmStateTracker: see PreflightPlugin.h.
 ArmStateTracker::ArmStateTracker(ArmingGate *gate, QObject *parent)
     : QObject(parent), m_gate(gate)
 {

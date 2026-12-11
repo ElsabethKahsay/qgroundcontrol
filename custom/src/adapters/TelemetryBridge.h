@@ -1,29 +1,8 @@
 #pragma once
 
-/// @file TelemetryBridge.h
-/// @brief Central telemetry adapter that wraps a QGroundControl Vehicle and exposes
-///        all vehicle telemetry as Q_PROPERTY values for QML consumption.
-///
-/// TelemetryBridge sits between the QGC Vehicle subsystem and our custom QML UI.
-/// It subscribes to Vehicle Fact signals, raw MAVLink messages, and periodic timers,
-/// then caches the latest values in member variables and exposes them as Qt properties.
-/// Preflight checks and other QML components can read these properties directly
-/// without coupling to the QGC Vehicle internals.
-///
-/// The bridge supports:
-///   - Connection status and quality estimation
-///   - Primary and secondary battery telemetry
-///   - GPS (primary + secondary), home position, barometer
-///   - RC link health, failsafe, channel values
-///   - IMU, compass, accelerometer, gyroscope, magnetometer
-///   - EKF/estimator status and variances
-///   - ESC telemetry (temperatures, voltages, currents, RPM, error counts)
-///   - Servo/motor outputs, gimbal state, optical flow
-///   - Vibration, wind, airspeed, attitude
-///   - Mission info (count, waypoint distances)
-///   - Pre-arm check status and messages
-///   - Vehicle and autopilot identification strings
-///   - Parameter cache with watchlist-based subscriptions
+// Wraps a QGC Vehicle and exposes what the custom screens and checks need as plain
+// Q_PROPERTYs, so nothing in custom/ has to reach into Vehicle internals. Values come
+// from Facts, raw MAVLink messages and a few timers, and are cached here.
 
 #include <QObject>
 #include <QDateTime>
@@ -41,13 +20,7 @@
 
 class Vehicle;
 
-/// @class TelemetryBridge
-/// @brief Bridges MAVLink telemetry from a Vehicle object into Q_PROPERTY values
-///        that can be consumed by QML and custom preflight-check components.
-///
-/// Usage: create an instance, call setVehicle() with the active Vehicle pointer,
-///        then bind to any Q_PROPERTY from QML. The bridge auto-disconnects from
-///        a previous vehicle when a new one is set.
+// setVehicle() drops the previous vehicle's connections before taking the new one.
 class TelemetryBridge : public QObject {
     Q_OBJECT
 
@@ -55,7 +28,7 @@ class TelemetryBridge : public QObject {
     // for the first-ask timer to fire in a live link.
     friend class TelemetryBridgeTest;
 
-    // ==================== Connection status ====================
+    // Connection status
 
     /// True when a Vehicle is set (i.e. a link to the autopilot exists).
     Q_PROPERTY(bool isConnected READ isConnected NOTIFY isConnectedChanged)
@@ -63,7 +36,7 @@ class TelemetryBridge : public QObject {
     /// Link quality 0-100, derived from heartbeat timing jitter and comm drop rate.
     Q_PROPERTY(int connectionQuality READ connectionQuality NOTIFY connectionQualityChanged)
 
-    // ==================== Battery / power ====================
+    // Battery and power
 
     /// Primary battery voltage in volts (from BATTERY_STATUS or FactGroup).
     Q_PROPERTY(double batteryVoltage READ batteryVoltage NOTIFY batteryVoltageChanged)
@@ -114,16 +87,13 @@ class TelemetryBridge : public QObject {
     /// Secondary battery current in amps.
     Q_PROPERTY(double battery2Current READ battery2Current NOTIFY battery2CurrentChanged)
 
-    /// Whether a second battery has been detected on the vehicle.
     Q_PROPERTY(bool battery2Present READ battery2Present NOTIFY battery2PresentChanged)
 
     /// Radio telemetry RSSI (0-255 from RADIO_STATUS).
     Q_PROPERTY(int radioRssi READ radioRssi NOTIFY radioStatusChanged)
 
-    /// Number of transmitted packets waiting in the radio TX buffer.
     Q_PROPERTY(int radioTxBuf READ radioTxBuf NOTIFY radioStatusChanged)
 
-    /// Count of RX errors reported by the radio modem.
     Q_PROPERTY(int radioRxErrors READ radioRxErrors NOTIFY radioStatusChanged)
 
     /// Terrain height above sea level at the vehicle's position (meters).
@@ -135,12 +105,11 @@ class TelemetryBridge : public QObject {
     /// MAVLink protocol version reported in heartbeats.
     Q_PROPERTY(uint8_t mavlinkVersion READ mavlinkVersion NOTIFY mavlinkVersionChanged)
 
-    // ==================== GPS primary ====================
+    // GPS primary
 
     /// GPS fix type (0=none, 2=2D, 3=3D, 4=DGPS, 5=RTKFloat, 6=RTKFixed).
     Q_PROPERTY(int gpsFixType READ gpsFixType NOTIFY gpsFixTypeChanged)
 
-    /// Number of satellites used by the primary GPS.
     Q_PROPERTY(int gpsSatellites READ gpsSatellites NOTIFY gpsSatellitesChanged)
 
     /// Primary GPS latitude in degrees.
@@ -158,12 +127,11 @@ class TelemetryBridge : public QObject {
     /// GPS altitude above mean sea level in meters.
     Q_PROPERTY(double gpsAltitude READ gpsAltitude NOTIFY gpsAltitudeChanged)
 
-    // ==================== GPS secondary ====================
+    // GPS secondary
 
     /// Secondary GPS fix type (same encoding as gpsFixType).
     Q_PROPERTY(int gps2FixType READ gps2FixType NOTIFY gps2Changed)
 
-    /// Number of satellites used by the secondary GPS.
     Q_PROPERTY(int gps2Satellites READ gps2Satellites NOTIFY gps2Changed)
 
     /// Secondary GPS latitude in degrees.
@@ -178,7 +146,7 @@ class TelemetryBridge : public QObject {
     /// Yaw reported by dual-antenna secondary GPS (centidegrees).
     Q_PROPERTY(uint16_t gps2Yaw READ gps2Yaw NOTIFY gps2Changed)
 
-    // ==================== Home position ====================
+    // Home position
 
     /// Latitude of the vehicle's home/launch position.
     Q_PROPERTY(double homeLatitude READ homeLatitude NOTIFY homePositionChanged)
@@ -189,7 +157,7 @@ class TelemetryBridge : public QObject {
     /// Altitude of the home position in meters.
     Q_PROPERTY(double homeAltitude READ homeAltitude NOTIFY homePositionChanged)
 
-    // ==================== IMU / compass / baro ====================
+    // IMU and compass and baro
 
     /// True when the IMU sensor health bit is set in SYS_STATUS.
     Q_PROPERTY(bool imuHealthy READ imuHealthy NOTIFY imuHealthyChanged)
@@ -206,7 +174,7 @@ class TelemetryBridge : public QObject {
     /// Barometer temperature in degrees Celsius.
     Q_PROPERTY(double baroTemperature READ baroTemperature NOTIFY baroChanged)
 
-    // ==================== Airspeed / position ====================
+    // Airspeed and position
 
     /// Indicated airspeed in m/s.
     Q_PROPERTY(double airspeed READ airspeed NOTIFY airspeedChanged)
@@ -224,12 +192,11 @@ class TelemetryBridge : public QObject {
     /// Altitude relative to home in meters.
     Q_PROPERTY(double altitudeRelative READ altitudeRelative NOTIFY altitudeChanged)
 
-    // ==================== RC link ====================
+    // RC link
 
     /// RC receiver signal strength (0-255, from RC_CHANNELS).
     Q_PROPERTY(int rcRssi READ rcRssi NOTIFY rcRssiChanged)
 
-    /// True when the RC receiver is connected and sending valid channel data.
     Q_PROPERTY(bool rcConnected READ rcConnected NOTIFY rcConnectedChanged)
 
     /// True when the RC link is in failsafe (no signal or chancount==0).
@@ -241,9 +208,8 @@ class TelemetryBridge : public QObject {
     /// Timestamp of the last RC_CHANNELS message in microseconds.
     Q_PROPERTY(qint64 rcLastUpdateUsec READ rcLastUpdateUsec NOTIFY rcLastUpdateChanged)
 
-    // ==================== Arming / flight mode ====================
+    // Arming and flight mode
 
-    /// Whether the vehicle is currently armed.
     Q_PROPERTY(bool armed READ armed NOTIFY armedChanged)
 
     /// Current flight mode string (e.g. "Stabilize", "Loiter", "Auto").
@@ -252,7 +218,7 @@ class TelemetryBridge : public QObject {
     /// True once at least one heartbeat has been received from the autopilot.
     Q_PROPERTY(bool heartbeatReceived READ heartbeatReceived NOTIFY heartbeatReceivedChanged)
 
-    // ==================== Vibration ====================
+    // Vibration
 
     /// Vibration level on the X axis (m/s^2, from VIBRATION message).
     Q_PROPERTY(double vibrationX READ vibrationX NOTIFY vibrationChanged)
@@ -263,10 +229,9 @@ class TelemetryBridge : public QObject {
     /// Vibration level on the Z axis (m/s^2).
     Q_PROPERTY(double vibrationZ READ vibrationZ NOTIFY vibrationChanged)
 
-    /// Number of clipping events detected on any accelerometer axis.
     Q_PROPERTY(uint vibrationClipping READ vibrationClipping NOTIFY vibrationChanged)
 
-    // ==================== EKF estimator status ====================
+    // EKF estimator status
 
     /// The GPS is not to be trusted right now (GpsTrust: few satellites, poor
     /// accuracy or an EKF glitch; trusted again after 10 s of good readings).
@@ -288,9 +253,8 @@ class TelemetryBridge : public QObject {
     /// EKF magnetometer consistency ratio.
     Q_PROPERTY(double estimatorMagRatio READ estimatorMagRatio NOTIFY estimatorStatusChanged)
 
-    // ==================== AHRS / sensor health ====================
+    // AHRS and sensor health
 
-    /// True when the AHRS health flag is set (attitude estimation OK).
     Q_PROPERTY(bool ahrsHealth READ ahrsHealth NOTIFY ahrsHealthChanged)
 
     /// Bitmask of all onboard sensor health flags from SYS_STATUS.
@@ -299,7 +263,7 @@ class TelemetryBridge : public QObject {
     /// Communication drop rate as a percentage (from SYS_STATUS).
     Q_PROPERTY(double commDropRate READ commDropRate NOTIFY commDropRateChanged)
 
-    // ==================== Wind ====================
+    // Wind
 
     /// Estimated wind speed in m/s (from WindFactGroup / WIND_COV).
     Q_PROPERTY(double windSpeed READ windSpeed NOTIFY windChanged)
@@ -307,7 +271,7 @@ class TelemetryBridge : public QObject {
     /// Estimated wind direction in degrees (0 = from north).
     Q_PROPERTY(double windDirection READ windDirection NOTIFY windChanged)
 
-    // ==================== Attitude / gyro ====================
+    // Attitude and gyro
 
     /// Gyro X-axis rate in rad/s.
     Q_PROPERTY(double gyroX READ gyroX NOTIFY gyroChanged)
@@ -330,7 +294,7 @@ class TelemetryBridge : public QObject {
     /// Mean-sea-level altitude in meters (from GLOBAL_POSITION_INT).
     Q_PROPERTY(double globalAltitude READ globalAltitude NOTIFY globalAltitudeChanged)
 
-    // ==================== Optical flow / gimbal ====================
+    // Optical flow and gimbal
 
     /// Optical flow sensor quality metric (0-255, -1 if no sensor).
     Q_PROPERTY(int opticalFlowQuality READ opticalFlowQuality NOTIFY opticalFlowQualityChanged)
@@ -341,7 +305,7 @@ class TelemetryBridge : public QObject {
     /// Gimbal control mode (1 = MAVLink, 2 = RC, 3 = auto).
     Q_PROPERTY(int gimbalMode READ gimbalMode NOTIFY gimbalModeChanged)
 
-    // ==================== EKF variances ====================
+    // EKF variances
 
     /// EKF velocity variance estimate.
     Q_PROPERTY(double ekfVelVariance READ ekfVelVariance NOTIFY ekfVarianceChanged)
@@ -358,23 +322,21 @@ class TelemetryBridge : public QObject {
     /// EKF terrain altitude variance.
     Q_PROPERTY(double ekfTerrainVariance READ ekfTerrainVariance NOTIFY ekfVarianceChanged)
 
-    // ==================== Pre-arm status ====================
+    // Pre-arm status
 
-    /// True when all pre-arm checks have passed (vehicle is ready to arm).
     Q_PROPERTY(bool preArmOk READ preArmOk NOTIFY preArmOkChanged)
 
     /// Human-readable pre-arm failure message (empty when checks pass).
     Q_PROPERTY(QString preArmMessage READ preArmMessage NOTIFY preArmMessageChanged)
 
-    // ==================== Motors ====================
+    // Motors
 
-    /// Number of active motor outputs (highest non-zero servo channel index).
     Q_PROPERTY(int motorCount READ motorCount NOTIFY motorCountChanged)
 
     /// PWM output values for all 16 servo/motor channels (from SERVO_OUTPUT_RAW).
     Q_PROPERTY(QVariantList motorOutputs READ motorOutputs NOTIFY servoOutputsChanged)
 
-    // ==================== Mission ====================
+    // Mission
 
     /// Total number of mission items (waypoints) loaded on the vehicle.
     Q_PROPERTY(int missionCount READ missionCount NOTIFY missionCountChanged)
@@ -385,7 +347,7 @@ class TelemetryBridge : public QObject {
     /// Total Haversine distance across all consecutive waypoints in meters.
     Q_PROPERTY(double missionTotalDistance READ missionTotalDistance NOTIFY missionTotalDistanceChanged)
 
-    // ==================== Accelerometers ====================
+    // Accelerometers
 
     /// Primary accelerometer X-axis reading (m/s^2).
     Q_PROPERTY(double accelerometerX READ accelerometerX NOTIFY accelerometerChanged)
@@ -405,7 +367,7 @@ class TelemetryBridge : public QObject {
     /// Secondary accelerometer Z-axis reading (m/s^2).
     Q_PROPERTY(double accelerometer2Z READ accelerometer2Z NOTIFY accelerometer2Changed)
 
-    // ==================== ESC telemetry ====================
+    // ESC telemetry
 
     /// ESC temperatures in degrees Celsius (per-motor list).
     Q_PROPERTY(QVariantList escTemperatures READ escTemperatures NOTIFY escTelemetryChanged)
@@ -431,7 +393,7 @@ class TelemetryBridge : public QObject {
     /// ESC connection type (0=unknown, 1=UART, 2=CAN, 3=DSHOT).
     Q_PROPERTY(int escInfoConnectionType READ escInfoConnectionType NOTIFY escInfoChanged)
 
-    // ==================== Magnetic field ====================
+    // Magnetic field
 
     /// Magnetometer X-axis field strength in gauss.
     Q_PROPERTY(double magFieldX READ magFieldX NOTIFY magFieldChanged)
@@ -442,7 +404,7 @@ class TelemetryBridge : public QObject {
     /// Magnetometer Z-axis field strength in gauss.
     Q_PROPERTY(double magFieldZ READ magFieldZ NOTIFY magFieldChanged)
 
-    // ==================== Vehicle identification ====================
+    // Vehicle identification
 
     /// Human-readable vehicle type string (e.g. "Quadcopter", "VTOL").
     Q_PROPERTY(QString vehicleType READ vehicleType NOTIFY vehicleTypeChanged)
@@ -450,13 +412,12 @@ class TelemetryBridge : public QObject {
     /// Connection state description (e.g. "Connected", "Disconnected").
     Q_PROPERTY(QString connectionStatus READ connectionStatus NOTIFY connectionStatusChanged)
 
-    /// Connection URL or address string.
     Q_PROPERTY(QString connectionUrl READ connectionUrl NOTIFY connectionUrlChanged)
 
     /// Autopilot firmware type string (e.g. "PX4", "ArduPilot").
     Q_PROPERTY(QString autopilotType READ autopilotType NOTIFY autopilotTypeChanged)
 
-    // ==================== GPS status strings ====================
+    // GPS status strings
 
     /// Human-readable GPS fix type label (e.g. "3D Fix", "No Fix").
     Q_PROPERTY(QString gpsFixTypeString READ gpsFixTypeString NOTIFY gpsFixTypeChanged)
@@ -467,7 +428,7 @@ class TelemetryBridge : public QObject {
     /// Combined GPS status description string for display.
     Q_PROPERTY(QString gpsStatusString READ gpsStatusString NOTIFY gpsDataQualityChanged)
 
-    // ==================== Battery status strings ====================
+    // Battery status strings
 
     /// Battery data quality score (0=poor .. 3=excellent).
     Q_PROPERTY(int batteryDataQuality READ batteryDataQuality NOTIFY batteryDataQualityChanged)
@@ -475,12 +436,12 @@ class TelemetryBridge : public QObject {
     /// Human-readable battery status summary string.
     Q_PROPERTY(QString batteryStatusString READ batteryStatusString NOTIFY batteryDataQualityChanged)
 
-    // ==================== Servo / motor output strings ====================
+    // Servo and motor output strings
 
     /// Formatted string of all servo/motor PWM outputs for display.
     Q_PROPERTY(QString servoOutputsString READ servoOutputsString NOTIFY servoOutputsChanged)
 
-    // ==================== Gimbal ====================
+    // Gimbal
 
     /// Gimbal pitch angle in degrees (negative = down).
     Q_PROPERTY(double gimbalPitch READ gimbalPitch NOTIFY gimbalAttitudeChanged)
@@ -491,10 +452,9 @@ class TelemetryBridge : public QObject {
     /// Gimbal yaw angle in degrees.
     Q_PROPERTY(double gimbalYaw READ gimbalYaw NOTIFY gimbalAttitudeChanged)
 
-    /// True when the gimbal is currently in its calibration sequence.
     Q_PROPERTY(bool gimbalCalibrating READ gimbalCalibrating NOTIFY gimbalCalibratingChanged)
 
-    // ==================== EKF extras ====================
+    // EKF extras
 
     /// EKF airspeed variance estimate.
     Q_PROPERTY(double ekfAirspeedVariance READ ekfAirspeedVariance NOTIFY ekfVarianceChanged)
@@ -502,7 +462,7 @@ class TelemetryBridge : public QObject {
     /// Human-readable EKF status summary string.
     Q_PROPERTY(QString ekfStatus READ ekfStatus NOTIFY ekfStatusChanged)
 
-    // ==================== Flight time / logging ====================
+    // Flight time and logging
 
     /// Total armed/flight time in seconds.
     Q_PROPERTY(double flightTime READ flightTime NOTIFY flightTimeChanged)
@@ -510,12 +470,12 @@ class TelemetryBridge : public QObject {
     /// Timestamp string of the most recent log entry.
     Q_PROPERTY(QString lastLogTimestamp READ lastLogTimestamp NOTIFY lastLogTimestampChanged)
 
-    // ==================== Pre-arm severity ====================
+    // Pre-arm severity
 
     /// Severity level of the last pre-arm message ("Info", "Warning", "Error").
     Q_PROPERTY(QString preArmSeverity READ preArmSeverity NOTIFY preArmSeverityChanged)
 
-    // ==================== Sensor quality indicators ====================
+    // Sensor quality indicators
 
     /// IMU data quality score (0=poor .. 3=excellent).
     Q_PROPERTY(int imuDataQuality READ imuDataQuality NOTIFY imuDataQualityChanged)
@@ -526,9 +486,8 @@ class TelemetryBridge : public QObject {
     /// RC link data quality score (0=poor .. 3=excellent).
     Q_PROPERTY(int rcDataQuality READ rcDataQuality NOTIFY rcDataQualityChanged)
 
-    // ==================== Hardware setup ====================
+    // Hardware setup
 
-    /// True when the vehicle requires initial hardware setup (calibration, etc.).
     Q_PROPERTY(bool hardwareSetupRequired READ hardwareSetupRequired NOTIFY hardwareSetupRequiredChanged)
 
 public:
@@ -559,7 +518,7 @@ public:
     double batteryCurrentSmoothAmps() const { return _batteryCurrentSmoothAmps; }
     bool batteryDataValid() const { return _batteryDataValid; }
 
-    // ── Per-stream freshness ───────────────────────────────────────────────
+    // Per-stream freshness
     /// Record that @p stream just arrived (MonotonicClock). Called by the
     /// MAVLink dispatcher; public so test doubles can model a live link.
     void stampStream(TelemetryStream stream);
@@ -773,7 +732,7 @@ public:
     /// sends MAV_CMD_COMPONENT_ARM_DISARM with param1=1 and the ArduPilot
     /// force-arm magic (Config.h kForceArmParam2).
     /// Ground-safety precondition: refuses when the vehicle is not on the ground
-    /// (ground speed > kForceArmMaxGroundSpeedMs) or reports flying/takeoff —
+    /// (ground speed > kForceArmMaxGroundSpeedMs) or reports flying/takeoff,
     /// force-arming airborne is never permitted.
     /// Returns an empty string when the command was issued, or a non-empty
     /// refusal reason the UI can display.
@@ -787,7 +746,7 @@ public:
     /// (RC-primary quad/FW spec: monitoring/backstop authority, never a duplicate
     /// of RC RTL). Fork-native ArduPilot path: the stock plugins were
     /// disabled in this fork at the time, so FirmwarePlugin / Vehicle::guidedModeRTL /
-    /// Vehicle::setFlightMode degraded to "no command sent" — the live repro
+    /// Vehicle::setFlightMode degraded to "no command sent", the live repro
     /// showed zero MAV_CMD_DO_SET_MODE on the wire. The APM plugin has since been
     /// re-enabled (docs/test-flakiness.md), so the stock path would now work; this
     /// raw path is kept deliberately until RTL is re-validated on hardware.
@@ -819,10 +778,8 @@ public:
     /// arrives as gimbalCommandResult(205, MAV_RESULT).
     Q_INVOKABLE void sendMountControl(double pitchDeg, double rollDeg, double yawDeg, int mode = 2);
 
-    /// Check whether a parameter exists in the local watchlist cache.
     Q_INVOKABLE bool hasParameter(const QString& name) const;
 
-    /// Read a parameter value from the local cache, returning defaultValue if absent.
     Q_INVOKABLE float parameterValue(const QString& name, float defaultValue = 0.0f) const;
     /// How long the voltage must stay low before the autopilot acts on it:
     /// its BATT_LOW_TIMER (s), or ArduPilot's default 10 s until it loads.
@@ -835,7 +792,6 @@ public:
     bool parametersReady() const { return _parametersReady; }
 
 signals:
-    /// Emitted when the parameter cache transitions to ready (all watchlist params loaded).
     void parametersReadyChanged(bool ready);
 
     /// Emitted whenever a watchlist parameter's value changes on the vehicle.
@@ -973,7 +929,7 @@ private:
     /// tests are unaffected (they install their own interceptor explicitly).
     void _installArmInterceptor();
 
-    /// Test seam — whether _installArmInterceptor() should install. Defaults to
+    /// Test seam: whether _installArmInterceptor() should install. Defaults to
     /// "true in unit tests": the harness runs PreflightPlugin but tests that
     /// call arm() directly must not get a live gate predicate stuck on every
     /// mock vehicle. A subclass (MockTelemetryBridge) overrides this to opt ONE

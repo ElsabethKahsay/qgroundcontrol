@@ -1,7 +1,6 @@
 #pragma once
 
-// ============================================================================
-// WeatherProvider — Fetches aviation weather data (METAR, TAF, NOTAMs)
+// WeatherProvider: Fetches aviation weather data (METAR, TAF, NOTAMs)
 // and general forecast data for the UAV Preflight Checklist plugin.
 //
 // Data sources:
@@ -17,7 +16,6 @@
 // METAR freshness is considered valid for 60 minutes after observation.
 // TAF analysis flags deteriorating conditions (IFR, strong wind,
 // convection) via the tafDeteriorating property.
-// ============================================================================
 
 #include <QObject>
 #include <QNetworkAccessManager>

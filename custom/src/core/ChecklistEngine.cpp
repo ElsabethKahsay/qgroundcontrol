@@ -1,6 +1,5 @@
 /**
- * @file ChecklistEngine.cpp
- * @brief Signal-driven engine that evaluates checklist items against live telemetry.
+ * Signal-driven engine that evaluates checklist items against live telemetry.
  *
  * Builds a reverse mapping from TelemetryBridge property names to model rows,
  * connects to the bridge's propertyChanged signals, and re-evaluates only the

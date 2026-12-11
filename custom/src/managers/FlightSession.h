@@ -73,7 +73,7 @@ public:
     /// Validates and persists the target location for the current flight.
     /// source is a short tag such as "map center" or "manual".  Returns false
     /// (with lastTargetError set) when no flight is active or the coordinates
-    /// are missing/out of range — nothing is written to the DB in that case.
+    /// are missing/out of range: nothing is written to the DB in that case.
     Q_INVOKABLE bool saveTargetLocation(double lat, double lon, const QString &source);
     /// Re-reads the persisted target location for the current flight id.
     Q_INVOKABLE void reloadTargetLocation();

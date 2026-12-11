@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (c) 2026 UAV Preflight Contributors
-// File: src/DatabaseManager.cpp
-// Description: Implementation of SQLite storage for the pre-flight checklist.
+// Implementation of SQLite storage for the pre-flight checklist.
 
 #include "DatabaseManager.h"
 
@@ -30,9 +29,8 @@ Q_LOGGING_CATEGORY(dbLog, "database.manager")
 #include <cmath>
 
 /**
- * @brief Get the singleton instance of DatabaseManager
- * @return Reference to the singleton instance
- * 
+ * Get the singleton instance of DatabaseManager
+ *
  * Uses Meyers' singleton pattern for thread-safe lazy initialization.
  */
 DatabaseManager &DatabaseManager::instance()
@@ -41,17 +39,10 @@ DatabaseManager &DatabaseManager::instance()
     return instance;
 }
 
-/**
- * @brief Private constructor for singleton pattern
- * @param parent Optional parent QObject for memory management
- */
 DatabaseManager::DatabaseManager(QObject *parent) : QObject(parent)
 {
 }
 
-/**
- * @brief Destructor - closes database connection
- */
 DatabaseManager::~DatabaseManager()
 {
     if (m_db.isOpen()) {
@@ -60,7 +51,7 @@ DatabaseManager::~DatabaseManager()
 }
 
 /**
- * @brief Reset database connection for testing/migration scenarios
+ * Reset database connection for testing/migration scenarios
  *
  * Closes the current connection and resets initialization state
  * so the next call to initialize() reconnects to a new database.
@@ -205,10 +196,9 @@ void DatabaseManager::startMaintenanceTimer()
 }
 
 /**
- * @brief Expand path to handle ~ and create directories
- * @param path Input path (may contain ~ for home directory)
- * @return Expanded absolute path
- * 
+ * Expand path to handle ~ and create directories
+ * path: Input path (may contain ~ for home directory)
+ *
  * If path is empty, uses the default app data location.
  * Creates parent directories if they don't exist.
  */
@@ -253,10 +243,10 @@ QString DatabaseManager::expandPath(const QString &path)
 }
 
 /**
- * @brief Initialize the database connection
- * @param dbPath Optional path to database file (empty = use default app data location)
- * @return true if initialization successful, false on error
- * 
+ * Initialize the database connection
+ * dbPath: Optional path to database file (empty = use default app data location)
+ * Returns true if initialization successful, false on error
+ *
  * Creates the SQLite database file if it doesn't exist and creates
  * the required tables (checklist_templates, compliance_logs).
  */
@@ -279,7 +269,7 @@ bool DatabaseManager::initialize(const QString &dbPath)
         return false;
     }
 
-    // Write-ahead logging — prevents DB corruption on Jetson power loss.
+    // Write-ahead logging: prevents DB corruption on Jetson power loss.
     // synchronous = NORMAL balances durability vs write speed.  foreign_keys
     // is enabled only AFTER migrations so DDL / table rebuilds in
     // migrateSchema() never run into FK enforcement.  busy_timeout makes the
@@ -331,13 +321,13 @@ bool DatabaseManager::initialize(const QString &dbPath)
 }
 
 /**
- * @brief Create the required database tables
- * @return true if table creation successful, false on error
- * 
+ * Create the required database tables
+ * Returns true if table creation successful, false on error
+ *
  * Creates two tables:
  * - checklist_templates: stores custom checklist templates
  * - compliance_logs: stores completed checklist compliance records
- * 
+ *
  * Also creates indexes on frequently queried columns for performance.
  */
 // Schema versions:
@@ -391,7 +381,7 @@ bool DatabaseManager::createTables()
     assertMainThread();
     QSqlQuery query(m_db);
 
-    // ── Schema version tracking ─────────────────────────────────────────
+    // Schema version tracking
     // Single-row table that tracks which migrations have been applied.
     query.exec(R"(
         CREATE TABLE IF NOT EXISTS schema_version (
@@ -494,7 +484,7 @@ bool DatabaseManager::createTables()
     )";
     query.exec(createSurfaceTests);
 
-    // ── Indexes ──────────────────────────────────────────────────────
+    // Indexes
     query.exec("CREATE INDEX IF NOT EXISTS idx_hardware_flight ON hardware_test_events(flight_id)");
     query.exec("CREATE INDEX IF NOT EXISTS idx_hardware_timestamp ON hardware_test_events(timestamp)");
     query.exec("CREATE INDEX IF NOT EXISTS idx_compliance_vehicle ON compliance_logs(vehicle_id)");
@@ -518,7 +508,7 @@ bool DatabaseManager::createTables()
         )
     )");
 
-    // ── vehicles table ───────────────────────────────────────────────
+    // vehicles table
     query.exec(R"(
         CREATE TABLE IF NOT EXISTS vehicles (
             device_uid TEXT PRIMARY KEY,
@@ -539,7 +529,7 @@ bool DatabaseManager::createTables()
         )
     )");
 
-    // ── batteries table (separate from vehicles) ─────────────────────
+    // batteries table (separate from vehicles)
     query.exec(R"(
         CREATE TABLE IF NOT EXISTS batteries (
             serial_number TEXT PRIMARY KEY,
@@ -551,7 +541,7 @@ bool DatabaseManager::createTables()
         )
     )");
 
-    // ── battery_cycles table (FK → batteries) ────────────────────────
+    // battery_cycles table (FK → batteries)
     // Per-flight battery health snapshot: capacity at full charge, voltage
     // sag under load, and resting voltage.  Used to compute health trends
     // over time and detect battery degradation.
@@ -568,7 +558,7 @@ bool DatabaseManager::createTables()
         )
     )");
 
-    // ── flight_sessions table (FK → vehicles) ────────────────────────
+    // flight_sessions table (FK → vehicles)
     // One row per flight: tracks start/end time, battery used, payload
     // weight, flight location, energy consumed, and distance traveled.
     // Extended across schema versions 3, 5, 6, and 8.
@@ -583,7 +573,7 @@ bool DatabaseManager::createTables()
         )
     )");
 
-    // ── check_results table (audit trail) ────────────────────────────
+    // check_results table (audit trail)
     // Records the outcome of each individual checklist item evaluation
     // during a flight session.  Provides the audit trail for compliance
     // reporting and export.
@@ -599,7 +589,7 @@ bool DatabaseManager::createTables()
         )
     )");
 
-    // ── Phase 7: payload_weight_kg and location_name columns ──────────
+    // Phase 7: payload_weight_kg and location_name columns
     // Use ALTER TABLE ADD COLUMN with IF NOT EXISTS for idempotency
     // SQLite doesn't support IF NOT EXISTS for ALTER TABLE, so check column exists first
     QSqlQuery pragma(m_db);
@@ -620,16 +610,16 @@ bool DatabaseManager::createTables()
         query.exec("ALTER TABLE flight_sessions ADD COLUMN location_name TEXT DEFAULT ''");
     }
 
-    // ── Phase 7 indexes ──────────────────────────────────────────────
+    // Phase 7 indexes
     query.exec("CREATE INDEX IF NOT EXISTS idx_battery_cycles_serial ON battery_cycles(battery_serial)");
     query.exec("CREATE INDEX IF NOT EXISTS idx_battery_cycles_session ON battery_cycles(flight_session_id)");
     query.exec("CREATE INDEX IF NOT EXISTS idx_flight_sessions_vehicle ON flight_sessions(device_uid)");
     query.exec("CREATE INDEX IF NOT EXISTS idx_check_results_session ON check_results(flight_session_id)");
     query.exec("CREATE INDEX IF NOT EXISTS idx_check_results_vehicle ON check_results(device_uid)");
 
-    // ── no_fly_zones table ───────────────────────────────────────────
+    // no_fly_zones table
     // Organizational knowledge base of known restricted airspace.  Purely a
-    // persistence store — NO automatic geometric checks are performed against
+    // persistence store: NO automatic geometric checks are performed against
     // missions; compliance is recorded manually via zone_compliance_log.
     query.exec(R"(
         CREATE TABLE IF NOT EXISTS no_fly_zones (
@@ -647,7 +637,7 @@ bool DatabaseManager::createTables()
         )
     )");
 
-    // ── zone_compliance_log table ────────────────────────────────────
+    // zone_compliance_log table
     // Audit trail of airspace compliance checks performed before a mission
     // proceeds.  The automatic ZoneComplianceCheck writes one row per active
     // zone (intersecting or not); zone_id is ON DELETE SET NULL so removing
@@ -675,13 +665,9 @@ bool DatabaseManager::createTables()
 }
 
 /**
- * @brief Save a checklist template to the database
- * @param templateId Unique template identifier
- * @param vehicleType Vehicle type (Quad, FixedWing, VTOL)
- * @param templateName Human-readable template name
- * @param templateJson JSON string containing checklist items
- * @return true if save successful, false on error
- * 
+ * Save a checklist template to the database
+ * Returns true if save successful, false on error
+ *
  * Uses INSERT OR REPLACE to update existing templates or create new ones.
  */
 bool DatabaseManager::saveTemplate(const QString &templateId, const QString &vehicleType,
@@ -707,9 +693,8 @@ bool DatabaseManager::saveTemplate(const QString &templateId, const QString &veh
 }
 
 /**
- * @brief Load a checklist template from the database
- * @param templateId Unique template identifier
- * @return JSON string containing checklist items, or empty string if not found
+ * Load a checklist template from the database
+ * Returns JSON string containing checklist items, or empty string if not found
  */
 QString DatabaseManager::loadTemplate(const QString &templateId)
 {
@@ -726,11 +711,6 @@ QString DatabaseManager::loadTemplate(const QString &templateId)
     return QString();
 }
 
-/**
- * @brief List all template IDs for a vehicle type
- * @param vehicleType Vehicle type to filter by
- * @return List of template IDs
- */
 QStringList DatabaseManager::listTemplates(const QString &vehicleType)
 {
     assertMainThread();
@@ -749,11 +729,6 @@ QStringList DatabaseManager::listTemplates(const QString &vehicleType)
     return result;
 }
 
-/**
- * @brief Delete a checklist template from the database
- * @param templateId Unique template identifier
- * @return true if deletion successful, false on error
- */
 bool DatabaseManager::deleteTemplate(const QString &templateId)
 {
     assertMainThread();
@@ -765,14 +740,8 @@ bool DatabaseManager::deleteTemplate(const QString &templateId)
 }
 
 /**
- * @brief Save a compliance log to the database
- * @param logId Unique log identifier
- * @param vehicleId Vehicle identifier
- * @param vehicleType Vehicle type
- * @param operatorId Operator identifier
- * @param logJson JSON string containing checklist state
- * @param telemetrySnapshot JSON string containing telemetry snapshot
- * @return true if save successful, false on error
+ * Save a compliance log to the database
+ * Returns true if save successful, false on error
  */
 bool DatabaseManager::saveComplianceLog(const QString &logId, const QString &vehicleId,
                                         const QString &vehicleType, const QString &operatorId,
@@ -805,9 +774,8 @@ bool DatabaseManager::saveComplianceLog(const QString &logId, const QString &veh
 }
 
 /**
- * @brief Load a compliance log from the database
- * @param logId Unique log identifier
- * @return JSON string containing checklist state, or empty string if not found
+ * Load a compliance log from the database
+ * Returns JSON string containing checklist state, or empty string if not found
  */
 QString DatabaseManager::loadComplianceLog(const QString &logId)
 {
@@ -825,10 +793,9 @@ QString DatabaseManager::loadComplianceLog(const QString &logId)
 }
 
 /**
- * @brief List compliance logs for a vehicle
- * @param vehicleId Vehicle identifier to filter by
- * @param limit Maximum number of logs to return (default 50)
- * @return List of log IDs, ordered by creation date (newest first)
+ * List compliance logs for a vehicle
+ * limit: Maximum number of logs to return (default 50)
+ * Returns list of log IDs, ordered by creation date (newest first)
  */
 QStringList DatabaseManager::listComplianceLogs(const QString &vehicleId, int limit)
 {
@@ -849,11 +816,6 @@ QStringList DatabaseManager::listComplianceLogs(const QString &vehicleId, int li
     return result;
 }
 
-/**
- * @brief Delete a compliance log from the database
- * @param logId Unique log identifier
- * @return true if deletion successful, false on error
- */
 bool DatabaseManager::deleteComplianceLog(const QString &logId)
 {
     assertMainThread();
@@ -864,9 +826,7 @@ bool DatabaseManager::deleteComplianceLog(const QString &logId)
     return query.exec();
 }
 
-/**
- * @brief Log a hardware servo test step to the database
- */
+// Log a hardware servo test step to the database
 bool DatabaseManager::logHardwareTestStep(
     int flightId,
     const QString &stepName,
@@ -921,7 +881,7 @@ bool DatabaseManager::logHardwareTestStep(
 }
 
 /**
- * @brief Log a motor spin-up test result to the database
+ * Log a motor spin-up test result to the database
  *
  * Records the commanded throttle, expected vs. actual PWM, and the delta
  * between them.  Stored in the motor_test_results audit table (created in
@@ -962,9 +922,7 @@ bool DatabaseManager::logMotorTestResult(int vehicleSysId, int motorIndex,
     return true;
 }
 
-/**
- * @brief Log a control surface test result to the database
- */
+// Log a control surface test result to the database
 bool DatabaseManager::logSurfaceTestResult(int flightId, const QString &surfaceId, int channel,
                                            int minPwmActual, int maxPwmActual,
                                            int directionOk, const QString &result)
@@ -1005,7 +963,7 @@ bool DatabaseManager::logSurfaceTestResult(int flightId, const QString &surfaceI
 }
 
 /**
- * @brief Query hardware test events for a flight
+ * Query hardware test events for a flight
  *
  * Returns a JSON array of all servo test steps for the given flight ID,
  * ordered by insertion order.  Each entry includes the PWM targets,
@@ -1109,8 +1067,8 @@ void appendWriteFailure(const QString &dbPath, const char *tableName,
 } // namespace
 
 /**
- * @brief Execute a query, logging a warning with the table name on failure
- * @return true if the query succeeded
+ * Execute a query, logging a warning with the table name on failure
+ * Returns true if the query succeeded
  */
 bool DatabaseManager::execOrWarn(QSqlQuery &query, const char *tableName, bool trackFailure)
 {
@@ -1140,7 +1098,7 @@ bool DatabaseManager::execOrWarn(QSqlQuery &query, const char *tableName, bool t
     return true;
 }
 
-// ── Transactions ────────────────────────────────────────────────────────────
+// Transactions
 // Wrap multi-table writes for one logical event (arm/disarm, post-flight
 // completion, compliance acknowledgment) so a failure mid-way rolls back all
 // partial rows instead of leaving an inconsistent audit trail.
@@ -1178,9 +1136,7 @@ bool DatabaseManager::rollbackTransaction()
     return true;
 }
 
-/**
- * @brief Escape special characters for safe embedding in hand-built JSON strings
- */
+// Escape special characters for safe embedding in hand-built JSON strings
 QString DatabaseManager::escapeJson(const QString &raw)
 {
     QString out = raw;
@@ -1192,13 +1148,12 @@ QString DatabaseManager::escapeJson(const QString &raw)
     return out;
 }
 
-/** @brief Returns the compile-time latest schema version (kLatestSchemaVersion). */
+/** Returns the compile-time latest schema version (kLatestSchemaVersion). */
 int DatabaseManager::schemaVersion() const
 {
     return kLatestSchemaVersion;
 }
 
-/** @brief Returns the highest schema version recorded in the database. */
 int DatabaseManager::storedSchemaVersion() const
 {
     assertMainThread();
@@ -1211,7 +1166,7 @@ int DatabaseManager::storedSchemaVersion() const
 }
 
 /**
- * @brief Run incremental schema migrations from the stored version to latest.
+ * Run incremental schema migrations from the stored version to latest.
  *
  * Each migration case adds columns or tables that didn't exist in the
  * previous version.  The version number is recorded after each successful
@@ -1255,7 +1210,7 @@ bool DatabaseManager::migrateSchema()
         case 1:
         case 2:
         case 3:
-            // Handled by createTables() — just record the version
+            // Handled by createTables(), just record the version
             break;
         case 4: {
             // v4: fingerprint columns + vehicle_config table (Phase 8/9)
@@ -1280,7 +1235,6 @@ bool DatabaseManager::migrateSchema()
             break;
         }
         case 5: {
-            // v5: plan_lat/plan_lon columns for per-plan location coordinates
             QSqlQuery pragma5(m_db);
             pragma5.exec("PRAGMA table_info(flight_sessions)");
             bool hasLat = false;
@@ -1294,7 +1248,6 @@ bool DatabaseManager::migrateSchema()
             break;
         }
         case 6: {
-            // v6: energy_consumed_wh/distance_m on flight_sessions; check_config table
             QSqlQuery pragma6(m_db);
             pragma6.exec("PRAGMA table_info(flight_sessions)");
             bool hasEnergy = false;
@@ -1317,7 +1270,6 @@ bool DatabaseManager::migrateSchema()
             break;
         }
         case 7: {
-            // v7: motor_test_results audit table
             q.exec("CREATE TABLE IF NOT EXISTS motor_test_results ("
                    "id INTEGER PRIMARY KEY AUTOINCREMENT,"
                    "vehicle_sys_id INTEGER NOT NULL,"
@@ -1332,7 +1284,6 @@ bool DatabaseManager::migrateSchema()
             break;
         }
         case 8: {
-            // v8: expanded vehicle profile columns
             auto addCol = [&](const QString &colDef) {
                 QSqlQuery pragma8(m_db);
                 pragma8.exec("PRAGMA table_info(vehicles)");
@@ -1362,7 +1313,6 @@ bool DatabaseManager::migrateSchema()
             break;
         }
         case 9: {
-            // v9: operators, flights, flight_check_results, flight_telemetry_events tables
             q.exec("CREATE TABLE IF NOT EXISTS operators ("
                    "id INTEGER PRIMARY KEY AUTOINCREMENT,"
                    "name TEXT NOT NULL,"
@@ -1418,7 +1368,6 @@ bool DatabaseManager::migrateSchema()
             break;
         }
         case 10: {
-            // v10: no_fly_zones + zone_compliance_log tables (airspace compliance)
             q.exec("CREATE TABLE IF NOT EXISTS no_fly_zones ("
                    "id INTEGER PRIMARY KEY AUTOINCREMENT,"
                    "name TEXT NOT NULL,"
@@ -1472,7 +1421,6 @@ bool DatabaseManager::migrateSchema()
             break;
         }
         case 12: {
-            // v12: flight summary columns + telemetry snapshot columns;
             // rebuilds flights to drop the broken vehicle_id FK.
             //
             // The v9 flights table declares `vehicle_id INTEGER NOT NULL
@@ -1549,7 +1497,6 @@ bool DatabaseManager::migrateSchema()
             break;
         }
         case 13: {
-            // v13: zone_id + intersection columns on zone_compliance_log for
             // the automatic per-zone compliance audit.  zone_id uses ON DELETE
             // SET NULL so deleting a zone referenced by old log rows never
             // fails under PRAGMA foreign_keys=ON.
@@ -1572,7 +1519,7 @@ bool DatabaseManager::migrateSchema()
             break;
         }
         case 14: {
-            // v14: uav_weight_kg on vehicles — empty-airframe weight used by the
+            // v14: uav_weight_kg on vehicles, empty-airframe weight used by the
             // payload/battery flight-time estimate in the gimbal/payload UI.
             QSqlQuery pragma14(m_db);
             pragma14.exec("PRAGMA table_info(vehicles)");
@@ -1588,7 +1535,7 @@ bool DatabaseManager::migrateSchema()
 
             // Self-heal vehicle columns introduced by earlier migrations.  A
             // database that skipped a step (partial restore, hand-built file)
-            // would otherwise leave upsertVehicleEx() failing to prepare — its
+            // would otherwise leave upsertVehicleEx() failing to prepare, its
             // INSERT references frame/motor/gps columns that only cases 8–11
             // add.  ALTER ADD is idempotent per-column via the PRAGMA check.
             const QStringList v14VehicleCols = {
@@ -1621,7 +1568,6 @@ bool DatabaseManager::migrateSchema()
             break;
         }
         case 15: {
-            // v15: target location columns on flight_sessions — the
             // operator-confirmed target (lat/lon + source tag) submitted from
             // the preflight checklist.  Kept on the session row so the value
             // is available for the whole flight record.
@@ -1644,7 +1590,6 @@ bool DatabaseManager::migrateSchema()
             break;
         }
         case 16: {
-            // v16: motor_thrust_table on vehicles — JSON blob holding the
             // thrust(g)→current(A) pull-test datasheet used by the battery
             // time estimator on the gimbal/payload page.  Empty string means
             // "use the built-in default table".
@@ -1665,7 +1610,7 @@ bool DatabaseManager::migrateSchema()
             break;
         }
         case 17: {
-            // v17: battery pack config on vehicles — the per-profile pack
+            // v17: battery pack config on vehicles, the per-profile pack
             // inputs for the live battery flight-time estimate (N_series,
             // N_parallel, cell mAh, reserve fraction).
             const QStringList v17BattCols = {
@@ -1690,7 +1635,6 @@ bool DatabaseManager::migrateSchema()
             break;
         }
         case 18: {
-            // v18: battery chemistry/type selector (LiPo/LiIon/LiHV) on vehicles.
             QSqlQuery pragma18(m_db);
             pragma18.exec("PRAGMA table_info(vehicles)");
             bool hasType = false;
@@ -1711,7 +1655,7 @@ bool DatabaseManager::migrateSchema()
             //     (audit rows previously linked only via a sysid join).
             //   * target location moves onto the flight row itself instead of
             //     flight_sessions, which was keyed by its own AUTOINCREMENT id
-            //     while callers passed flights.id — a cross-table id collision.
+            //     while callers passed flights.id: a cross-table id collision.
             QSqlQuery pragma19(m_db);
             pragma19.exec("PRAGMA table_info(flights)");
             QStringList flightCols;
@@ -1737,7 +1681,6 @@ bool DatabaseManager::migrateSchema()
             break;
         }
         case 20: {
-            // v20: battery pack registry. Rated capacity is
             // cell_mah * parallel_cells; a flight counts as a cycle when it
             // used at least 20 % of it (used_mah).
             auto addCol = [this, &q](const QString &table, const QString &colDef) {
@@ -2018,7 +1961,7 @@ bool DatabaseManager::migrateSchema()
 }
 
 /**
- * @brief Close flight records left open by a crash or power loss.
+ * Close flight records left open by a crash or power loss.
  *
  * Any flight with armed_at set but ended_at null is considered interrupted:
  * its end timestamp and duration are derived from the armed time and a note
@@ -2121,7 +2064,7 @@ bool DatabaseManager::recoverOrphanedSessions()
     return true;
 }
 
-// ── Session recording (SessionRecorder is the only caller) ──────────────────
+// Session recording (SessionRecorder is the only caller)
 
 static QString utcIso(const QDateTime &time)
 {
@@ -2447,7 +2390,7 @@ bool DatabaseManager::recordCheckResult(const QString &checkId, const QString &s
     return execOrWarn(q, "recordCheckResult");
 }
 
-// ── Component maintenance ─────────────────────────────────────────────────
+// Component maintenance
 // CRUD operations for replaceable hardware components (motors, props,
 // batteries, ESCs, etc.).  Each component tracks max hours and max
 // cycles; MaintenanceTracker compares current usage against these limits
@@ -2554,7 +2497,7 @@ QString DatabaseManager::listComponentsJson()
     return json;
 }
 
-// ── Vehicle profile CRUD ────────────────────────────────────────────────────
+// Vehicle profile CRUD
 // The vehicles table is the master registry.  upsertVehicle/upsertVehicleEx
 // use INSERT ... ON CONFLICT to create or update in a single statement.
 // "device_uid" is the hardware UID from the autopilot (e.g. PX4's SYS_UID);
@@ -2663,7 +2606,7 @@ bool DatabaseManager::upsertVehicleEx(const QString &deviceUid, const QString &f
     return execOrWarn(q, "upsertVehicleEx");
 }
 
-/** @brief Stores the empty-airframe weight (kg) for a vehicle profile. */
+/** Stores the empty-airframe weight (kg) for a vehicle profile. */
 bool DatabaseManager::updateVehicleUavWeight(const QString &deviceUid, double weightKg)
 {
     if (!m_initialized || deviceUid.isEmpty()) return false;
@@ -2674,7 +2617,7 @@ bool DatabaseManager::updateVehicleUavWeight(const QString &deviceUid, double we
     return execOrWarn(q, "updateVehicleUavWeight");
 }
 
-/** @brief Returns the stored empty-airframe weight (kg), or 0 when unknown. */
+/** Returns the stored empty-airframe weight (kg), or 0 when unknown. */
 double DatabaseManager::vehicleUavWeight(const QString &deviceUid) const
 {
     assertMainThread();
@@ -2689,7 +2632,7 @@ double DatabaseManager::vehicleUavWeight(const QString &deviceUid) const
     return q.value(0).toDouble();
 }
 
-/** @brief Stores the thrust→current datasheet JSON for a vehicle profile. */
+/** Stores the thrust→current datasheet JSON for a vehicle profile. */
 bool DatabaseManager::updateVehicleMotorThrustTable(const QString &deviceUid, const QString &json)
 {
     if (!m_initialized || deviceUid.isEmpty()) return false;
@@ -2700,7 +2643,6 @@ bool DatabaseManager::updateVehicleMotorThrustTable(const QString &deviceUid, co
     return execOrWarn(q, "updateVehicleMotorThrustTable");
 }
 
-/** @brief Returns the stored thrust→current datasheet JSON ('' when none). */
 QString DatabaseManager::vehicleMotorThrustTable(const QString &deviceUid) const
 {
     assertMainThread();
@@ -2715,7 +2657,7 @@ QString DatabaseManager::vehicleMotorThrustTable(const QString &deviceUid) const
     return q.value(0).toString();
 }
 
-/** @brief Stores the battery pack config for a vehicle profile (v17). */
+/** Stores the battery pack config for a vehicle profile (v17). */
 bool DatabaseManager::updateVehicleBatteryConfig(const QString &deviceUid, int series,
                                                  int parallel, int cellMah, double reserve,
                                                  const QString &batteryType)
@@ -2733,7 +2675,7 @@ bool DatabaseManager::updateVehicleBatteryConfig(const QString &deviceUid, int s
     return execOrWarn(q, "updateVehicleBatteryConfig");
 }
 
-/** @brief Reads the battery pack config for a vehicle profile. Returns false when the
+/** Reads the battery pack config for a vehicle profile. Returns false when the
  *         vehicle row is missing; output pointers are left untouched in that case. */
 bool DatabaseManager::vehicleBatteryConfig(const QString &deviceUid, int *series,
                                            int *parallel, int *cellMah, double *reserve,
@@ -3082,7 +3024,7 @@ QString DatabaseManager::searchVehicles(const QString &query)
     return QString::fromUtf8(QJsonDocument(arr).toJson(QJsonDocument::Compact));
 }
 
-// ── Operator CRUD ───────────────────────────────────────────────────────────
+// Operator CRUD
 
 int DatabaseManager::insertOperator(const QString &name, const QString &role)
 {
@@ -3127,7 +3069,7 @@ bool DatabaseManager::updateOperatorStats(int operatorId, bool wasFlight)
     return execOrWarn(q, "updateOperatorStats");
 }
 
-// ── Flight session (new flight record system) ───────────────────────────────
+// Flight session (new flight record system)
 
 int DatabaseManager::openFlight(int operatorId, int vehicleId, const QString &mode,
                                 const QString &purpose, const QString &location,
@@ -3347,7 +3289,7 @@ QVariantMap DatabaseManager::getFlightById(int flightId)
     return row;
 }
 
-// ── Flight history (list + detail) ─────────────────────────────────────────
+// Flight history (list + detail)
 
 QVariantMap DatabaseManager::queryFlights(int page, const QString &fromDate,
                                           const QString &toDate,
@@ -3639,7 +3581,7 @@ QList<QVariantMap> DatabaseManager::getSurfaceTestsForFlight(int flightId)
     return records;
 }
 
-// ── Flight summary helpers ────────────────────────────────────────────────
+// Flight summary helpers
 
 QVariantMap DatabaseManager::getCheckCountsForFlight(int flightId)
 {
@@ -3682,7 +3624,7 @@ int DatabaseManager::getAnomalyCountForFlight(int flightId)
     return 0;
 }
 
-// ── Flight check results ────────────────────────────────────────────────────
+// Flight check results
 
 bool DatabaseManager::insertFlightCheckResult(int flightId, const QString &checkId,
                                               const QString &category, bool isPostFlight,
@@ -3707,7 +3649,7 @@ bool DatabaseManager::insertFlightCheckResult(int flightId, const QString &check
     return execOrWarn(q, "insertFlightCheckResult");
 }
 
-// ── Flight telemetry events ─────────────────────────────────────────────────
+// Flight telemetry events
 
 bool DatabaseManager::insertTelemetryEvent(int flightId, const QString &eventType,
                                            const QString &triggeredBy, double batteryV,
@@ -3758,7 +3700,7 @@ bool DatabaseManager::insertTelemetryEventSnapshot(int flightId, const QString &
     return execOrWarn(q, "insertTelemetryEventSnapshot");
 }
 
-// ── Vehicle registry (fingerprint-based) ────────────────────────────────────
+// Vehicle registry (fingerprint-based)
 
 QString DatabaseManager::lookupVehicleByFingerprint(const QString &fingerprint)
 {
@@ -3890,7 +3832,7 @@ bool DatabaseManager::updateVehicleFirmware(const QString &fingerprint, const QS
     return execOrWarn(q, "updateVehicleFirmware");
 }
 
-/** @brief Re-keys a vehicle to a new (better) fingerprint, e.g. when the
+/** Re-keys a vehicle to a new (better) fingerprint, e.g. when the
  *         hardware UID arrives and upgrades a sysid-based fallback identity. */
 bool DatabaseManager::updateVehicleFingerprint(const QString &oldFingerprint, const QString &newFingerprint,
                                                const QString &newSource, const QString &newDeviceUid)
@@ -3983,7 +3925,7 @@ bool DatabaseManager::updateVehicleFingerprint(const QString &oldFingerprint, co
     return true;
 }
 
-/** @brief Refreshes the live attribute columns for a known fingerprint.
+/** Refreshes the live attribute columns for a known fingerprint.
  *         Called on every connect so the Vehicles page always reflects the
  *         current firmware, airframe and autopilot details. */
 bool DatabaseManager::updateVehicleAttributes(const QString &fingerprint, const QString &autopilotType,
@@ -4022,7 +3964,7 @@ bool DatabaseManager::updateVehicleAttributes(const QString &fingerprint, const 
     return execOrWarn(q, "updateVehicleAttributes");
 }
 
-/** @brief Accumulates a non-bench flight's duration and count onto the
+/** Accumulates a non-bench flight's duration and count onto the
  *         vehicle's totals. Called once from the recorder's close handler so
  *         the Vehicles page shows real time per airframe, whether or not a
  *         Flight form was filled. Keyed by the canonical device_uid. */
@@ -4097,9 +4039,9 @@ static QString csvQuote(const QString &value)
     return v;
 }
 
-/** @brief Exports the vehicle registry to a CSV file in the user's Documents
+/** Exports the vehicle registry to a CSV file in the user's Documents
  *         folder, optionally filtered by a last-seen date range (YYYY-MM-DD).
- * @return absolute path of the written file, or an empty string on failure. */
+ * Returns absolute path of the written file, or an empty string on failure. */
 QString DatabaseManager::exportVehiclesCsv(const QString &fromDate, const QString &toDate)
 {
     assertMainThread();
@@ -4189,13 +4131,13 @@ static QString defaultExportPath(const QString &stampPrefix)
     return QStringLiteral("%1/%2_%3.csv").arg(dir, stampPrefix, stamp);
 }
 
-/** @brief Exports the filtered flight list (same WHERE logic as
+/** Exports the filtered flight list (same WHERE logic as
  *         queryFlights, minus pagination/search) to a CSV file in the user's
  *         Documents folder.
  * @param fromDate/toDate  Inclusive date range (YYYY-MM-DD); empty = any.
- * @param vehicleId        MAVLink sysid to filter on; 0 = any.
- * @param mode             Session mode ("FLIGHT"/"TRAINING"/"TESTING"); "" = any.
- * @return absolute path of the written file, or an empty string on failure. */
+ * vehicleId: MAVLink sysid to filter on; 0 = any.
+ * mode: Session mode ("FLIGHT"/"TRAINING"/"TESTING"); "" = any.
+ * Returns absolute path of the written file, or an empty string on failure. */
 QString DatabaseManager::exportFlightsCsv(const QString &fromDate,
                                           const QString &toDate,
                                           int vehicleId,
@@ -4272,9 +4214,9 @@ QString DatabaseManager::exportFlightsCsv(const QString &fromDate,
     return path;
 }
 
-/** @brief Exports every event, check result and test for ONE flight as a
+/** Exports every event, check result and test for ONE flight as a
  *         multi-section CSV file in the user's Documents folder.
- * @return absolute path of the written file, or an empty string on failure. */
+ * Returns absolute path of the written file, or an empty string on failure. */
 QString DatabaseManager::exportFlightDetailCsv(int flightId)
 {
     if (!m_initialized || flightId <= 0) return {};
@@ -4462,7 +4404,7 @@ QVariantMap DatabaseManager::getFlightStats(const QString &fromDate,
     return stats;
 }
 
-// ── Vehicle check config ─────────────────────────────────────────────────────
+// Vehicle check config
 
 bool DatabaseManager::saveVehicleConfig(const QString &fingerprint, const QString &configJson)
 {
@@ -4492,7 +4434,7 @@ QString DatabaseManager::loadVehicleConfig(const QString &fingerprint)
     return {};
 }
 
-// ── Battery CRUD ────────────────────────────────────────────────────────────
+// Battery CRUD
 // Batteries are tracked independently of vehicles since they can be
 // swapped.  Each battery is identified by serial number and accumulates
 // a total cycle count across all vehicles it has been used in.
@@ -4539,7 +4481,7 @@ QString DatabaseManager::getBattery(const QString &serialNumber)
         .arg(escapeJson(q.value(5).toString()));
 }
 
-// ── Battery cycle CRUD ──────────────────────────────────────────────────────
+// Battery cycle CRUD
 // Each row records a single flight's battery health snapshot.
 // getBatteryHealthTrend compares the earliest and latest capacities
 // to estimate degradation percentage.
@@ -4611,7 +4553,7 @@ int DatabaseManager::getBatteryCycleCount(const QString &serialNumber)
     return 0;
 }
 
-// ── Battery pack registry ──────────────────────────────────────────────────
+// Battery pack registry
 
 static QVariantMap batteryPackRow(const QSqlQuery &q)
 {
@@ -4720,7 +4662,7 @@ bool DatabaseManager::recordBatteryFlight(int flightSessionId, const QString &se
 }
 
 /**
- * @brief Record a battery cycle marker for a completed flight session.
+ * Record a battery cycle marker for a completed flight session.
  *
  * Only counts as a cycle if the session lasted >= 30 seconds and no
  * cycle has already been recorded for that session (prevents double-counting).
@@ -4781,7 +4723,7 @@ bool DatabaseManager::incrementBatteryCycle(int flightSessionId, const QString &
 }
 
 /**
- * @brief Compute battery degradation trend from all recorded cycles.
+ * Compute battery degradation trend from all recorded cycles.
  *
  * Returns a JSON object with baseline/latest capacity, retained percentage,
  * average voltage sag, average resting voltage, and total cycle count.
@@ -4836,7 +4778,7 @@ QString DatabaseManager::getBatteryHealthTrend(const QString &serialNumber)
         .arg(totalCycles);
 }
 
-// ── Flight session CRUD ─────────────────────────────────────────────────────
+// Flight session CRUD
 
 int DatabaseManager::startFlightSession(const QString &deviceUid, const QString &batterySerial,
                                         double payloadWeightKg)
@@ -4897,8 +4839,8 @@ bool DatabaseManager::saveTargetLocation(int flightId, double lat, double lon,
     if (lat < -90.0 || lat > 90.0 || lon < -180.0 || lon > 180.0) return false;
 
     // Target location is owned by the flight's own audit row.  (Previously it
-    // was written to flight_sessions.id using a flights.id — two unrelated
-    // AUTOINCREMENT sequences — so the target landed on a random row.)
+    // was written to flight_sessions.id using a flights.id, two unrelated
+    // AUTOINCREMENT sequences: so the target landed on a random row.)
     QSqlQuery q(m_db);
     q.prepare("UPDATE flights "
               "SET target_lat = ?, target_lon = ?, target_source = ? WHERE id = ?");
@@ -4991,7 +4933,7 @@ QVariantMap DatabaseManager::getTargetLocation(int flightId)
     const double lat = q.value(0).toDouble();
     const double lon = q.value(1).toDouble();
     const QString source = q.value(2).toString();
-    // A flight row that never had a location carries NULLs —
+    // A flight row that never had a location carries NULLs,
     // report that as "no location" instead of a fake coordinate.
     if (source.isEmpty() && lat == 0.0 && lon == 0.0) return out;
     out.insert(QStringLiteral("lat"), lat);
@@ -5048,7 +4990,7 @@ QString DatabaseManager::getFlightSessions(const QString &deviceUid, int limit)
 }
 
 /**
- * @brief Compute a calibrated power model from recent flight session data.
+ * Compute a calibrated power model from recent flight session data.
  *
  * Averages Wh/km across the last N completed sessions that have both
  * energy and distance data.  Used for range prediction in the preflight
@@ -5098,7 +5040,7 @@ DatabaseManager::CalibratedPowerModel DatabaseManager::getCalibratedPowerModel(
             whPerKmValues.append(whPerKm);
             payloadPoints.append({payload, whPerKm});
             result.dataPointCount++;
-            // Hover energy rate (Wh/min) from the whole flight duration — the
+            // Hover energy rate (Wh/min) from the whole flight duration, the
             // only per-session time we persist.  Flight time approximates the
             // hover+loiter burn closely enough to "populate hoverWhPerMin".
             if (durationSec > 0.0) {
@@ -5190,7 +5132,7 @@ bool DatabaseManager::setCheckConfig(const QString &checkId, const QString &key,
 }
 
 /**
- * @brief Build a composite vehicle history summary.
+ * Build a composite vehicle history summary.
  *
  * Combines the vehicle profile, recent flight sessions, and battery health
  * trend into a single JSON object.  Used by the vehicle detail view and
@@ -5225,7 +5167,7 @@ QString DatabaseManager::getVehicleHistory(const QString &deviceUid)
     return QString::fromUtf8(QJsonDocument(vehicleObj).toJson(QJsonDocument::Compact));
 }
 
-// ── Check result audit ──────────────────────────────────────────────────────
+// Check result audit
 // Each individual checklist item evaluation is recorded here with its
 // outcome (Passed, Failed, Warning, Skipped) for compliance reporting.
 
@@ -5267,7 +5209,7 @@ QString DatabaseManager::getCheckResults(int flightSessionId)
     return QString::fromUtf8(QJsonDocument(arr).toJson(QJsonDocument::Compact));
 }
 
-// ── No-fly zone CRUD ────────────────────────────────────────────────────────
+// No-fly zone CRUD
 
 /// Inserts a new restricted-airspace zone.  Returns the new row id (or -1 on error).
 int DatabaseManager::insertZone(const QString &name, const QString &description,
@@ -5290,7 +5232,7 @@ int DatabaseManager::insertZone(const QString &name, const QString &description,
     const QString now = QDateTime::currentDateTimeUtc().toString(Qt::ISODate);
     q.addBindValue(now);
     q.addBindValue(now);
-    // Transaction wrapper — a partial write must never be possible.
+    // Transaction wrapper: a partial write must never be possible.
     m_db.transaction();
     if (!q.exec()) {
         m_db.rollback();
@@ -5320,7 +5262,7 @@ bool DatabaseManager::updateZone(int id, const QString &name, const QString &des
     q.addBindValue(active ? 1 : 0);
     q.addBindValue(QDateTime::currentDateTimeUtc().toString(Qt::ISODate));
     q.addBindValue(id);
-    // Transaction wrapper — updated_at is refreshed on every edit.
+    // Transaction wrapper: updated_at is refreshed on every edit.
     m_db.transaction();
     if (!q.exec()) {
         m_db.rollback();
@@ -5470,7 +5412,7 @@ bool DatabaseManager::seedDefaultZonesIfNeeded()
     return true;
 }
 
-// ── Manual zone compliance logging ──────────────────────────────────────────
+// Manual zone compliance logging
 
 /// Records an airspace compliance check for a flight (audit trail).  When
 /// zoneId > 0 the row represents one zone's intersection result; otherwise it
@@ -5495,7 +5437,7 @@ bool DatabaseManager::insertComplianceRecord(int flightId, int operatorId,
     q.addBindValue(overrideReason);
     if (zoneId > 0) q.addBindValue(zoneId); else q.addBindValue(QVariant(QMetaType::fromType<int>()));
     q.addBindValue(intersecting ? 1 : 0);
-    // Transaction wrapper — audit rows are written atomically.
+    // Transaction wrapper: audit rows are written atomically.
     m_db.transaction();
     if (!q.exec()) {
         m_db.rollback();
@@ -5591,7 +5533,7 @@ QList<QVariantMap> DatabaseManager::getComplianceHistory(int limit)
     return records;
 }
 
-// ── Motor table links and flights ────────────────────────────────────────
+// Motor table links and flights
 // A copter is linked to the maker's motor table for its motor and prop
 // (core/MotorTable.h); its flights on that table are kept for the charger
 // comparison and the mission estimate's record.

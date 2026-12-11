@@ -15,6 +15,16 @@
 
 class Vehicle;
 
+// Control-surface bench test for fixed wing and VTOL (multirotors have no surfaces).
+//
+// Surfaces come from the SERVOx_FUNCTION params, RCMAP and the SERVOn min/max/trim.
+// A sweep moves one surface in steps on a timer: RC override for the stick surfaces
+// (elevons isolated through the roll/pitch mix), DO_SET_SERVO for flaps. MANUAL is
+// re-sent during the sweep and SERVO_OUTPUT_RAW tells us whether the surface moved and
+// whether a pair went opposite or the same way. The operator then confirms the direction.
+//
+// A disarm or a mode change the autopilot makes on its own stops the sweep.
+
 struct ControlSurface {
     QString id;        // "elevon_l", "elevon_r", "aileron", "elevator", "rudder", "flap", "nose_wheel"
     QString label;     // "Left Elevon", "Right Elevon", "Aileron", ...
@@ -98,7 +108,7 @@ public:
     /// the left side moves" report can be told apart from an FC routing problem.
     int sweptPwm2() const { return m_sweptPwm2; }
 
-    /// "CH1=1500 CH2=1500 CH3=1500 CH4=1500" — the live SERVO_OUTPUT_RAW values
+    /// "CH1=1500 CH2=1500 CH3=1500 CH4=1500": the live SERVO_OUTPUT_RAW values
     /// for the first four servo output channels, updated whenever a message
     /// arrives.  Lets the operator see in one glance whether the flight
     /// controller is driving an output (CH2/CH4 sweeping) even when the physical
@@ -192,7 +202,7 @@ private:
     QVector<SurfaceState> m_states;
     int m_activeSurface = -1;
     int m_pendingSurfaceIndex = -1;   /// Surface waiting on an arm ACK before its sweep starts
-    bool m_pendingDisarmAck = false;  /// A disarm command is in flight — wait for its ACK
+    bool m_pendingDisarmAck = false;  /// A disarm command is in flight, wait for its ACK
     bool m_feedbackObserved = false;  /// Valid SERVO_OUTPUT_RAW seen during the current sweep
     bool m_isArmed = false;
     bool m_weArmed = false;           /// True only while THIS controller's arm request holds the vehicle armed (BenchDisarm)

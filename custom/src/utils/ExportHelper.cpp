@@ -37,7 +37,7 @@ QString ExportHelper::defaultExportDir() const
     return exportDir();
 }
 
-// ── Compliance log access ───────────────────────────────────────────────
+// Compliance log access
 // Thin passthrough to DatabaseManager for QML convenience.
 
 bool ExportHelper::saveComplianceLog(const QString &logId, const QString &vehicleId,
@@ -147,7 +147,7 @@ static QString badge(const QString &label, const QString &color)
 }
 
 /**
- * @brief Generate a styled HTML compliance report from a JSON record.
+ * Generate a styled HTML compliance report from a JSON record.
  *
  * Renders telemetry snapshot, sensor health, checklist item results,
  * final preflight checks, and payload status into a single-page report
@@ -325,7 +325,7 @@ QString ExportHelper::generateHash(const QString &data)
     return QString::fromLatin1(hash.toHex());
 }
 
-// ── Phase 8: Structured CSV export ─────────────────────────────────────
+// Phase 8: Structured CSV export
 // Sectioned CSV files with [Section] headers that can be parsed by
 // downstream tools.  Each export includes session metadata, check
 // results, overrides, and optionally battery health data.
@@ -341,7 +341,7 @@ QString ExportHelper::escCsv(const QString &value)
 }
 
 /**
- * @brief Gather operator overrides from QSettings for inclusion in exports.
+ * Gather operator overrides from QSettings for inclusion in exports.
  *
  * Overrides are stored under "preflight_overrides/<sysId>" groups in
  * QSettings.  Returns CSV lines in the format: sysId,checkId,status:reason.
@@ -539,7 +539,7 @@ QString ExportHelper::saveVehicleHistoryCsv(const QString &deviceUid, const QStr
     return path;
 }
 
-/** @brief Stub — fleet-wide CSV export awaiting multi-vehicle support (Phase 5). */
+/** Stub: fleet-wide CSV export awaiting multi-vehicle support (Phase 5). */
 QString ExportHelper::saveFleetCsv(const QString &baseName)
 {
     // Stub: multi-vehicle / fleet-wide export not yet available
@@ -557,10 +557,10 @@ QString ExportHelper::saveFleetCsv(const QString &baseName)
     return path;
 }
 
-// ── Phase 8: Human-readable HTML report ─────────────────────────────
+// Phase 8: Human-readable HTML report
 
 /**
- * @brief Build a styled HTML report for a single preflight session.
+ * Build a styled HTML report for a single preflight session.
  *
  * Includes summary counts (passed/failed/warned/skipped), a table of
  * all check results with color-coded badges, and any operator overrides.
@@ -671,7 +671,7 @@ QString ExportHelper::buildSessionHtml(int sessionId, const QString &deviceUid) 
 }
 
 /**
- * @brief Build a styled HTML report for a vehicle's full history.
+ * Build a styled HTML report for a vehicle's full history.
  *
  * Sections: vehicle summary stats, flight session table, battery cycle
  * history with capacity/sag/voltage, and operator override history.
@@ -797,7 +797,6 @@ QString ExportHelper::buildVehicleHtml(const QString &deviceUid) const
     return html;
 }
 
-/** @brief Build and save a session HTML report to disk. */
 QString ExportHelper::saveSessionReport(int sessionId, const QString &baseName, const QString &deviceUid)
 {
     QString html = buildSessionHtml(sessionId, deviceUid);
@@ -810,7 +809,6 @@ QString ExportHelper::saveSessionReport(int sessionId, const QString &baseName, 
     return path;
 }
 
-/** @brief Build and save a full vehicle history HTML report to disk. */
 QString ExportHelper::saveVehicleReport(const QString &deviceUid, const QString &baseName)
 {
     QString html = buildVehicleHtml(deviceUid);

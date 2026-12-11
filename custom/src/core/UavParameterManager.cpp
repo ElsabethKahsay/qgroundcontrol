@@ -1,6 +1,5 @@
 /**
- * @file UavParameterManager.cpp
- * @brief Parameter loading tracker with PX4/ArduPilot name mapping.
+ * Parameter loading tracker with PX4/ArduPilot name mapping.
  *
  * Monitors a watchlist of expected parameters, transitions to Ready when all
  * arrive or to Fallback on timeout. Maintains a local-name-keyed value cache
@@ -53,7 +52,6 @@ UavParameterManager::UavParameterManager(QObject *parent)
     connect(&m_timeout, &QTimer::timeout, this, &UavParameterManager::onTimeout);
 }
 
-/// Reset received set, start the timeout, and begin tracking the new watchlist.
 void UavParameterManager::setWatchlist(const QSet<QString> &params)
 {
     m_watchlist = params;
@@ -63,7 +61,6 @@ void UavParameterManager::setWatchlist(const QSet<QString> &params)
     emit statusChanged();
 }
 
-/// Record that a parameter has arrived and re-evaluate readiness.
 void UavParameterManager::notifyParamReceived(const QString &name)
 {
     if (!m_watchlist.contains(name))

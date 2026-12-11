@@ -1,6 +1,5 @@
 /**
- * @file PreflightStateMachine.cpp
- * @brief Finite state machine implementation for the preflight evaluation lifecycle.
+ * Finite state machine implementation for the preflight evaluation lifecycle.
  *
  * Manages linear state transitions (Disconnected through Armed) and emits
  * semantic signals on key milestones (link established, param load complete,
