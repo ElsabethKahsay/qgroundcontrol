@@ -8,7 +8,7 @@ import QGroundControl.Controls
 import com.uav.preflight 1.0
 import cpts 1.0
 
-// ── Airspace Compliance System ──────────────────────────────────────────────
+// Airspace Compliance System
 // Persistent knowledge base of known restricted airspace (no-fly zones).
 // Compliance has two layers:
 //   1. AUTOMATIC: ZoneComplianceCheck (preflight Safety category) tests the
@@ -16,7 +16,7 @@ import cpts 1.0
 //      audit rows.  Intersected zones can be acknowledged here or from the
 //      preflight checklist.
 //   2. MANUAL: the operator reviews the zone list / map and records a decision.
-// There is NO MAVLink geofence interaction — the Plan-view geofence is untouched.
+// There is NO MAVLink geofence interaction, the Plan-view geofence is untouched.
 //
 // This page follows the QGC AnalyzePage pattern (like FlightHistoryPage) so it
 // renders correctly inside the AnalyzeView panel loader.
@@ -39,7 +39,7 @@ AnalyzePage {
 
     // Automatic no-fly-zone route check. Single source of truth: the check is
     // owned/registered by PreflightManager (airspace.zone_compliance) and runs
-    // the shared ZoneComplianceTool — never a per-page duplicate path.
+    // the shared ZoneComplianceTool: never a per-page duplicate path.
     readonly property var _zoneCheck: PreflightManager ? PreflightManager.checkById("airspace.zone_compliance") : null
 
     // Compliance-log flight filter (-1 = all flights)
@@ -232,7 +232,7 @@ AnalyzePage {
             height: root.availableHeight
             spacing: 0
 
-            // ── Transient notice banner (model errors / overlap advisories) ──
+            // Transient notice banner (model errors and overlap advisories)
             Rectangle {
                 Layout.fillWidth: true
                 Layout.preferredHeight: 36
@@ -264,7 +264,7 @@ AnalyzePage {
                 }
             }
 
-            // ── Tabs ────────────────────────────────────────────────
+            // Tabs
             TabBar {
                 id: tabBar
                 Layout.fillWidth: true
@@ -346,9 +346,7 @@ AnalyzePage {
                 Layout.fillHeight: true
                 currentIndex: tabBar.currentIndex
 
-                // ══════════════════════════════════════════════════════
-                // TAB 1 — ZONE LIST
-                // ══════════════════════════════════════════════════════
+                // TAB 1: ZONE LIST
                 Rectangle {
                     color: "transparent"
 
@@ -369,7 +367,7 @@ AnalyzePage {
                                 Layout.fillWidth: true
                             }
 
-                            // ── Name search ──
+                            // Name search
                             TextField {
                                 id: zoneSearchField
                                 Layout.preferredWidth: 200
@@ -407,7 +405,7 @@ AnalyzePage {
                                 }
                             }
 
-                            // ── Sort mode ──
+                            // Sort mode
                             ComboBox {
                                 id: sortCombo
                                 Layout.preferredWidth: 150
@@ -450,7 +448,7 @@ AnalyzePage {
                             }
                         }
 
-                        // ── Column headers ──────────────────────────
+                        // Column headers
                         Rectangle {
                             Layout.fillWidth: true
                             Layout.preferredHeight: 26
@@ -505,7 +503,7 @@ AnalyzePage {
                             }
                         }
 
-                        // ── Zone rows + detail panel ────────────────
+                        // Zone rows + detail panel
                         RowLayout {
                             Layout.fillWidth: true
                             Layout.fillHeight: true
@@ -698,9 +696,7 @@ AnalyzePage {
                     }
                 }
 
-                // ══════════════════════════════════════════════════════
-                // TAB 2 — MAP VIEW (display only)
-                // ══════════════════════════════════════════════════════
+                // TAB 2: MAP VIEW (display only)
                 Rectangle {
                     color: "transparent"
 
@@ -728,7 +724,7 @@ AnalyzePage {
                             }
                         }
 
-                        // ── Map ─────────────────────────────────────
+                        // Map
                         Rectangle {
                             Layout.fillWidth: true
                             Layout.fillHeight: true
@@ -878,7 +874,7 @@ AnalyzePage {
                                 }
                             }
 
-                            // ── Map Floating Zoom & Navigation Controls ──
+                            // Map Floating Zoom & Navigation Controls
                             Column {
                                 anchors.top: parent.top
                                 anchors.right: parent.right
@@ -939,7 +935,7 @@ AnalyzePage {
                                 }
                             }
 
-                            // ── Map Legend ──
+                            // Map Legend
                             Rectangle {
                                 anchors.top: parent.top
                                 anchors.left: parent.left
@@ -980,9 +976,7 @@ AnalyzePage {
                     }
                 }
 
-                // ══════════════════════════════════════════════════════════
-                // TAB 3 — COMPLIANCE LOG
-                // ══════════════════════════════════════════════════════════
+                // TAB 3: COMPLIANCE LOG
                 Rectangle {
                     color: "transparent"
 
@@ -1024,7 +1018,7 @@ AnalyzePage {
                             }
                         }
 
-                        // ── Automatic route check (ZoneComplianceCheck) ──
+                        // Automatic route check (ZoneComplianceCheck)
                         Rectangle {
                             id: autoCheckCard
                             Layout.fillWidth: true
@@ -1077,7 +1071,7 @@ AnalyzePage {
                                     wrapMode: Text.WordWrap
                                 }
 
-                                // Unacknowledged intersecting zones — ack each with a reason
+                                // Unacknowledged intersecting zones: ack each with a reason
                                 Repeater {
                                     model: autoCheckCard._unackedIds
 
@@ -1119,7 +1113,7 @@ AnalyzePage {
                             }
                         }
 
-                        // ── Flight filter ───────────────────────────
+                        // Flight filter
                         RowLayout {
                             Layout.fillWidth: true
                             spacing: Config.spacingSmall
@@ -1161,7 +1155,7 @@ AnalyzePage {
                             Item { Layout.fillWidth: true }
                         }
 
-                        // ── History table ───────────────────────────
+                        // History table
                         Rectangle {
                             Layout.fillWidth: true
                             Layout.preferredHeight: 26
@@ -1311,9 +1305,7 @@ AnalyzePage {
             }
         }
 
-        // ═══════════════════════════════════════════════════════════════════
         // ZONE ADD / EDIT FORM
-        // ═══════════════════════════════════════════════════════════════════
     }
 
     Dialog {
@@ -1604,9 +1596,7 @@ AnalyzePage {
         }
     }
 
-    // ═══════════════════════════════════════════════════════════════════
     // ZONE DELETE CONFIRMATION
-    // ═══════════════════════════════════════════════════════════════════
     Dialog {
         id: deleteConfirmDialog
         Component.onCompleted: Config.applyDarkPalette(deleteConfirmDialog)
@@ -1690,9 +1680,7 @@ AnalyzePage {
         }
     }
 
-    // ═══════════════════════════════════════════════════════════════════
     // ZONE DETAIL POPUP (map tap)
-    // ═══════════════════════════════════════════════════════════════════
     Popup {
         id: zonePopup
         Component.onCompleted: Config.applyDarkPalette(zonePopup)
@@ -1755,9 +1743,7 @@ AnalyzePage {
         }
     }
 
-    // ═══════════════════════════════════════════════════════════════════
     // COMPLIANCE RECORD DETAIL POPUP
-    // ═══════════════════════════════════════════════════════════════════
     Popup {
         id: recordDialog
         Component.onCompleted: Config.applyDarkPalette(recordDialog)
@@ -1813,9 +1799,7 @@ AnalyzePage {
         }
     }
 
-    // ═══════════════════════════════════════════════════════════════════
     // ZONE CROSSING ACKNOWLEDGEMENT (automatic route check)
-    // ═══════════════════════════════════════════════════════════════════
     Dialog {
         id: ackDialog
         Component.onCompleted: Config.applyDarkPalette(ackDialog)
@@ -1910,9 +1894,7 @@ AnalyzePage {
         }
     }
 
-    // ═══════════════════════════════════════════════════════════════════
     // MANUAL COMPLIANCE FORM (Part 3)
-    // ═══════════════════════════════════════════════════════════════════
     Dialog {
         id: complianceDialog
         Component.onCompleted: Config.applyDarkPalette(complianceDialog)

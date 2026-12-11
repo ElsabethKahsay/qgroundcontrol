@@ -1,25 +1,12 @@
-// Component: TelemetryBar
-// Purpose: Arc gauge for displaying a telemetry value with numeric readout in the center.
-//   Configurable min/max range, unit label, arc colors, and sweep angles.
-// Properties:
-//   value (real) — current gauge value (clamped between minValue and maxValue)
-//   minValue (real) — minimum of the gauge range (default: 0)
-//   maxValue (real) — maximum of the gauge range (default: 100)
-//   unit (string) — unit string displayed below the value (e.g. "V", "m/s")
-//   label (string) — subsystem label below the unit (default: "GAUGE")
-//   precision (int) — number of decimal places shown (default: 1)
-//   arcColor (color) — color of the value arc (default: Colors.primary)
-//   backgroundColor (color) — color of the background arc (default: Colors.surface)
-//   arcWidth (real) — thickness of the arc stroke (default: 14)
-//   startAngle (real) — arc start angle in degrees, 0 = 3 o'clock (default: -140)
-//   sweepAngle (real) — total arc sweep in degrees (default: 280)
+// Arc gauge for displaying a telemetry value with numeric readout in the center. Configurable
+// min/max range, unit label, arc colors, and sweep angles.
 import QtQuick
 import QtQuick.Shapes
 import com.uav.preflight 1.0
 Item {
     id: root
 
-    // ---- Customisable Properties ----
+    // Customisable Properties
     property real value: 0
     property real minValue: 0
     property real maxValue: 100
@@ -36,7 +23,7 @@ Item {
     implicitWidth: 200
     implicitHeight: 200
 
-    // --- Background Arc ---
+    // Background Arc
     Shape {
         anchors.fill: parent
         layer.enabled: true
@@ -60,7 +47,7 @@ Item {
         }
     }
 
-    // --- Value Arc ---
+    // Value Arc
     Shape {
         anchors.fill: parent
         layer.enabled: true
@@ -89,7 +76,7 @@ Item {
         }
     }
 
-    // --- Numeric Display in the Middle ---
+    // Numeric Display in the Middle
     Column {
         anchors.centerIn: parent
         spacing: 2

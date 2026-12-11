@@ -5,7 +5,7 @@ import QtQuick.Layouts
 import QGroundControl
 import com.uav.preflight 1.0
 
-// ── Motor Test Launcher ──────────────────────────────────────────────────────
+// Motor Test Launcher
 // Inline placeholder: compact single row shown inside checklist card.
 // Full per-motor UI is inside motorDialog (modal, dialog-based).
 Rectangle {
@@ -13,7 +13,7 @@ Rectangle {
 
     property var checklistCheck
 
-    // Compact height for inline row — kept aligned with sibling action cards
+    // Compact height for inline row, kept aligned with sibling action cards
     // (collapsed action card height is 72 incl. the loader's 10px padding).
     implicitHeight: Math.max(launcherRow.implicitHeight + Config.spacingMedium * 2, 62)
     radius: Config.radiusMedium
@@ -86,7 +86,7 @@ Rectangle {
         onClicked: root.requestOpen()
     }
 
-    // ── Inline launcher row ──────────────────────────────────────────────────
+    // Inline launcher row
     RowLayout {
         id: launcherRow
         anchors { fill: parent; margins: Config.spacingMedium }
@@ -156,7 +156,7 @@ Rectangle {
             Text { id: armedTxt; anchors.centerIn: parent; text: "\u26A0 DISARM"; font.pixelSize: Config.fontSizeSmall; font.bold: true; color: Colors.error }
         }
 
-        // Open dialog button — width follows its label so the text can never clip
+        // Open dialog button: width follows its label so the text can never clip
         CustomButton {
             id: openBtn
             Layout.preferredHeight: 34
@@ -170,9 +170,7 @@ Rectangle {
         }
     }
 
-    // ════════════════════════════════════════════════════════════════════════
-    // PROPS-OFF CONFIRMATION — required before every motor test session
-    // ════════════════════════════════════════════════════════════════════════
+    // PROPS-OFF CONFIRMATION: required before every motor test session
     Dialog {
         id: propsConfirm
         parent: Overlay.overlay
@@ -225,9 +223,7 @@ Rectangle {
         }
     }
 
-    // ════════════════════════════════════════════════════════════════════════
     // MOTOR TEST DIALOG
-    // ════════════════════════════════════════════════════════════════════════
     Dialog {
         id: motorDialog
         parent: Overlay.overlay
@@ -253,7 +249,7 @@ Rectangle {
             border.width: 1
         }
 
-        // ── Draggable title bar ──────────────────────────────────────────
+        // Draggable title bar
         header: Rectangle {
             height: 48
             color: Colors.surfaceLight
@@ -309,7 +305,7 @@ Rectangle {
             }
         }
 
-        // ── Dialog content ───────────────────────────────────────────────
+        // Dialog content
         contentItem: ScrollView {
             id: dialogScroll
             implicitHeight: Math.min(dialogCol.implicitHeight + Config.spacingMedium * 2,
@@ -328,7 +324,7 @@ Rectangle {
                 width: dialogScroll.availableWidth
                 spacing: Config.spacingMedium
 
-                // ── MANUAL mode + RC override (fixed wing / VTOL only) ──
+                // MANUAL mode + RC override (fixed wing and VTOL only)
                 RowLayout {
                     Layout.fillWidth: true
                     visible: VehicleProfileManager.vehicleKind === "FIXED_WING"
@@ -379,7 +375,7 @@ Rectangle {
                     Item { Layout.fillWidth: true }
                 }
 
-                // ── LOADING STATE ────────────────────────────────────────
+                // LOADING STATE
                 ColumnLayout {
                     Layout.fillWidth: true
                     visible: root._mc <= 0
@@ -402,7 +398,7 @@ Rectangle {
                     }
                 }
 
-                // ── ARMED OVERLAY (when dialog is open but user armed) ───
+                // ARMED OVERLAY (when dialog is open but user armed)
                 Rectangle {
                     Layout.fillWidth: true
                     Layout.preferredHeight: 52
@@ -431,7 +427,7 @@ Rectangle {
                     }
                 }
 
-                // ── SAFETY BANNER ────────────────────────────────────────
+                // SAFETY BANNER
                 Rectangle {
                     Layout.fillWidth: true
                     visible: root._mc > 0 && !root._armed
@@ -457,7 +453,7 @@ Rectangle {
                 }
 
 
-                // ── LIVE BATTERY READING ─────────────────────────────────
+                // LIVE BATTERY READING
                 Text {
                     objectName: "motorTestBattery"
                     visible: root._mc > 0 && text.length > 0
@@ -467,7 +463,7 @@ Rectangle {
                     Layout.fillWidth: true
                 }
 
-                // ── SHARED DURATION ──────────────────────────────────────
+                // SHARED DURATION
                 RowLayout {
                     Layout.fillWidth: true
                     visible: root._mc > 0
@@ -519,7 +515,7 @@ Rectangle {
                     }
                 }
 
-                // ── MOTOR CARD GRID ──────────────────────────────────────
+                // MOTOR CARD GRID
                 GridLayout {
                     Layout.fillWidth: true
                     visible: root._mc > 0
@@ -530,7 +526,7 @@ Rectangle {
                     Repeater {
                         model: root._mc > 0 ? root._mc : 0
 
-                        // ── Per-motor card ───────────────────────────────
+                        // Per-motor card
                         Rectangle {
                             id: mcard
                             required property int index
@@ -698,7 +694,7 @@ Rectangle {
                     } // Repeater
                 } // GridLayout
 
-                // ── Cooldown indicator ───────────────────────────────────
+                // Cooldown indicator
                 Text {
                     Layout.fillWidth: true
                     visible: root._mc > 0 && HardwareTestController.cooldownActive
@@ -707,7 +703,7 @@ Rectangle {
                     horizontalAlignment: Text.AlignHCenter
                 }
 
-                // ── Summary + confirm ────────────────────────────────────
+                // Summary + confirm
                 RowLayout {
                     Layout.fillWidth: true
                     visible: root._mc > 0
@@ -750,7 +746,7 @@ Rectangle {
             }
         }
 
-        // ── STOP ALL footer ──────────────────────────────────────────────
+        // STOP ALL footer
         footer: Rectangle {
             height: 48
             color: Colors.surfaceLight
@@ -803,7 +799,7 @@ Rectangle {
         }
     }
 
-    // ── First-test safety confirmation dialog ────────────────────────────────
+    // First-test safety confirmation dialog
     Dialog {
         id: safetyDialog
         property int pendingMotor: -1

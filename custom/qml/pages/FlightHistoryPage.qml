@@ -36,8 +36,8 @@ AnalyzePage {
         _handovers   = detail && detail.handovers    ? detail.handovers    : []
     }
 
-    // ── Helpers ──────────────────────────────────────────────────────
-    // DB timestamps are "YYYY-MM-DD HH:MM:SS" — the time half for event rows
+    // Helpers
+    // DB timestamps are "YYYY-MM-DD HH:MM:SS", the time half for event rows
     function fmtTime(ts) {
         return ts && ts.indexOf(" ") >= 0 ? ts.split(" ")[1] : (ts || "")
     }
@@ -101,7 +101,7 @@ AnalyzePage {
         if (evt === "BATTERY_CRIT" || evt === "CHECK_DEGRADED") return Colors.stateFail
         return Colors.textSecondary
     }
-    // Flight-mode badge tint for the mode column — same colours as the
+    // Flight-mode badge tint for the mode column, same colours as the
     // toolbar SessionStatusChip: FLIGHT green, TRAINING yellow, TESTING blue.
     function modeBadgeColor(m) {
         if (m === "FLIGHT") return Colors.statusPassDim
@@ -187,7 +187,7 @@ AnalyzePage {
             height: root.availableHeight
             spacing: 0
 
-            // ── Stats banner ─────────────────────────────────────────
+            // Stats banner
             Rectangle {
                 Layout.fillWidth: true
                 Layout.preferredHeight: 60
@@ -224,7 +224,7 @@ AnalyzePage {
                 }
             }
 
-            // ── Filter bar (sticky, above the list) ──────────────────
+            // Filter bar (sticky, above the list)
             Rectangle {
                 id: filterBar
                 Layout.fillWidth: true
@@ -415,13 +415,13 @@ AnalyzePage {
                 }
             }
 
-            // ── Main: list (35%) + detail (65%) ──────────────────────
+            // Main: list (35%) + detail (65%)
             RowLayout {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
                 spacing: 0
 
-                // ── Left: flight list ────────────────────────────────
+                // Left: flight list
                 Rectangle {
                     Layout.preferredWidth: parent.width * 0.35
                     Layout.fillHeight: true
@@ -619,7 +619,7 @@ AnalyzePage {
                         }
                     }
 
-                    // ── Empty state ──────────────────────────────────
+                    // Empty state
                     Item {
                         anchors.fill: parent
                         visible: root.historyModel.totalCount === 0
@@ -658,7 +658,7 @@ AnalyzePage {
                     }
                 }
 
-                // ── Right: detail panel ──────────────────────────────
+                // Right: detail panel
                 Rectangle {
                     Layout.fillWidth: true
                     Layout.fillHeight: true
@@ -687,7 +687,7 @@ AnalyzePage {
                                 width: detailScrollView.availableWidth
                                 spacing: Config.spacingMedium
 
-                                // ── Header ────────────────────────────
+                                // Header
                                 Column {
                                     Layout.fillWidth: true
                                     spacing: Config.spacingSmall
@@ -731,7 +731,7 @@ AnalyzePage {
                                     color: Colors.divider
                                 }
 
-                                // ── Pre-flight checks ─────────────────
+                                // Pre-flight checks
                                 CollapsibleSection {
                                     headerText: qsTr("PRE-FLIGHT CHECKS")
                                     summaryText: root.summaryLine(root._preChecks)
@@ -807,7 +807,7 @@ AnalyzePage {
                                     }
                                 }
 
-                                // ── Flight events ─────────────────────
+                                // Flight events
                                 CollapsibleSection {
                                     headerText: qsTr("FLIGHT EVENTS")
                                     summaryText: root._events.length + " " + qsTr("events")
@@ -864,7 +864,7 @@ AnalyzePage {
                                      }
                                  }
 
-                                // ── Post-flight checks ────────────────
+                                // Post-flight checks
                                 // Hidden for now. The post-flight results are still
                                 // recorded; set visible to true to show them again.
                                 CollapsibleSection {
@@ -915,7 +915,7 @@ AnalyzePage {
                                     }
                                 }
 
-                                // ── Motor tests ───────────────────────
+                                // Motor tests
                                 CollapsibleSection {
                                     headerText: qsTr("MOTOR TESTS")
                                     summaryText: root._motorTests.length + " " + qsTr("tests")
@@ -1013,7 +1013,7 @@ AnalyzePage {
                                     }
                                 }
 
-                                // ── Surface tests ─────────────────────
+                                // Surface tests
                                 CollapsibleSection {
                                     headerText: qsTr("SURFACE TESTS")
                                     summaryText: root._surfaceTests.length + " " + qsTr("tests")
@@ -1061,7 +1061,7 @@ AnalyzePage {
                                     }
                                 }
 
-                                // ── Zone compliance ───────────────────
+                                // Zone compliance
                                 CollapsibleSection {
                                     headerText: qsTr("ZONE COMPLIANCE")
                                     summaryText: root._compliance.length + " " + qsTr("zone checks")
@@ -1109,7 +1109,7 @@ AnalyzePage {
                                     }
                                 }
 
-                                // ── Handovers (training only) ─────────
+                                // Handovers (training only)
                                 // Handovers render only for flights that recorded them (training mode)
                                 CollapsibleSection {
                                     headerText: qsTr("TRAINER HANDOVERS")

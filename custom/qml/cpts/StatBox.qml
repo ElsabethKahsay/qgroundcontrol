@@ -1,9 +1,4 @@
-// Component: StatBox
-// Purpose: Compact label + value column used in the flight stats banner.
-// Properties:
-//   label (string) — small grey caption above the value
-//   value (string) — large value text (white by default)
-//   valueColor (color) — color of the value text (default Colors.textPrimary)
+// Compact label + value column used in the flight stats banner.
 import QtQuick
 import QtQuick.Layouts
 import com.uav.preflight 1.0

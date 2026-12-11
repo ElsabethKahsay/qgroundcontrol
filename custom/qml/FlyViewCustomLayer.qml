@@ -1,12 +1,8 @@
-// Component: FlyViewCustomLayer
-// Purpose: Custom Fly View overlay for the Enterprise GCS plugin.
-//   - Left-side quick-action column: BatteryStatusChip + FlyQuickActions
-//     (Checklist / Takeoff / Land / RTL / Pause / Flight time / FC status / Mission / Events)
-//   - Telemetry strip: bottom, spanning full width
-//   - Compass widget: top-right, overlaid on the map half
-//   - Preflight status badge: top-right of map half
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (c) 2026 UAV Preflight Contributors
+// What the plugin adds on top of the Fly view: the quick-action column on the left
+// (battery chip and FlyQuickActions), the telemetry strip along the bottom, and the
+// compass and preflight badge at the top right of the map.
 
 import QtQuick
 import QtQuick.Controls
@@ -40,7 +36,7 @@ Item {
     // Active vehicle comes from the QGC MultiVehicleManager singleton; null when disconnected.
     property var _activeVehicle: QGroundControl.multiVehicleManager.activeVehicle
 
-    // Derived geometry — the "video panel" left edge and the "map panel" left edge
+    // Derived geometry: the "video panel" left edge and the "map panel" left edge
     readonly property real _videoPanelLeft: videoOnLeft ? 0 : (width - videoHalfWidth)
     readonly property real _mapPanelLeft:   videoOnLeft ? videoHalfWidth : 0
     readonly property real _panelWidth:     videoHalfWidth
@@ -61,11 +57,9 @@ Item {
         bottomEdgeRightInset:   parentToolInsets.bottomEdgeRightInset
     }
 
-    // ═══════════════════════════════════════════════════════════════════
-    //  TELEMETRY FLOATING BOX — self-positioning, draggable
+    //  TELEMETRY FLOATING BOX: self-positioning, draggable
     //  The component manages its own x/y via QSettings and internal
     //  drag logic. We fill the parent so relative coordinates work.
-    // ═══════════════════════════════════════════════════════════════════
     FlyViewTelemetryStrip {
         id:            telemetryStrip
         anchors.fill:  parent
@@ -73,9 +67,7 @@ Item {
         z:             QGroundControl.zOrderWidgets + 1
     }
 
-    // ═══════════════════════════════════════════════════════════════════
-    //  COMPASS — top-right corner of the map panel
-    // ═══════════════════════════════════════════════════════════════════
+    //  COMPASS: top-right corner of the map panel
     Item {
         id:     compassContainer
         x:      _mapPanelLeft + _panelWidth - compassWidget.size - _compassMargin
@@ -107,13 +99,11 @@ Item {
         }
     }
 
-    // ═══════════════════════════════════════════════════════════════════
     //  GCS FAILSAFE: when the RC remote's signal is lost, the
     //  banner (top-centre, under the terrain banner when both show), the
     //  RC-lost dialog and the hand-over dialog with its waiver.
     //  RcFailsafeController decides; nothing is sent to the copter until
     //  the pilot confirms flying from the GCS.
-    // ═══════════════════════════════════════════════════════════════════
     RcFailsafeBanner {
         id:     rcFailsafeBanner
         width:  implicitWidth
@@ -135,14 +125,12 @@ Item {
         z:      QGroundControl.zOrderWidgets + 4
     }
 
-    // ═══════════════════════════════════════════════════════════════════
-    //  TERRAIN BANNER — top-center, red, while the mission on the copter
+    //  TERRAIN BANNER: top-center, red, while the mission on the copter
     //  comes closer to the ground than the margin somewhere
     //  (VehicleProfileManager.terrainWarning: set by each mission
     //  estimate, before take-off and in flight). Tapping hides it until
     //  the warning's text changes (another mission, other altitudes).
     //  Advice only: nothing here holds the arm.
-    // ═══════════════════════════════════════════════════════════════════
     Rectangle {
         id:                 terrainBanner
         objectName:         "terrainBanner"
@@ -208,14 +196,12 @@ Item {
         }
     }
 
-    // ═══════════════════════════════════════════════════════════════════
-    //  FLIGHT ALERT BANNER — top-center, red, under the terrain banner:
+    //  FLIGHT ALERT BANNER: top-center, red, under the terrain banner:
     //  what went wrong in flight (VehicleProfileManager.flightAlert): a
     //  crash the copter reported, or standing still in a mission and why
     //  (FlightAlert.h). It stays until tapped, also after the alert clears
     //  (then marked "cleared at ..."); every alert is also kept in the
     //  Events panel. Advice only.
-    // ═══════════════════════════════════════════════════════════════════
     Rectangle {
         id:                 flightAlertBanner
         objectName:         "flightAlertBanner"
@@ -342,9 +328,7 @@ Item {
         }
     }
 
-    // ═══════════════════════════════════════════════════════════════════
-    //  NEW VEHICLE BANNER — top-center, dismissed on tap
-    // ═══════════════════════════════════════════════════════════════════
+    //  NEW VEHICLE BANNER: top-center, dismissed on tap
     Rectangle {
         id:                 newVehicleBanner
         x:                  (parent.width - width) / 2
@@ -399,7 +383,7 @@ Item {
         // Stop the banner timer if the banner is torn down mid-timeout.
         Component.onDestruction: bannerTimer.stop()
 
-        // ── Inline rename dialog for new vehicles ──────────────────────
+        // Inline rename dialog for new vehicles
         Dialog {
             id:                renameDialog
             Component.onCompleted: Config.applyDarkPalette(renameDialog)
@@ -472,9 +456,7 @@ Item {
         }
     }
 
-    // ═══════════════════════════════════════════════════════════════════
-    //  FC REJECTION TOAST — shows when autopilot rejects a command
-    // ═══════════════════════════════════════════════════════════════════
+    //  FC REJECTION TOAST: shows when autopilot rejects a command
     Rectangle {
         id:                 fcRejectionToast
         x:                  (parent.width - width) / 2
@@ -536,9 +518,7 @@ Item {
         }
     }
 
-    // ═══════════════════════════════════════════════════════════════════
-    //  PREFLIGHT STATUS BADGE — top-right of map panel
-    // ═══════════════════════════════════════════════════════════════════
+    //  PREFLIGHT STATUS BADGE: top-right of map panel
     Rectangle {
         id:                 statusBadge
         x:                  _mapPanelLeft + _panelWidth - width - ScreenTools.defaultFontPixelWidth
@@ -596,9 +576,7 @@ Item {
         }
     }
 
-    // ═══════════════════════════════════════════════════════════════════
-    //  LIVE BATTERY CHIP + QUICK ACTIONS — far-left edge of the page
-    // ═══════════════════════════════════════════════════════════════════
+    //  LIVE BATTERY CHIP + QUICK ACTIONS, far-left edge of the page
     readonly property real _qaLeftX: ScreenTools.defaultFontPixelWidth * 1.5
 
     // Y position just below the stock FlyViewToolStrip bottom edge
@@ -701,7 +679,7 @@ Item {
             }        }
     }
 
-    // ── Single-overlay state for the FC status / Events / Mission panels ──
+    // Single-overlay state for the FC status and Events and Mission panels
     property string _openPanel: ""          // "", "fcStatus", "events", "mission"
 
     function togglePanel(which) {
@@ -721,7 +699,7 @@ Item {
         pinnable:               true            // pin + ✕; unpinned, a press outside closes it
     }
 
-    // ── A click elsewhere closes the left-side panels that are not pinned ──
+    // A click elsewhere closes the left-side panels that are not pinned
     // Behind the panels and the left button column (their z is
     // zOrderWidgets + 1), so a press on them reaches them; a press anywhere
     // else closes every open, unpinned panel (Flight time = battery detail,
@@ -774,7 +752,7 @@ Item {
         onCloseRequested:       _root._openPanel = ""
     }
 
-    // ── Mission panel (opened from the mission chip) ──
+    // Mission panel (opened from the mission chip)
     // The live list: the items reached this flight in grey (real time and
     // charge, the take-off prediction small beside them), the next one
     // highlighted with its countdown, the ones ahead predicted, a line under
@@ -903,7 +881,7 @@ Item {
         }
     }
 
-    // ── Battery time estimator overlay ──
+    // Battery time estimator overlay
     BatteryTimeEstimatorPanel {
         id:                     batteryEstimatePanel
         x:                      _qaLeftX
@@ -953,17 +931,13 @@ Item {
         }
     }
 
-    // ═══════════════════════════════════════════════════════════════════
-    //  SESSION START DIALOG — opens from the preflight checklist button;
+    //  SESSION START DIALOG: opens from the preflight checklist button;
     //  tapping a mode card only selects the mode and closes the dialog.
-    // ═══════════════════════════════════════════════════════════════════
     SessionStartDialog {
         id: sessionStartDialog
     }
 
-    // ═══════════════════════════════════════════════════════════════════
-    //  TRAINING MODE BANNER — visible when in training mode
-    // ═══════════════════════════════════════════════════════════════════
+    //  TRAINING MODE BANNER: visible when in training mode
     Rectangle {
         id: trainingBanner
         // Safety: training mode (C++ FlightSession) forbids arming, hence the banner.
@@ -993,10 +967,8 @@ Item {
         }
     }
 
-    // ═══════════════════════════════════════════════════════════════════
-    //  TRAINER CHIP — who has control in a two-radio Training session
+    //  TRAINER CHIP: who has control in a two-radio Training session
     //  (instructor's trainer switch mixed onto a spare channel, default CH8)
-    // ═══════════════════════════════════════════════════════════════════
     Rectangle {
         id: trainerChip
         readonly property var _plugin: QGroundControl.corePlugin
@@ -1160,9 +1132,7 @@ Item {
         }
     }
 
-    // ═══════════════════════════════════════════════════════════════════
-    //  TESTING MODE BANNER — visible when in testing mode
-    // ═══════════════════════════════════════════════════════════════════
+    //  TESTING MODE BANNER: visible when in testing mode
     Rectangle {
         id: testingBanner
         // Testing mode disables audit logging, so its banner stays highly visible.
@@ -1192,9 +1162,7 @@ Item {
         }
     }
 
-    // ═══════════════════════════════════════════════════════════════════
-    //  DATABASE BANNER — flight logging is off; stays until restart
-    // ═══════════════════════════════════════════════════════════════════
+    //  DATABASE BANNER: flight logging is off; stays until restart
     Rectangle {
         id: databaseBanner
         visible: typeof Database !== "undefined" && Database.startupError !== ""
@@ -1247,9 +1215,7 @@ Item {
         }
     }
 
-    // ═══════════════════════════════════════════════════════════════════
-    //  POST-FLIGHT BANNER — appears when state is PostFlight
-    // ═══════════════════════════════════════════════════════════════════
+    //  POST-FLIGHT BANNER: appears when state is PostFlight
     Rectangle {
         id: postFlightBanner
         // FORK PATCH: post-flight is parked for Phase 1 (kPostFlightEnabled =
@@ -1280,9 +1246,7 @@ Item {
         }
     }
 
-    // ═══════════════════════════════════════════════════════════════════
-    //  CHECKLIST DIALOG — loads the new multi-step wizard
-    // ═══════════════════════════════════════════════════════════════════
+    //  CHECKLIST DIALOG: loads the new multi-step wizard
     Component {
         id: checklistDialog
         QGCPopupDialog {

@@ -1,11 +1,5 @@
-// Component: WizardStep1Operator
-// Purpose: Step 1 of the preflight wizard. Collects operator identity and session mode
-//   (Training or Operational) before advancing to system checks.
-// Signals:
-//   ready() — emitted when all required fields are filled and user clicks "Start Preflight"
-// State written:
-//   OperatorManager.selectOperator() — sets the active operator
-//   FlightSession.startTrainingSession() / startFlightSession() — begins the audit trail
+// Wizard step 1: who is flying, and Training or Operational. Picking them selects the
+// operator and starts the session, which is where the audit trail begins.
 
 import QtQuick
 import QtQuick.Controls
@@ -17,7 +11,7 @@ Item {
 
     signal ready()
 
-    // ── Internal state ──────────────────────────────────────────────────────
+    // Internal state
     property int  _mode: -1             // 0 = Training, 1 = Operational, 2 = Testing
     property bool _trainingMode: _mode === 0
     property bool _operationalMode: _mode === 1
@@ -32,7 +26,7 @@ Item {
         return pilotField.text.trim().length > 0
     }
 
-    // ── Background fetch on first load ──────────────────────────────────────
+    // Background fetch on first load
     Component.onCompleted: {
         Config.applyDarkPalette(root)
         OperatorManager.loadOperators()
@@ -44,7 +38,7 @@ Item {
         }
     }
 
-    // ── Main layout ─────────────────────────────────────────────────────────
+    // Main layout
     ColumnLayout {
         anchors.fill: parent
         anchors.margins: Config.spacingLarge
@@ -72,13 +66,13 @@ Item {
             }
         }
 
-        // ── Two-column form + mode tiles ────────────────────────────────────
+        // Two-column form + mode tiles
         RowLayout {
             Layout.fillWidth: true
             Layout.fillHeight: true
             spacing: Config.spacingLarge
 
-            // ── LEFT: Operator credentials ──────────────────────────────────
+            // LEFT: Operator credentials
             Rectangle {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
@@ -208,7 +202,7 @@ Item {
 
                     Rectangle { Layout.fillWidth: true; height: 1; color: Colors.divider }
 
-                    // ── Mode-specific fields ─────────────────────────────────
+                    // Mode-specific fields
                     Text {
                         text: qsTr("Flight Details")
                         font.pixelSize: Config.fontSizeH3
@@ -319,7 +313,7 @@ Item {
                 }
             }
 
-            // ── RIGHT: Mode tiles ────────────────────────────────────────────
+            // RIGHT: Mode tiles
             // Flight-mode cards: 38 % of the row. Not stretched (its cards
             // fill it), so the operator panel on the left takes the rest.
             ColumnLayout {
@@ -522,7 +516,7 @@ Item {
 
                 Item { Layout.fillHeight: true }
 
-                // ── Proceed button ───────────────────────────────────────────
+                // Proceed button
                 CustomButton {
                     Layout.fillWidth: true
                     height: 44
@@ -581,7 +575,7 @@ Item {
         }
     }
 
-    // ── Inline reusable labeled text field component ─────────────────────────
+    // Inline reusable labeled text field component
     component LabelField: ColumnLayout {
         property alias label: _label.text
         property alias placeholder: _field.placeholderText

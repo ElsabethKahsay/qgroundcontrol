@@ -74,7 +74,7 @@ AnalyzePage {
     }
 
     // ISO-8601 "2026-09-20T12:34:56Z" → "2026-09-20 12:34" (drops seconds/tz).
-    // DB stores ISO timestamps — swap the "T" and cut to minute precision
+    // DB stores ISO timestamps: swap the "T" and cut to minute precision
     function fmtLastSeen(value) {
         if (!value) return "never"
         var d = value.replace("T", " ").slice(0, 16)
@@ -225,7 +225,7 @@ AnalyzePage {
                 color: Colors.divider
             }
 
-            // ── Two-pane layout: vehicle list (left) + detail panel (right) ──
+            // Two-pane layout: vehicle list (left) + detail panel (right)
             RowLayout {
                 visible: _tabs.currentIndex === 0
                 Layout.fillWidth: true
@@ -360,7 +360,7 @@ AnalyzePage {
                     }
                 }
 
-                // ── Detail panel ────────────────────────────────────────
+                // Detail panel
                 Rectangle {
                     Layout.fillWidth: true
                     Layout.fillHeight: true
@@ -413,7 +413,7 @@ AnalyzePage {
                 }
             }
 
-            // ── Motor table tab ───────────────────────────────────────────
+            // Motor table tab
             // Left: the connected copter's link to a motor table, and the
             // fleet's take-off/landing minutes.
             // Right: the copter's motor-table flights, where the charger
@@ -479,7 +479,7 @@ AnalyzePage {
                     function onMotorTableChanged() { _ptPane.reload() }
                 }
 
-                // ── Left: the link and the minutes ────────────────────────
+                // Left: the link and the minutes
                 Rectangle {
                     Layout.preferredWidth: root.availableWidth * 0.34
                     Layout.fillHeight: true
@@ -587,7 +587,7 @@ AnalyzePage {
                     }
                 }
 
-                // ── Right: the motor-table flights ────────────────────────
+                // Right: the motor-table flights
                 Rectangle {
                     Layout.fillWidth: true
                     Layout.fillHeight: true
@@ -850,7 +850,7 @@ AnalyzePage {
         }
     }
 
-    // Field/label rows for the detail grid — a flat map of the persisted vehicle record
+    // Field/label rows for the detail grid, a flat map of the persisted vehicle record
     function _detailRows(v) {
         if (!v) return []
         var rows = []

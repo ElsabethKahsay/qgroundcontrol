@@ -1,70 +1,14 @@
-// Component: VehicleTelemetry (Singleton)
-// Purpose: Application-wide state singleton that bridges C++ TelemetryProvider signals to QML
-//   properties. Manages vehicle selection, checklist state, stale-data detection, disconnect
-//   guard, FAA Part 107 compliance records, and readiness-to-launch computation.
-// Properties:
-//   connectionQuality (int) — MAVLink connection quality (0–100)
-//   vehicleType (string) — detected vehicle type string
-//   heartbeatReceived (bool) — whether a heartbeat has been received
-//   batteryVoltage (real) — current battery voltage
-//   satellites (int) — number of GPS satellites
-//   altitude (real) — relative altitude
-//   groundSpeed (real) — ground speed
-//   heading (real) — compass heading
-//   rcRssi (int) — RC RSSI value
-//   isConnected (bool) — link connection status
-//   roll, pitch (real) — vehicle attitude
-//   batteryCurrent (real) — battery current
-//   armed (bool) — vehicle armed state
-//   gpsFixTypeString (string) — GPS fix type label
-//   servoOutputs (string) — servo output values string
-//   motorOutputs (var) — motor output array
-//   motorCount (int) — detected motor count
-//   ekfVelVariance, ekfPosHorizVariance, ekfPosVertVariance, ekfCompassVariance,
-//     ekfTerrainVariance, ekfAirspeedVariance (real) — EKF variance values
-//   ekfStatus (string) — EKF status string
-//   visibilityKm (real) — weather visibility
-//   ceilingFt (int) — cloud ceiling
-//   metarString (string) — raw METAR string
-//   notams (var) — NOTAMs array
-//   preArmOk (bool) — pre-arm check result
-//   windSpeed, windDirection (real) — wind data
-//   terrainHeight (real) — terrain height
-//   flightTime (real) — total flight time
-//   preArmMessage (string) — pre-arm failure message
-//   preArmSeverity (string) — pre-arm severity level
-//   gimbalDetected (bool), gimbalPitch/roll/yaw (real), gimbalMode (int),
-//     gimbalCalibrating (bool) — gimbal state
-//   batteryDataQuality (int), batteryStatusString (string) — battery quality
-//   gpsDataQuality (int), gpsStatusString (string) — GPS quality
-//   imuDataQuality (int), compassDataQuality (int), rcDataQuality (int) — sensor quality
-//   hardwareSetupRequired (bool) — whether HW setup is needed
-//   selectedVehicleType (string), selectedVehicle (string) — user selection
-//   exportStatus (string) — compliance export status
-//   pilotName (string), pilotLicense (string), aircraftReg (string) — Part 107 operator data
-//   faaPart107Mode (bool) — FAA Part 107 compliance mode
-//   digitalSignature (string), signatureTimestamp (string) — compliance signature
-//     gpsReady, batteryGood, airspeedValid, transitionReady (bool) — computed readiness
-//   allChecklistItemsChecked (bool) — all mandatory checks passed
-//   payloadSecured (bool) — payload confirmation
-//   airspaceClear (bool), windOk (bool), homePointSet (bool) — final checks
-//   allFinalChecksPassed (bool) — all final checks passed
-//   hardwareTestPassed (bool) — all hardware tests passed
-//   mavlinkConnected (bool) — MAVLink connection established
-//   readyToLaunch (bool) — all conditions satisfied for arming
-//   staleTimeoutMs (int) — stale data timeout (5000ms)
-//   lastTelemetryUpdate (var, Date) — timestamp of last telemetry update
-//   telemetryStale (bool) — whether telemetry data is stale
-//   disconnectGuardActive (bool) — whether disconnect guard is active
-//   disconnectGuardMessage (string) — disconnect guard message
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (c) 2026 UAV Preflight Contributors
+// Application-wide state singleton that bridges C++ TelemetryProvider signals to QML
+// properties. Manages vehicle selection, checklist state, stale-data detection, disconnect
+// guard, FAA Part 107 compliance records, and readiness-to-launch computation.
 
 pragma Singleton
 import QtQuick
 
 QtObject {
-    // ── Telemetry (bridged from C++ TelemetryProvider) ───────────────
+    // Telemetry (bridged from C++ TelemetryProvider)
     property int connectionQuality: TelemetryProvider ? TelemetryProvider.connectionQuality : 0
     property string vehicleType: TelemetryProvider ? TelemetryProvider.vehicleType : ""
     property bool heartbeatReceived: TelemetryProvider ? TelemetryProvider.heartbeatReceived : false
@@ -121,7 +65,7 @@ QtObject {
     property int gimbalMode: TelemetryProvider ? TelemetryProvider.gimbalMode : 1
     property bool gimbalCalibrating: TelemetryProvider ? TelemetryProvider.gimbalCalibrating : false
 
-    // ── Sensor quality (bridged from C++ TelemetryProvider) ──────────
+    // Sensor quality (bridged from C++ TelemetryProvider)
     property int batteryDataQuality: TelemetryProvider ? TelemetryProvider.batteryDataQuality : 2
     property string batteryStatusString: TelemetryProvider ? TelemetryProvider.batteryStatusString : ""
     property int gpsDataQuality: TelemetryProvider ? TelemetryProvider.gpsDataQuality : 2
@@ -131,12 +75,12 @@ QtObject {
     property int rcDataQuality: TelemetryProvider ? TelemetryProvider.rcDataQuality : 2
     property bool hardwareSetupRequired: TelemetryProvider ? TelemetryProvider.hardwareSetupRequired : false
 
-    // ── Selection state ──────────────────────────────────────────────
+    // Selection state
     property string selectedVehicleType: ""
     property string selectedVehicle: ""
     property string exportStatus: ""
 
-    // ── Compliance / FAA Part 107 ────────────────────────────────────
+    // Compliance and FAA Part 107
     property string pilotName: ""
     property string pilotLicense: ""
     property string aircraftReg: ""
@@ -156,7 +100,7 @@ QtObject {
         { name: "Hybrid VTOL V2", type: "VTOL" }
     ]
 
-    // ── Available vehicles ────────────────────────────────────────────
+    // Available vehicles
 
     function selectVehicle(name, type) {
         selectedVehicle = name
@@ -165,7 +109,7 @@ QtObject {
             ChecklistModel.loadTemplateForType(type)
     }
 
-    // ── Computed properties ──────────────────────────────────────────
+    // Computed properties
     readonly property bool gpsReady: satellites >= 8
     readonly property bool batteryGood: batteryVoltage >= 15
     readonly property bool airspeedValid: selectedVehicleType === "FixedWing" || selectedVehicleType === "VTOL" ? groundSpeed >= 20 : true
@@ -176,7 +120,7 @@ QtObject {
             ? ChecklistEngine.allMandatoryPassed === true
             : false
 
-    // ── Payload & Final Checks ───────────────────────────────────────
+    // Payload & Final Checks
     property bool payloadSecured: false
 
     property bool airspaceClear: true
@@ -201,7 +145,7 @@ QtObject {
         && allFinalChecksPassed
         && hardwareTestPassed
 
-    // ── Compliance record builder ────────────────────────────────────
+    // Compliance record builder
     function buildComplianceRecord() {
         var items = []
         if (typeof PreflightManager !== "undefined" && PreflightManager !== null && PreflightManager.totalChecks > 0) {
@@ -280,7 +224,7 @@ QtObject {
         return record
     }
 
-    // ── Stale-monitor timer ──────────────────────────────────────────
+    // Stale-monitor timer
     property Timer _staleTimer: Timer {
         interval: 1000
         repeat: true
@@ -293,12 +237,12 @@ QtObject {
         }
     }
 
-    // ── Update timestamp on any telemetry change ─────────────────────
+    // Update timestamp on any telemetry change
     function _touchTelemetry() {
         lastTelemetryUpdate = new Date()
     }
 
-    // ── Initialization ───────────────────────────────────────────────
+    // Initialization
     Component.onCompleted: {
         if (typeof ChecklistModel !== "undefined" && ChecklistModel !== null) {
             ChecklistModel.loadTemplateForType(selectedVehicleType)
@@ -312,7 +256,7 @@ QtObject {
         }
     }
 
-    // ── Stale-data detection ──────────────────────────────────────────
+    // Stale-data detection
     readonly property int staleTimeoutMs: 5000
     property var lastTelemetryUpdate: new Date(0)
     property bool telemetryStale: {
@@ -321,7 +265,7 @@ QtObject {
         return elapsed > staleTimeoutMs
     }
 
-    // ── Disconnect guard ──────────────────────────────────────────────
+    // Disconnect guard
     property bool disconnectGuardActive: false
     property string disconnectGuardMessage: ""
 
@@ -335,7 +279,7 @@ QtObject {
         disconnectGuardMessage = ""
     }
 
-    // ── Live telemetry bridge (C++ TelemetryProvider → QML properties)
+    // Live telemetry bridge (C++ TelemetryProvider → QML properties)
     // The Connections block reacts to C++ signal emissions and updates
     // the QML-side properties, keeping the TelemetryBar and other
     // consumers automatically in sync.

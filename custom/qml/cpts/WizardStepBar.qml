@@ -1,8 +1,5 @@
-// Component: WizardStepBar
-// Purpose: Top step indicator for the multi-step preflight wizard.
-//   Shows steps with check marks for completed, highlight for active, dimmed for future.
-// Properties:
-//   currentStep (int) — zero-based index of the active step (0=Operator, 1=System, 2=Hardware, 3=Review)
+// Top step indicator for the multi-step preflight wizard. Shows steps with check marks for
+// completed, highlight for active, dimmed for future.
 import QtQuick
 import QtQuick.Layouts
 import com.uav.preflight 1.0

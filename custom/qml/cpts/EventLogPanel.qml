@@ -1,16 +1,13 @@
-// Component: EventLogPanel
-// Purpose: Scrollable vehicle STATUSTEXT / status-message log for the Fly view.
-//   Hidden until the Events quick action toggles it.  Messages are appended on
-//   Vehicle::textMessageReceived, newest first, with timestamps and an
-//   All / Warning / Error severity filter.  The GCS's own alerts are logged
-//   here too, as errors starting "GCS:": the terrain along the mission
-//   (VehicleProfileManager.terrainWarning) and what went wrong in flight
-//   (VehicleProfileManager.flightAlert), each when it comes on and when it
-//   clears, so they stay on record after their banner is gone. History is kept
-//   for the whole session: a vehicle change (or a lost link) adds a line
-//   instead of clearing it.
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (c) 2026 UAV Preflight Contributors
+// Scrollable vehicle STATUSTEXT / status-message log for the Fly view. Hidden until the Events
+// quick action toggles it.  Messages are appended on Vehicle::textMessageReceived, newest
+// first, with timestamps and an All / Warning / Error severity filter.  The GCS's own alerts
+// are logged here too, as errors starting "GCS:": the terrain along the mission
+// (VehicleProfileManager.terrainWarning) and what went wrong in flight
+// (VehicleProfileManager.flightAlert), each when it comes on and when it clears, so they stay
+// on record after their banner is gone. History is kept for the whole session: a vehicle
+// change (or a lost link) adds a line instead of clearing it.
 
 import QtQuick
 import QtQuick.Controls
@@ -36,13 +33,13 @@ Rectangle {
     readonly property real textScale: 1.1
     readonly property int _textSize: Math.round(Config.fontSizeSmall * textScale)
 
-    // ── Filters ──
+    // Filters
     property string activeFilter: "all"     // "all" | "warning" | "error"
 
     readonly property string _filterLabel: activeFilter === "error" ? qsTr("Errors")
                                           : activeFilter === "warning" ? qsTr("Warnings") : qsTr("All events")
 
-    // ── Models ──
+    // Models
     ListModel { id: allEvents }
     // For tests and the panel's header: how many are kept, and the text of
     // one (0 = newest).
@@ -132,7 +129,7 @@ Rectangle {
         _rebuildView()
     }
 
-    // ── Visual ──
+    // Visual
     width: 340
     height: 340
     radius: Config.radiusLarge

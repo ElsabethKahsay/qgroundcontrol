@@ -1,13 +1,5 @@
-// Component: CollapsibleSection
-// Purpose: Collapsible section UI with a clickable header bar and animated content area.
-//   Displays a summary text when collapsed. Uses a default property for child content.
-// Properties:
-//   headerText (string) — label shown in the header bar
-//   summaryText (string) — brief summary shown to the right when collapsed
-//   expanded (bool) — whether the content area is visible (default: true)
-//   summaryColor (color) — color of the summary text (default: Colors.textPrimary)
-// Signals:
-//   toggled — emitted when the header bar is clicked
+// Collapsible section UI with a clickable header bar and animated content area. Displays a
+// summary text when collapsed. Uses a default property for child content.
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts

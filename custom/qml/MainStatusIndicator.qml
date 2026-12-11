@@ -7,15 +7,9 @@
  *
  ****************************************************************************/
 
-// Component: MainStatusIndicator
-// Purpose: Main status indicator in the top toolbar showing vehicle connection state, armed/flying
-//   status, estimated flight range (Phase 7), and a sensor status popup. Integrates with the
-//   ArmingGate and PreflightManager for arm-blocking override dialogs.
-// Properties:
-//   _gateCriticalFails (int) — number of critical failures passed to ArmGateDialog
-//   _gateManualFails (int) — number of manual pending checks passed to ArmGateDialog
-//   _estRangeText (string) — estimated flight range text from PowerModel
-//   _estLabelColor (string) — color of the estimated range label
+// Main status indicator in the top toolbar showing vehicle connection state, armed/flying
+// status, estimated flight range (Phase 7), and a sensor status popup. Integrates with the
+// ArmingGate and PreflightManager for arm-blocking override dialogs.
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
@@ -62,12 +56,12 @@ RowLayout {
         manualFailCount: _root._gateManualFails
         onAccepted: {
             // Route every arm request through the single gate-checked path
-            // (TelemetryBridge::arm) — the dialog only runs after the operator
+            // (TelemetryBridge::arm), the dialog only runs after the operator
             // acknowledged the override, so the gate is open here.
 if (typeof TelemetryProvider !== 'undefined' && TelemetryProvider) {
                                     TelemetryProvider.arm()
                                 } else {
-                                    // No TelemetryProvider available — cannot arm through gate.
+                                    // No TelemetryProvider available: cannot arm through gate.
                                     // Do NOT fall back to mainWindow.armVehicleRequest() as that
                                     // bypasses the ArmingGate entirely. The gate is the single
                                     // source of truth; if the provider is unavailable, arm is denied.

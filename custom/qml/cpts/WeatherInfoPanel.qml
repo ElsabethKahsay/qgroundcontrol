@@ -1,8 +1,6 @@
-// Component: WeatherInfoPanel
-// Purpose: Sticky info panel for the right 30% of the Preflight Checklist page.
-//   Displays live conditions from WeatherProvider, the weather at the site
-//   the mission estimate uses, plus link-health and position statuses, in a
-//   scrollable 2-column grid.
+// Sticky info panel for the right 30% of the Preflight Checklist page. Displays live
+// conditions from WeatherProvider, the weather at the site the mission estimate uses, plus
+// link-health and position statuses, in a scrollable 2-column grid.
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
@@ -38,7 +36,7 @@ Rectangle {
         color: Colors.border
     }
 
-    // ── 2-column grid cell: icon + label over value ────────────────
+    // 2-column grid cell: icon + label over value
     component InfoCell: Column {
         property string icon: ""
         property string label: ""
@@ -212,7 +210,7 @@ Rectangle {
         }
     }
 
-    // ── Scrollable content ─────────────────────────────────────────
+    // Scrollable content
     Flickable {
         anchors { fill: parent; margins: Config.spacingLarge }
         contentWidth: width
@@ -297,7 +295,7 @@ Rectangle {
                 }
             }
 
-            // ── Live telemetry: altitude & GPS fix ────────────────────
+            // Live telemetry: altitude & GPS fix
             GridLayout {
                 width: parent.width
                 columns: 2
@@ -323,7 +321,7 @@ Rectangle {
 
             SectionDivider {}
 
-            // ── Conditions (2-column grid) ──────────────────────────
+            // Conditions (2-column grid)
             Label {
                 color: Colors.textPrimary
                 text: qsTr("Conditions")
@@ -432,12 +430,12 @@ Rectangle {
 
             SectionDivider {}
 
-            // ── At the site: the weather the mission estimate uses ──
+            // At the site: the weather the mission estimate uses
             SiteWeatherSection { width: parent.width }
 
             SectionDivider {}
 
-            // ── Link health (2-column grid) ─────────────────────────
+            // Link health (2-column grid)
             Label {
                 color: Colors.textPrimary
                 text: qsTr("Link Health")
@@ -478,7 +476,7 @@ Rectangle {
 
             SectionDivider {}
 
-            // ── Position & mission (2-column grid) ──────────────────
+            // Position & mission (2-column grid)
             Label {
                 color: Colors.textPrimary
                 text: qsTr("Position")

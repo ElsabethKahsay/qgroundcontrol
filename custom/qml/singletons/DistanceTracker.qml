@@ -1,10 +1,10 @@
 pragma Singleton
 import QtQuick
 
-// Component: DistanceTracker
-// Purpose: Great-circle distance & bearing from the drone to a user-supplied
-//          target location.  Recomputes automatically whenever the primary
-//          GPS position updates (TelemetryProvider.gpsPositionChanged).
+// Great-circle distance & bearing from the drone to a user-supplied target location.
+// Recomputes automatically whenever the primary GPS position updates
+// (TelemetryProvider.gpsPositionChanged).
+//
 // Units:   distanceM in metres, bearingStr in degrees true (0° = North).
 QtObject {
     id: root
@@ -18,7 +18,7 @@ QtObject {
 
     function setTarget(lat, lon) {
         if (isNaN(lat) || isNaN(lon)) {
-            // Empty / partially-typed or invalid input — hide the readout.
+            // Empty / partially-typed or invalid input, hide the readout.
             hasTarget = false
             distanceStr = "—"
             bearingStr = "—"

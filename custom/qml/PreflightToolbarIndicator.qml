@@ -1,9 +1,6 @@
-// Component: PreflightToolbarIndicator
-// Purpose: Toolbar indicator showing preflight connection/status dot and label. On click,
-//   opens the ArmGateDialog if the gate is blocked, or navigates to the Analyze page.
-//   Dialog is opened via Loader only on explicit user click (no auto-popups).
-// Properties:
-//   showIndicator (bool) — whether the indicator row is visible (default: true)
+// Toolbar indicator showing preflight connection/status dot and label. On click, opens the
+// ArmGateDialog if the gate is blocked, or navigates to the Analyze page. Dialog is opened via
+// Loader only on explicit user click (no auto-popups).
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
@@ -134,7 +131,7 @@ onAccepted: {
                 if (typeof TelemetryProvider !== 'undefined' && TelemetryProvider) {
                     TelemetryProvider.arm()
                 } else {
-                    // No TelemetryProvider available — cannot arm through gate.
+                    // No TelemetryProvider available: cannot arm through gate.
                     // Do NOT fall back to mainWindow.armVehicleRequest() as that
                     // bypasses the ArmingGate entirely. The gate is the single
                     // source of truth; if the provider is unavailable, arm is denied.

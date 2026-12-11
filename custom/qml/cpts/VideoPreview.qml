@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (c) 2026 UAV Preflight Contributors
-// File: qml/cpts/VideoPreview.qml
-// Description: Component to show the video stream and trigger gimbal tests.
+// Component to show the video stream and trigger gimbal tests.
 
 import QtQuick
 import QtQuick.Controls

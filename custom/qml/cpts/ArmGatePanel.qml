@@ -113,7 +113,7 @@ Rectangle {
         // 30 s window in which every arm from every path passed. Overrides go
         // through the acknowledge dialog only.
 
-        // Force Arm button — bench use only: shown in a Testing session
+        // Force Arm button: bench use only: shown in a Testing session
         // while the gate is denying, and always behind forceArmConfirm.
         CustomButton {
             Layout.preferredHeight: 32

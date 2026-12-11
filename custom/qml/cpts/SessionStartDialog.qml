@@ -46,7 +46,7 @@ Dialog {
         anchors.right: parent.right
         spacing: Config.spacingMedium
 
-        // ── Mode tiles ─────────────────────────────────────────────
+        // Mode tiles
         RowLayout {
             spacing: Config.spacingMedium
             Layout.fillWidth: true

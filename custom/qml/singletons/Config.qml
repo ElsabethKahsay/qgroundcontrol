@@ -83,7 +83,7 @@ QtObject {
         return null
     }
 
-    // Compact GCS — smaller fonts, tighter grid, unique styling
+    // Compact GCS: smaller fonts, tighter grid, unique styling
     readonly property int fontSizeH1: 22
     readonly property int fontSizeH2: 20
     readonly property int fontSizeH3: 18
@@ -107,7 +107,7 @@ QtObject {
     // Responsive breakpoints
     readonly property int breakpointSingle: 1000
 
-    // Font scaling factor (guarded — Screen not always available outside Window context)
+    // Font scaling factor (guarded. Screen not always available outside Window context)
     readonly property real fontScale: typeof Screen !== 'undefined' && Screen !== null && Screen.pixelDensity > 0 ? Math.min(1.3, Math.max(0.8, Screen.pixelDensity / 4.0)) : 1.0
 
     // Connection quality thresholds
@@ -122,7 +122,7 @@ QtObject {
     // Buttons and the boxes beside them (filters, search) share one height.
     readonly property int controlHeight: 34
 
-    // Airspace map defaults — fallback center used before the vehicle
+    // Airspace map defaults: fallback center used before the vehicle
     // position is available.
     readonly property double defaultMapLatitude: 9.03
     readonly property double defaultMapLongitude: 38.74

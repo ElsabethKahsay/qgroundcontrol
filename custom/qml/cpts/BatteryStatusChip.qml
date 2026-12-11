@@ -1,20 +1,15 @@
-// Component: BatteryStatusChip
-// Purpose: Live battery SOC + remaining-flight-time chip for the Fly view.
-//   Reads SOC/current from TelemetryProvider (BATTERY_STATUS) and the pack
-//   capacity from VehicleProfileManager; never recalculates SOC from voltage.
-//   Display states:
-//     no signal / stale (no BATTERY_STATUS in 5 s)  → "— · —"
-//     FC not configured (battery_remaining = -1)    → "? · —"
-//     disarmed or current below gate (3 A)          → "87% · —"
-//     armed + current streaming + capacity known    → "87% · ~29 min"
-//   Tapping the chip toggles a lightweight detail popover that may coexist
-//   with the panel quick actions: the charge and where it comes from, why
-//   RETURN NOW is on, time/distance left, the rest of the trip, charge left
-//   and usable above the reserve, charge used this flight, the current and
-//   voltage (per cell, reserve voltage), the pack (flagged while it is still
-//   the default), the motor table, the pre-flight estimate and the payload.
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (c) 2026 UAV Preflight Contributors
+// Live battery SOC + remaining-flight-time chip for the Fly view. Reads SOC/current from
+// TelemetryProvider (BATTERY_STATUS) and the pack capacity from VehicleProfileManager; never
+// recalculates SOC from voltage. Display states: no signal / stale (no BATTERY_STATUS in 5 s)
+// → ": ·: " FC not configured (battery_remaining = -1)    → "? ·, " disarmed or current below
+// gate (3 A)          → "87% ·, " armed + current streaming + capacity known    → "87% · ~29
+// min" Tapping the chip toggles a lightweight detail popover that may coexist with the panel
+// quick actions: the charge and where it comes from, why RETURN NOW is on, time/distance left,
+// the rest of the trip, charge left and usable above the reserve, charge used this flight, the
+// current and voltage (per cell, reserve voltage), the pack (flagged while it is still the
+// default), the motor table, the pre-flight estimate and the payload.
 
 import QtQuick
 import QtQuick.Controls
@@ -31,7 +26,7 @@ Rectangle {
     // Minimum gate current (A) below which flight time is never shown.
     readonly property double kMinGateA: 3.0
 
-    // ── Live data sources ──
+    // Live data sources
     readonly property var _tel: typeof TelemetryProvider !== "undefined" ? TelemetryProvider : null
     readonly property var _profile: typeof VehicleProfileManager !== "undefined" ? VehicleProfileManager : null
 
@@ -67,7 +62,7 @@ Rectangle {
     readonly property var  _ml: _profile ? _profile.missionLive : ({})
     readonly property bool _plActive: !!_pl && _pl.active === true && !_noEstimate
     // The GCS joined an armed copter whose current sensor reads 0 A: the
-    // charge (and so the % and time left) is unknown — the FC's 100 % is not
+    // charge (and so the % and time left) is unknown, the FC's 100 % is not
     // a real reading. Advice only; nothing here holds the arm.
     readonly property bool _chargeUnknown: !!_pl && _pl.chargeUnknown === true
     // The pack held below its critical voltage in flight: empty whatever the
@@ -89,7 +84,7 @@ Rectangle {
         : (_parallel > 0 && _cellMah > 0 ? (_parallel * _cellMah) / 1000.0 : 0)
 
     // remaining_Ah = capacity × (SOC/100);
-    // usable_Ah = capacity × (SOC/100 − reserve) — the reserve is a share of the
+    // usable_Ah = capacity × (SOC/100 − reserve), the reserve is a share of the
     // whole pack, so usable reaches 0 at the reserve (same rule as the C++ estimate).
     readonly property double _remainingAh:  (_soc >= 0 && _capacityAh > 0)
         ? _capacityAh * (_soc / 100.0)
@@ -186,7 +181,7 @@ Rectangle {
         function onBatteryVoltageChanged()              { root._changeFresh = true; freshnessTimer.restart() }
     }
 
-    // ── Label + color per display-state table ──
+    // Label + color per display-state table
     readonly property string _label: {
         if (!_connected)            return "— · —"   // no vehicle
         if (!_fresh)                return "STALE"   // stale / no BATTERY_STATUS
@@ -301,7 +296,7 @@ Rectangle {
         }
     }
 
-    // ── Visual ──
+    // Visual
     width: ScreenTools.defaultFontPixelWidth * 15
     height: ScreenTools.defaultFontPixelHeight * 2.0
     radius: height / 2
@@ -372,7 +367,7 @@ Rectangle {
         ToolTip.delay: 400
     }
 
-    // ── Detail popover (lightweight; may coexist with FC/Events panels) ──
+    // Detail popover (lightweight; may coexist with FC/Events panels)
     Rectangle {
         id: detailBox
         visible: root.detailOpen

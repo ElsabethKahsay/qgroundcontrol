@@ -1,13 +1,5 @@
-// Component: PreflightChecklistView
-// Purpose: Main checklist view for the Analyze page. Displays all preflight checks grouped by
-//   category in a responsive card grid with multicolor progress bar and blocking-issue banner.
-// Properties:
-//   catModels (var) — readonly mapping of category ID to ListModel
-//   catInfo (var) — readonly mapping of category ID to {label, icon}
-//   catOrder (var) — readonly ordered list of category IDs for display
-//   typeNames (var) — readonly list of check type labels ["Auto", "Manual", "Action"]
-//   _runningChecks (var) — internal tracking of which action checks are running
-//   _expandedChecks (var) — internal tracking of expanded check card IDs
+// Main checklist view for the Analyze page. Displays all preflight checks grouped by category
+// in a responsive card grid with multicolor progress bar and blocking-issue banner.
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
@@ -57,7 +49,7 @@ Rectangle {
     }
     property var _expandedChecks: ({})
 
-    // ── Vehicle-type aware "Next → Gimbal Test" flow ───────────────────────
+    // Vehicle-type aware "Next → Gimbal Test" flow
     // The Gimbal test page is hosted inline (see gimbalOverlay at the bottom of
     // this file): the app has no page stack to push it onto.
     property string _leftView: "checklist"   // "checklist" | "gimbal"
@@ -104,7 +96,7 @@ Rectangle {
         anchors.fill: parent
         spacing: 0
 
-        // ── Combined summary bar (checks passed + blocking issues) ──
+        // Combined summary bar (checks passed + blocking issues)
         Rectangle {
             Layout.fillWidth: true
             Layout.preferredHeight: 52
@@ -182,14 +174,14 @@ Rectangle {
             }
         }
 
-        // ── Split layout: 70% checklist | 30% sticky weather ──
+        // Split layout: 70% checklist | 30% sticky weather
         Row {
             Layout.fillWidth: true
             Layout.fillHeight: true
             Layout.topMargin: Config.spacingSmall
             spacing: 0
 
-            // ── LEFT: checklist (70%) ──────────────────────────────
+            // LEFT: checklist (70%)
             Item {
                 width: parent.width * Config.kChecklistPanelRatio
                 height: parent.height
@@ -198,7 +190,7 @@ Rectangle {
                     anchors.fill: parent
                     spacing: 0
 
-        // Operator input section — shown at top of checklist page when no operator selected
+        // Operator input section: shown at top of checklist page when no operator selected
         Rectangle {
             visible: !OperatorManager.hasCurrentOperator
             width: parent.width
@@ -887,8 +879,8 @@ Rectangle {
 
                 Item { width: 1; height: Config.spacingSmall }
 
-                // ── Next → Gimbal Test (bottom of the checks, after the last
-                // category). Navigation only — not an arming action — so it is
+                // Next → Gimbal Test (bottom of the checks, after the last
+                // category). Navigation only: not an arming action, so it is
                 // never gated on pending/failed checks. Arming stays blocked by
                 // ArmingGate / the ArmGatePanel footer. GimbalTest hides its own
                 // Control Surface sweep for multirotors; Restricted Zones stays.
@@ -905,7 +897,7 @@ Rectangle {
             }
         }
                 }
-                // ── Gimbal test overlay (inline; replaces the checklist when active) ────
+                // Gimbal test overlay (inline; replaces the checklist when active)
                 // Hosted inline: the app has no page stack. This mirrors how PreFlightChecklist.qml
                 // hosts the same page. GimbalTest hides its own Control Surface sweep for
                 // multirotors and keeps the Restricted Zones airspace panel for all vehicles.
@@ -946,7 +938,7 @@ Rectangle {
                         }
                     }
 
-                    // Back bar (footer, at the bottom — matches the Next button position)
+                    // Back bar (footer, at the bottom, matches the Next button position)
                     Rectangle {
                         id: gimbalBackBar
                         anchors.bottom: parent.bottom
@@ -972,7 +964,7 @@ Rectangle {
                 }
             }
 
-            // ── RIGHT: weather panel (30%, sticky) ─────────────────
+            // RIGHT: weather panel (30%, sticky)
             Item {
                 width: parent.width * (1.0 - Config.kChecklistPanelRatio)
                 height: parent.height

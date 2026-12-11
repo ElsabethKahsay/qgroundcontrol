@@ -1,14 +1,6 @@
-// Component: WizardStep4Review
-// Purpose: Final review step (Step 4 of wizard). Summarises all checks, weather,
-//   hardware results, and operator identity. Provides:
-//     - "Arm Vehicle" when all blocking checks pass
-//     - "Force Arm" when blockers exist — requires typed reason + responsibility checkbox
-//       before calling TelemetryProvider.forceArm(); all force-arm events are logged to DB.
-// Signals:
-//   backClicked()  — navigate back to hardware verification
-// Properties passed in:
-//   cameraOk  (bool) — result from Step 3
-//   gimbalOk  (bool) — result from Step 3
+// Last wizard step: everything from the earlier steps on one page, then Arm. With
+// blockers left it offers Force Arm instead, which needs a typed reason and the
+// responsibility box ticked; every force arm is logged.
 
 import QtQuick
 import QtQuick.Controls
@@ -41,11 +33,11 @@ Item {
         }
     }
 
-    // ── Inputs from previous steps ───────────────────────────────────────────
+    // Inputs from previous steps
     property bool cameraOk: false
     property bool gimbalOk: false
 
-    // ── Derived state ────────────────────────────────────────────────────────
+    // Derived state
     readonly property int _criticalCount: typeof _engine !== "undefined" ? _engine.criticalChecks : 0
     readonly property int _pendingCount:  typeof _engine !== "undefined" ? _engine.pendingChecks  : 0
     readonly property int _passedCount:   typeof PreflightManager !== "undefined" ? PreflightManager.passedChecks : 0
@@ -68,7 +60,7 @@ Item {
         viewMode: "standalone"
     }
 
-    // ── Proceed with caution / abort dialog (weather) ─────────────────────────
+    // Proceed with caution and abort dialog (weather)
     Dialog {
         id: weatherWarningDialog
         title: qsTr("Weather Conditions Marginal")
@@ -134,7 +126,7 @@ Item {
         }
     }
 
-    // ── Main layout ─────────────────────────────────────────────────────────
+    // Main layout
     ColumnLayout {
         anchors.fill: parent
         anchors.margins: Config.spacingMedium
@@ -161,7 +153,7 @@ Item {
             }
         }
 
-        // ── Status banner ─────────────────────────────────────────────────────
+        // Status banner
         Rectangle {
             Layout.fillWidth: true
             height: 56
@@ -195,7 +187,7 @@ Item {
             }
         }
 
-        // ── Summary grid ──────────────────────────────────────────────────────
+        // Summary grid
         // As tall as the fullest card (all four the same height), not the
         // whole page: the cards held a few lines in a lot of empty space.
         RowLayout {
@@ -346,7 +338,7 @@ Item {
 
         Item { Layout.fillHeight: true }   // the spare space, so the Arm button stays at the bottom
 
-        // ── Arm action footer ─────────────────────────────────────────────────
+        // Arm action footer
         RowLayout {
             Layout.fillWidth: true
             spacing: Config.spacingMedium
@@ -378,7 +370,7 @@ Item {
         }
     }
 
-    // ── Inline reusable components ───────────────────────────────────────────
+    // Inline reusable components
     component SummaryCard: Rectangle {
         id: _card
         color: Colors.surface

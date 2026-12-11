@@ -3,7 +3,7 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import com.uav.preflight 1.0
 
-// ── Battery Time Estimator ───────────────────────────────────────────────────
+// Battery Time Estimator
 // Configures the battery pack (chemistry, S/P/mAh) for the connected vehicle and
 // displays the live flight-time estimate.  All values persist to the vehicle
 // profile via VehicleProfileManager (and from there to the database).
@@ -41,7 +41,7 @@ Rectangle {
         anchors { left: parent.left; right: parent.right; top: parent.top; margins: Config.spacingMedium }
         spacing: Config.spacingMedium
 
-        // ── Header ──
+        // Header
         RowLayout {
             Layout.fillWidth: true
             spacing: Config.spacingSmall
@@ -83,7 +83,7 @@ Rectangle {
             }
         }
 
-        // ── Battery type selector ──
+        // Battery type selector
         RowLayout {
             width: parent.width
             spacing: Config.spacingSmall
@@ -103,7 +103,7 @@ Rectangle {
             }
         }
 
-        // ── Cell config: S / P / mAh ──
+        // Cell config: S and P and mAh
         RowLayout {
             width: parent.width
             spacing: Config.spacingSmall
@@ -118,7 +118,7 @@ Rectangle {
             Text { text: qsTr("mAh"); font.pixelSize: Config.fontSizeSmall; color: Colors.textSecondary }
         }
 
-        // ── Full-capacity display (read-only) ──
+        // Full-capacity display (read-only)
         Text {
             Layout.fillWidth: true
             font.pixelSize: Config.fontSizeSmall
@@ -134,7 +134,7 @@ Rectangle {
             }
         }
 
-        // ── Live estimate card ──
+        // Live estimate card
         Rectangle {
             Layout.fillWidth: true
             implicitHeight: liveCol.implicitHeight + Config.spacingMedium * 2
@@ -177,7 +177,7 @@ Rectangle {
             }
         }
 
-        // ── Live decision taps to the FlyView chip ──
+        // Live decision taps to the FlyView chip
         Text {
             Layout.fillWidth: true
             font.pixelSize: Config.fontSizeSmall
@@ -188,7 +188,7 @@ Rectangle {
         }
     }
 
-    // ── Persist model ──
+    // Persist model
     QtObject {
         id: proxy
 
@@ -201,7 +201,7 @@ Rectangle {
         }
     }
 
-    // ── Estimator binding ──
+    // Estimator binding
     QtObject {
         id: estimator
 

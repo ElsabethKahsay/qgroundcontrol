@@ -1,12 +1,8 @@
-// Component: FlyViewTelemetryStrip
-// Purpose: Floating 3-column telemetry info box for the Fly View.
-//   Replaces the narrow bottom bar with a transparent floating rectangle
-//   containing FLIGHT / NAVIGATION / SYSTEM columns.
-//   Supports drag-to-reposition, QSettings persistence, right-click menu.
-// Properties:
-//   activeVehicle (var) — QGC Vehicle object reference
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (c) 2026 UAV Preflight Contributors
+// Floating 3-column telemetry info box for the Fly View. Replaces the narrow bottom bar with a
+// transparent floating rectangle containing FLIGHT / NAVIGATION / SYSTEM columns. Supports
+// drag-to-reposition, QSettings persistence, right-click menu.
 
 import QtQuick
 import QtQuick.Controls
@@ -23,13 +19,13 @@ Item {
 
     property var activeVehicle: null
 
-    // Geometry — callers anchor/position this Item; the visual box
+    // Geometry: callers anchor/position this Item; the visual box
     // lives inside and reports its real height via boxHeight.
     implicitWidth:  _box.implicitWidth
     implicitHeight: _box.implicitHeight
     property real boxHeight: _box.implicitHeight
 
-    // ── Persist position (offset from bottom-left of parent) ──────────
+    // Persist position (offset from bottom-left of parent)
     Settings {
         id:       _settings
         category: "TelemetryFloatingBox"
@@ -57,7 +53,7 @@ Item {
     readonly property real _valSize:   ScreenTools.defaultFontPointSize * 1.32
     readonly property real _unitSize:  ScreenTools.defaultFontPointSize * 0.98
 
-    // ── Vehicle data (bind directly to trigger QML notifications) ──────
+    // Vehicle data (bind directly to trigger QML notifications)
     readonly property real   _altRel:   activeVehicle ? activeVehicle.altitudeRelative.rawValue : 0
     readonly property real   _gndSpd:   activeVehicle ? activeVehicle.groundSpeed.rawValue      : 0
     readonly property real   _climbRate: activeVehicle ? activeVehicle.climbRate.rawValue        : 0
@@ -128,7 +124,7 @@ Item {
         function onFlightIdChanged() { FlightSession.reloadTargetLocation() }
     }
 
-    // ── Haversine distance (meters) between two lat/lon points ─────
+    // Haversine distance (meters) between two lat/lon points
     function _haversine(lat1, lon1, lat2, lon2) {
         if (!activeVehicle || lat2 === 0 && lon2 === 0) return 0
         var R = 6371000
@@ -140,13 +136,13 @@ Item {
         return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a))
     }
 
-    // ── Safe formatting helper to prevent NaN or undefined display ───
+    // Safe formatting helper to prevent NaN or undefined display
     function _formatVal(val, decimals) {
         if (!activeVehicle || val === undefined || val === null || isNaN(val)) return "\u2014"
         return val.toFixed(decimals)
     }
 
-    // ── Color helpers ─────────────────────────────────────────────────
+    // Color helpers
     function _battColor(p) { return (!activeVehicle || p === undefined || p === null || isNaN(p) || p < 0) ? Colors.textSecondary : p >= 40 ? Colors.pass : p >= 20 ? Colors.warning : Colors.fail }
     function _rssiColor(r) { return (!activeVehicle || r === undefined || r === null || isNaN(r) || r <= 0 || r > 100) ? Colors.textSecondary : r >= 70 ? Colors.pass : r >= 40 ? Colors.warning : Colors.fail }
     function _gpsColor(l)  { return (!activeVehicle || l === undefined || l === null || isNaN(l) || l < 2) ? Colors.fail : l >= 3 ? Colors.pass : Colors.warning }
@@ -171,9 +167,7 @@ Item {
         return m[l] !== undefined ? m[l] : "No GPS"
     }
 
-    // ═══════════════════════════════════════════════════════════════════
     //  FLOATING BOX
-    // ═══════════════════════════════════════════════════════════════════
     Rectangle {
         id: _box
 
@@ -198,11 +192,11 @@ Item {
             z: -1
         }
 
-        // ── Hover brightness ─────────────────────────────────────────
+        // Hover brightness
         opacity: _dragMA.containsMouse ? 0.92 : 0.82
         Behavior on opacity { NumberAnimation { duration: 150 } }
 
-        // ── Drag logic ───────────────────────────────────────────────
+        // Drag logic
         MouseArea {
             id:          _dragMA
             anchors.fill: parent
@@ -237,7 +231,7 @@ Item {
             propagateComposedEvents: true
         }
 
-        // ── Right-click context menu ──────────────────────────────────
+        // Right-click context menu
         Menu {
             id: _contextMenu
             MenuItem {
@@ -260,7 +254,7 @@ Item {
             }
         }
 
-        // ── Content: columns separated by dividers ──────────────────
+        // Content: columns separated by dividers
         RowLayout {
             id: _contentRow
             anchors {
@@ -270,7 +264,7 @@ Item {
             }
             spacing: 0
 
-            // ── Column 1: FLIGHT ─────────────────────────────────────
+            // Column 1: FLIGHT
             TelColumn {
                 header: "FLIGHT"
                 rows: _settings.threeColumns ? [
@@ -299,7 +293,7 @@ Item {
                 color: Colors.borderLight
             }
 
-            // ── Column 2: NAVIGATION (only shown in 3-column mode) ──
+            // Column 2: NAVIGATION (only shown in 3-column mode)
             TelColumn {
                 objectName: "navColumn"
                 visible: _settings.threeColumns
@@ -332,7 +326,7 @@ Item {
                 color: Colors.borderLight
             }
 
-            // ── Column 3: SYSTEM ─────────────────────────────────────
+            // Column 3: SYSTEM
             TelColumn {
                 objectName: "systemColumn"
                 header: "SYSTEM"
@@ -380,7 +374,7 @@ Item {
                 color: Colors.borderLight
             }
 
-            // ── Column 4: ATTITUDE (gimbal if present, else the UAV) ─────
+            // Column 4: ATTITUDE (gimbal if present, else the UAV)
             TelColumn {
                 header: _attFromGimbal ? "ATTITUDE · GIMBAL" : "ATTITUDE · UAV"
                 rows: [
@@ -391,7 +385,7 @@ Item {
             }
         }
 
-        // ── Locked indicator (small lock icon overlay) ────────────────
+        // Locked indicator (small lock icon overlay)
         Text {
             anchors.top:   parent.top
             anchors.right: parent.right
@@ -402,10 +396,8 @@ Item {
         }
     }
 
-    // ═══════════════════════════════════════════════════════════════════
     //  INLINE COMPONENT: TelColumn
     //  Displays a header + list of { label, value, unit, vcolor } rows.
-    // ═══════════════════════════════════════════════════════════════════
     component TelColumn: ColumnLayout {
         id: _col
         property string header: ""

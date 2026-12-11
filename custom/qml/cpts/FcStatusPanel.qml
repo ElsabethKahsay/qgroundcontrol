@@ -1,10 +1,8 @@
-// Component: FcStatusPanel
-// Purpose: Read-only flight-controller status snapshot for the Fly view.
-//   Shows armed state, flight mode, battery SOC/voltage/current, link quality,
-//   GPS, IMU/compass health, RC and EKF health as simple OK/WARN/FAIL rows.
-//   Closed from the header or by the FC-status quick action.
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (c) 2026 UAV Preflight Contributors
+// Read-only flight-controller status snapshot for the Fly view. Shows armed state, flight
+// mode, battery SOC/voltage/current, link quality, GPS, IMU/compass health, RC and EKF health
+// as simple OK/WARN/FAIL rows. Closed from the header or by the FC-status quick action.
 
 import QtQuick
 import QtQuick.Layouts
@@ -23,8 +21,8 @@ Rectangle {
     readonly property var _tel: typeof TelemetryProvider !== "undefined" ? TelemetryProvider : null
     readonly property bool _connected: _tel ? _tel.isConnected : false
 
-    // ── Status helpers ──
-    // `SOC% · V · A · ~N min` — minutes is a REAL estimate gated by the
+    // Status helpers
+    // `SOC% · V · A · ~N min`, minutes is a REAL estimate gated by the
     // same rules the spec table pins: unknown SOC → "?"; no meaningful
     // draw (< 3 A) or disarmed → "· —" for minutes (never a fake number);
     // capacity comes from the profile (parallel × cell mAh), never hardcoded.
@@ -111,7 +109,7 @@ Rectangle {
         return _ekfMaxRatio() > 1.0 ? Colors.warning : Colors.success
     }
 
-    // ── Rows ──
+    // Rows
     component StatusDot: Rectangle {
         property color dotColor: Colors.textDisabled
         width: 8
@@ -152,7 +150,7 @@ Rectangle {
         }
     }
 
-    // ── Visual ──
+    // Visual
     visible: visiblePanel
     width: 300
     height: bodyCol.implicitHeight + Config.spacingMedium * 2 + header.implicitHeight

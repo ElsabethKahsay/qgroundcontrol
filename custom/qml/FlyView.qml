@@ -1,6 +1,6 @@
 /****************************************************************************
  *
- * Custom FlyView override — half-video / half-map split layout.
+ * Custom FlyView override: half-video / half-map split layout.
  *
  * Layout:
  *   ┌───────────────────┬───────────────────┐
@@ -13,7 +13,7 @@
  *   └───────────────────┴───────────────────┘
  *
  * Double-click either panel (or use divider button) to swap sides.
- * GStreamer is NOT touched — FlyViewVideo manages its own pipeline.
+ * GStreamer is NOT touched: FlyViewVideo manages its own pipeline.
  *
  * SPDX-License-Identifier: GPL-3.0-or-later
  * Copyright (c) 2026 UAV Preflight Contributors
@@ -91,7 +91,7 @@ Item {
     property real _fullItemZorder: 0
     property real _pipItemZorder: QGroundControl.zOrderWidgets
 
-    // ── Split layout state ───────────────────────────────────────────────
+    // Split layout state
     // false = video on left (default), map on right
     property bool _videoIsMain: true    // true means video is on the "left" panel
     property real _splitRatio: 0.4     // 40/60
@@ -130,9 +130,7 @@ Item {
         onHeightChanged: _calcCenterViewPort()
     }
 
-    // ═══════════════════════════════════════════════════════════════════════
-    //  MAIN CONTENT AREA — below toolbar
-    // ═══════════════════════════════════════════════════════════════════════
+    //  MAIN CONTENT AREA: below toolbar
     Item {
         id: mainContent
         anchors.top: toolbar.bottom
@@ -140,7 +138,7 @@ Item {
         anchors.left: parent.left
         anchors.right: parent.right
 
-        // ── Left panel container ─────────────────────────────────────────
+        // Left panel container
         Item {
             id: leftPanel
             anchors.top: parent.top
@@ -149,7 +147,7 @@ Item {
             width: parent.width * _splitRatio
         }
 
-        // ── Divider + swap button ────────────────────────────────────────
+        // Divider + swap button
         Rectangle {
             id: panelDivider
             anchors.top: parent.top
@@ -197,7 +195,7 @@ Item {
             }
         }
 
-        // ── Right panel container ────────────────────────────────────────
+        // Right panel container
         Item {
             id: rightPanel
             anchors.top: parent.top
@@ -206,9 +204,7 @@ Item {
             anchors.right: parent.right
         }
 
-        // ════════════════════════════════════════════════════════════════
-        //  MAP — lives in the "map panel" (right by default)
-        // ════════════════════════════════════════════════════════════════
+        //  MAP: lives in the "map panel" (right by default)
         FlyViewMap {
             id: mapControl
             planMasterController: _planController
@@ -302,7 +298,7 @@ Item {
             }
         }
 
-        // ── Double-click overlay on MAP panel to swap ────────────────
+        // Double-click overlay on MAP panel to swap
         MouseArea {
             parent: mapControl
             anchors.fill: parent
@@ -318,7 +314,7 @@ Item {
             }
         }
 
-        // ── Landing at a point: the next tap on the map picks it ─────────
+        // Landing at a point: the next tap on the map picks it
         MouseArea {
             objectName:   "landPickArea"
             parent:       mapControl
@@ -365,7 +361,7 @@ Item {
             }
         }
 
-        // ── Landing under way (or how it ended) ───────────────────────────
+        // Landing under way (or how it ended)
         Rectangle {
             id:             landStatusChip
             objectName:     "landStatusChip"
@@ -397,10 +393,8 @@ Item {
             }
         }
 
-        // ════════════════════════════════════════════════════════════════
-        //  VIDEO — lives in the "video panel" (left by default)
-        //  NOTE: DO NOT modify FlyViewVideo internals — GStreamer lifecycle
-        // ════════════════════════════════════════════════════════════════
+        //  VIDEO: lives in the "video panel" (left by default)
+        //  NOTE: DO NOT modify FlyViewVideo internals, GStreamer lifecycle
         FlyViewVideo {
             id: videoControl
             pipView: _dummyPipView
@@ -410,7 +404,7 @@ Item {
             anchors.fill: parent
         }
 
-        // ── Double-click overlay on VIDEO panel to swap ──────────────
+        // Double-click overlay on VIDEO panel to swap
         MouseArea {
             parent: videoControl
             anchors.fill: parent
@@ -426,7 +420,7 @@ Item {
             }
         }
 
-        // ── "No Video" placeholder ───────────────────────────────────────
+        // "No Video" placeholder
         Rectangle {
             visible: !QGroundControl.videoManager.hasVideo
             parent: _videoIsMain ? leftPanel : rightPanel
@@ -457,7 +451,7 @@ Item {
             }
         }
 
-        // ── Dummy PipView for compatibility ─────────────────────────────
+        // Dummy PipView for compatibility
         Item {
             id: _dummyPipView
             visible: false
@@ -475,11 +469,9 @@ Item {
             }
         }
 
-        // ════════════════════════════════════════════════════════════════
-        //  WIDGET LAYER — toolbar strip + guided actions only.
+        //  WIDGET LAYER: toolbar strip + guided actions only.
         //  Instrument panel (bottom-right bloat) is hidden via corePlugin
         //  override; we draw our own compass in FlyViewCustomLayer.
-        // ════════════════════════════════════════════════════════════════
         FlyViewWidgetLayer {
             id: widgetLayer
             anchors.fill: parent
@@ -491,8 +483,8 @@ Item {
             isViewer3DOpen: viewer3DWindow.isOpen
         }
 
-        // ── Custom overlay (telemetry strip bottom, compass top-right of
-        //    map panel, preflight banner) ─────────────────────────────────
+        // Custom overlay: telemetry strip at the bottom, compass top-right of the
+        // map panel, preflight banner.
         FlyViewCustomLayer {
             id: customOverlay
             anchors.fill: parent

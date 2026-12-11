@@ -1,23 +1,5 @@
-// Component: ChecklistItem
-// Purpose: Single checklist item display with status dot, label, evaluation message, and
-//   interactive controls (checkbox for manual items, trigger button for momentary/hardware tests).
-// Properties:
-//   checked (bool) — whether the item has been checked/confirmed
-//   status (string) — current status: "pending", "passed", or "failed"
-//   autoItem (bool) — if true, item is auto-evaluated and not user-interactive
-//   momentary (bool) — if true, shows a TRIGGER button instead of a checkbox
-//   isHardwareTest (bool) — if true, shows a "Run Test" button for hardware tests
-//   text (string) — label text displayed for the item
-//   evaluationMessage (string) — result message shown after evaluation
-//   progressText (string) — progress description shown during operation
-//   operationRunning (bool) — whether a test/operation is currently running
-//   motorTestProgress (real) — motor test progress value 0.0–1.0
-//   motorTestPreValues (string) — pre-test motor values
-//   motorTestCurrentValues (string) — current motor values during test
-//   reArmFailed (bool) — if true, shows "Re-arm failed" label
-// Signals:
-//   toggled(bool checked) — emitted when checkbox is toggled
-//   trigger() — emitted when trigger/run button is clicked
+// Single checklist item display with status dot, label, evaluation message, and interactive
+// controls (checkbox for manual items, trigger button for momentary/hardware tests).
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts

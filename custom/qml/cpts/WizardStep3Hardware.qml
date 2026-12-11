@@ -1,12 +1,5 @@
-// Component: WizardStep3Hardware
-// Purpose: Step 3 of the preflight wizard. Hardware verification for camera and gimbal.
-//   Hooks into HardwareTestController for live tests, with manual confirm checkboxes.
-// Signals:
-//   backClicked()  — user wants to go back to system checks
-//   nextClicked()  — all hardware checks resolved; proceed to final review
-// Properties:
-//   cameraOk (bool) — true when camera check is confirmed pass or skipped
-//   gimbalOk (bool) — true when gimbal check is confirmed pass or skipped
+// Step 3 of the preflight wizard. Hardware verification for camera and gimbal. Hooks into
+// HardwareTestController for live tests, with manual confirm checkboxes.
 
 import QtQuick
 import QtQuick.Controls
@@ -19,7 +12,7 @@ Item {
     signal backClicked()
     signal nextClicked()
 
-    // ── Hardware check state ─────────────────────────────────────────────────
+    // Hardware check state
     property bool cameraConfirmed: false
     property bool cameraSkipped:   false
     property bool gimbalConfirmed: false
@@ -32,7 +25,7 @@ Item {
     readonly property bool gimbalOk: gimbalConfirmed || gimbalSkipped
     readonly property bool _canProceed: cameraOk && gimbalOk
 
-    // ── Main layout ─────────────────────────────────────────────────────────
+    // Main layout
     ColumnLayout {
         anchors.fill: parent
         anchors.margins: Config.spacingLarge
@@ -95,13 +88,13 @@ Item {
             }
         }
 
-        // ── Two-column hardware cards ─────────────────────────────────────────
+        // Two-column hardware cards
         RowLayout {
             Layout.fillWidth: true
             Layout.fillHeight: true
             spacing: Config.spacingMedium
 
-            // ── Camera Check Card ────────────────────────────────────────────
+            // Camera Check Card
             Rectangle {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
@@ -322,7 +315,7 @@ Item {
                 }
             }
 
-            // ── Gimbal Check Card ────────────────────────────────────────────
+            // Gimbal Check Card
             Rectangle {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
@@ -578,7 +571,7 @@ Item {
             }
         }
 
-        // ── Footer navigation ───────────────────────────────────────────────
+        // Footer navigation
         RowLayout {
             Layout.fillWidth: true
             spacing: Config.spacingMedium

@@ -1,7 +1,5 @@
-// Component: SessionStatusChip
-// Purpose: Fly-view toolbar chip showing the connected UAV's name and the
-//          current session mode. With no mode selected it reads "Select mode"
-//          and opens the session-mode dialog on click.
+// Fly-view toolbar chip showing the connected UAV's name and the current session mode. With no
+// mode selected it reads "Select mode" and opens the session-mode dialog on click.
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
@@ -52,7 +50,7 @@ Item {
     implicitWidth:  outer.implicitWidth + ScreenTools.defaultFontPixelWidth * 2
     implicitHeight: ScreenTools.toolbarHeight
 
-    // ── Connect / disconnect (as in Mission Planner) ─────────────────
+    // Connect and disconnect (as in Mission Planner)
     // A link list, a baud list and one CONNECT / DISCONNECT button, at the
     // right end of the toolbar (moveConnectBarRight). The list
     // holds the links saved in Application Settings > Comm Links, then each
@@ -362,7 +360,7 @@ Item {
         }
     }
 
-    // ── Stock QGC battery indicator ─────────────────────────────────
+    // Stock QGC battery indicator
     // The stock indicator is loaded by the same toolbar row as this chip
     // (one Loader per indicator URL), from QGC's own code. It is shown by
     // default. When the operator hides it (telemetry box menu) its Loader's

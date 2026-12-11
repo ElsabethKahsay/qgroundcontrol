@@ -1,12 +1,5 @@
-// Component: ArmGateDialog
-// Purpose: Modal dialog for reviewing preflight failures and acknowledging/overriding the
-//   arming gate. Requires pilot name and reason before allowing override.
-// Properties:
-//   criticalFailCount (int) — number of critical (auto-failed) checks blocking arming
-//   manualFailCount (int) — number of manual checks still pending confirmation
-//   failedChecksModel (var) — model of failed checks to display in the list
-// Signals:
-//   reviewChecksRequested — emitted when user clicks "Review Checks" to navigate to checklist
+// Modal dialog for reviewing preflight failures and acknowledging/overriding the arming gate.
+// Requires pilot name and reason before allowing override.
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts

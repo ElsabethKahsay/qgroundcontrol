@@ -1,15 +1,11 @@
-// Component: CustomButton
-// Purpose: The app's one button. Every button in the custom screens uses it,
-//   so they all look and size alike:
-//     normal  — dark grey with a thin border, light text (most buttons)
-//     primary — filled accent blue (the main action of a dialog or panel;
-//               a button with `highlighted: true` is primary)
-//     danger  — filled red (destructive or safety actions)
-//   Hover brightens the border (normal) or the fill (primary, danger); a
-//   checked button is drawn as primary; a disabled one keeps a readable
-//   grey label on a dimmed fill (fading the whole button made it vanish). The label
-//   is one size everywhere (Config.fontSizeButton) and ends in "…" if it is
-//   ever too long for the button, so it never spills out.
+// The app's one button. Every button in the custom screens uses it, so they all look and size
+// alike: normal, dark grey with a thin border, light text (most buttons) primary, filled
+// accent blue (the main action of a dialog or panel; a button with `highlighted: true` is
+// primary) danger: filled red (destructive or safety actions) Hover brightens the border
+// (normal) or the fill (primary, danger); a checked button is drawn as primary; a disabled one
+// keeps a readable grey label on a dimmed fill (fading the whole button made it vanish). The
+// label is one size everywhere (Config.fontSizeButton) and ends in "…" if it is ever too long
+// for the button, so it never spills out.
 import QtQuick
 import QtQuick.Controls
 import com.uav.preflight 1.0

@@ -23,7 +23,7 @@ Item {
             anchors.margins: Config.spacingLarge
             spacing: Config.spacingMedium
 
-            // ── Header ──────────────────────────────────────────────
+            // Header
             RowLayout {
                 width: parent.width
                 spacing: Config.spacingMedium
@@ -62,7 +62,7 @@ Item {
                 }
             }
 
-            // ── Error ───────────────────────────────────────────────
+            // Error
             Text {
                 text: WeatherProvider.lastError
                 font.pixelSize: Config.fontSizeSmall
@@ -72,7 +72,7 @@ Item {
                 width: parent.width
             }
 
-            // ── Wind arrow + main stats ─────────────────────────────
+            // Wind arrow + main stats
             Row {
                 width: parent.width
                 height: 80
@@ -217,7 +217,7 @@ Item {
                 }
             }
 
-            // ── METAR raw string ────────────────────────────────────
+            // METAR raw string
             Text {
                 text: WeatherProvider.metarString
                 font.pixelSize: Config.fontSizeSmall
@@ -235,7 +235,7 @@ Item {
                 }
             }
 
-            // ── ICAO entry + METAR fetch ────────────────────────────
+            // ICAO entry + METAR fetch
             Row {
                 spacing: Config.spacingSmall
                 width: parent.width
@@ -274,7 +274,7 @@ Item {
                 }
             }
 
-            // ── NOTAM list ──────────────────────────────────────────
+            // NOTAM list
             Repeater {
                 model: WeatherProvider.notams
 

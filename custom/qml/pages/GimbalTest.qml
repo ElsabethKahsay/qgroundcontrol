@@ -35,7 +35,7 @@ Page {
     readonly property bool _gimbalCmdSupported: typeof TelemetryProvider !== "undefined" && TelemetryProvider
                                                 && typeof TelemetryProvider.sendMountControl === "function"
 
-    // ── Per-axis gimbal tests, passed or failed on MEASURED attitude ──
+    // Per-axis gimbal tests, passed or failed on MEASURED attitude
     // Each axis: command a target inside its MNT limits, pass only if the
     // gimbal reports within ±3° of it within 3 s, then command centre and
     // confirm it returns within ±3° within 3 s. No gimbal, no feedback or a
@@ -276,7 +276,7 @@ Page {
         }
     }
 
-    // ── Pink Outer Box with 3% margin OUTSIDE surrounding it ──
+    // Pink Outer Box with 3% margin OUTSIDE surrounding it
     Rectangle {
         id: pinkOuterBox
         anchors.fill: parent
@@ -305,7 +305,7 @@ Page {
                 width: parent.width
                 spacing: Config.spacingMedium
 
-                // ── Target Location Card (Top of GimbalTest page) ──
+                // Target Location Card (Top of GimbalTest page)
                 Rectangle {
                     id: targetLocationCard
                     Layout.fillWidth: true
@@ -451,7 +451,7 @@ Page {
                     }
                 }
 
-                // ── Combined Warning & Airspace Status Card ──
+                // Combined Warning & Airspace Status Card
                 Rectangle {
                     id: zoneCard
                     Layout.fillWidth: true
@@ -512,7 +512,7 @@ Page {
                         width: parent.width
                         spacing: 0
 
-                        // ── Top Half: Hardware & Connection Status ──
+                        // Top Half: Hardware & Connection Status
                         RowLayout {
                             Layout.fillWidth: true
                             Layout.margins: Config.spacingMedium
@@ -566,7 +566,7 @@ Page {
                             color: Colors.border
                         }
 
-                        // ── Bottom Half: Restricted Zones Header (click to expand/collapse) ──
+                        // Bottom Half: Restricted Zones Header (click to expand/collapse)
                         Rectangle {
                             id: zoneHeader
                             Layout.fillWidth: true
@@ -633,7 +633,7 @@ Page {
                             }
                         }
 
-                        // ── Expanded checklist body ──
+                        // Expanded checklist body
                         ColumnLayout {
                             visible: zoneCard.expanded
                             Layout.fillWidth: true
@@ -654,7 +654,7 @@ Page {
                                 Layout.fillWidth: true
                             }
 
-                            // Scrollable zone list — caps at ~5 rows, scrolls beyond
+                            // Scrollable zone list: caps at ~5 rows, scrolls beyond
                             ScrollView {
                                 id: zoneScroll
                                 visible: zoneCard._intersecting.length > 0
@@ -688,7 +688,7 @@ Page {
                                                 anchors.margins: Config.spacingSmall
                                                 spacing: Config.spacingSmall
 
-                                                // Checkable tick box — ticking records the acknowledgement
+                                                // Checkable tick box: ticking records the acknowledgement
                                                 Rectangle {
                                                     id: zoneTick
                                                     width: 22; height: 22; radius: Config.radiusSmall
@@ -749,13 +749,13 @@ Page {
                 }
             }
 
-                // ── Battery Time Estimator ──
+                // Battery Time Estimator
                 BatteryTimeEstimatorPanel {
                     Layout.fillWidth: true
                     visible: false
                 }
 
-                // ── Three Numbers: the UAV's live Pitch / Roll / Yaw (degrees) ──
+                // Three Numbers: the UAV's live Pitch and Roll and Yaw (degrees)
                 Rectangle {
                     Layout.fillWidth: true
                     Layout.preferredHeight: 100
@@ -873,7 +873,7 @@ Page {
                     }
                 }
 
-                // ── Gimbal Test Buttons (no Recalibrate) ──
+                // Gimbal Test Buttons (no Recalibrate)
                 Rectangle {
                     Layout.fillWidth: true
                     Layout.preferredHeight: gimbalTestsCol.implicitHeight + Config.spacingMedium * 2
@@ -978,7 +978,7 @@ Page {
                     }
                 }
 
-                // ── Control Surface Sweep ──
+                // Control Surface Sweep
                 Rectangle {
                     id: surfaceCard
                     Layout.fillWidth: true
