@@ -1,6 +1,5 @@
 /**
- * @file FlightSessionTest.cpp
- * @brief Tests for flight session lifecycle and compliance logging.
+ * Tests for flight session lifecycle and compliance logging.
  *
  * Covers:
  *   - startFlightSession creates a row

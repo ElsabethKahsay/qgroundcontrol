@@ -1,6 +1,5 @@
 /**
- * @file FlightSessionLifecycleTest.cpp
- * @brief Characterization tests for the FlightSession FSM against the DESIGN
+ * Characterization tests for the FlightSession FSM against the DESIGN
  *        INTENT: a CONNECTION SESSION vs a FLIGHT RECORD, where flight records
  *        are driven by the vehicle's armed/disarmed state, gate open/close are
  *        events inside a record (not creators/endings), a second arm after a
@@ -384,7 +383,7 @@ void FlightSessionLifecycleTest::testFormCloseKeepsRecorderDuration()
 
 // A form's duration is an age, so it must come from the monotonic clock:
 // advancing that clock 65 s while almost no wall time passes still yields
-// 65 s. Closing the form never touches the vehicle's flight totals — that is
+// 65 s. Closing the form never touches the vehicle's flight totals, that is
 // the recorder's job, once, at the flight's close.
 void FlightSessionLifecycleTest::testFormDurationUsesMonotonicClock()
 {

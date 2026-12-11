@@ -1,6 +1,5 @@
 /**
- * @file DatabaseMigrationTest.cpp
- * @brief Tests for DatabaseManager schema migration.
+ * Tests for DatabaseManager schema migration.
  *
  * Covers:
  *   - Fresh DB initializes to latest schema

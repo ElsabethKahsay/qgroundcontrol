@@ -308,7 +308,7 @@ void DatabaseManagerTest::testVehicleTargetSavedBeforeAnyFlight()
     QVERIFY(db.vehicleTarget(QStringLiteral("UID-U")).isEmpty());      // saved before: gone
 }
 
-// ── SessionRecorder — no vehicle, no MockLink ──────────────
+// SessionRecorder: no vehicle, no MockLink
 
 namespace {
 struct RecorderFixture {
@@ -962,21 +962,21 @@ void DatabaseManagerTest::testIncrementBatteryCycleGuard()
                      QStringLiteral("PX4"), QStringLiteral("multirotor"));
     db.upsertBattery(QStringLiteral("SN-BATT"), QStringLiteral("Test Battery"));
 
-    // Short flight (< 30s) — should NOT increment
+    // Short flight (< 30s), should NOT increment
     int shortSession = db.startFlightSession(QStringLiteral("UID-SHORT"), QString());
     QVERIFY(shortSession > 0);
     db.endFlightSession(shortSession, 10.0);
     QVERIFY(!db.incrementBatteryCycle(shortSession));
     QCOMPARE(db.getBatteryCycleCount(QStringLiteral("unknown")), 0);
 
-    // Long flight (>= 30s) — should increment
+    // Long flight (>= 30s), should increment
     int longSession = db.startFlightSession(QStringLiteral("UID-LONG"), QString("SN-BATT"));
     QVERIFY(longSession > 0);
     db.endFlightSession(longSession, 45.0);
     QVERIFY(db.incrementBatteryCycle(longSession));
     QCOMPARE(db.getBatteryCycleCount(QStringLiteral("SN-BATT")), 1);
 
-    // Double increment guard — second call returns false
+    // Double increment guard: second call returns false
     QVERIFY(!db.incrementBatteryCycle(longSession));
     QCOMPARE(db.getBatteryCycleCount(QStringLiteral("SN-BATT")), 1);
 }
@@ -1153,7 +1153,7 @@ void DatabaseManagerTest::testSchemaMigration()
     }
     QSqlDatabase::removeDatabase(QStringLiteral("migration_conn"));
 
-    // Initialize DatabaseManager — should upgrade the old DB
+    // Initialize DatabaseManager: should upgrade the old DB
     db.reset();
     QVERIFY(db.initialize(dbPath));
 
@@ -1394,7 +1394,7 @@ void DatabaseManagerTest::testV12Migration()
     // Old flight row survived the rebuild.
     QCOMPARE(flight.value(QStringLiteral("mode")).toString(), QStringLiteral("FLIGHT"));
 
-    // The broken vehicle FK must be gone — openFlight (vehicleId = sysid 1)
+    // The broken vehicle FK must be gone, openFlight (vehicleId = sysid 1)
     // must succeed even though vehicles has no id column.
     int opId = db.insertOperator(QStringLiteral("Op"), QStringLiteral("Pilot"));
     int fid = db.openFlight(opId, 7, QStringLiteral("FLIGHT"), QString(),
@@ -2157,7 +2157,7 @@ void DatabaseManagerTest::testEmptyNameUpsertAndSession()
 {
     // Regression: VehicleProfileManager upserts with an empty
     // friendlyName ({}). friendly_name is NOT NULL, and startFlightSession has
-    // an FK on device_uid — the empty-name path must still succeed and never
+    // an FK on device_uid: the empty-name path must still succeed and never
     // orphan the flight session.
     DatabaseManager &db = DatabaseManager::instance();
     QString tmpPath = QDir::tempPath() + QStringLiteral("/test_empty_name_XXXXXX.db");
@@ -2166,7 +2166,7 @@ void DatabaseManagerTest::testEmptyNameUpsertAndSession()
     QVERIFY(tmpFile.open());
     QVERIFY(db.initialize(tmpFile.fileName()));
 
-    // Empty friendly name + empty motor layout + zero GPS — the exact write
+    // Empty friendly name + empty motor layout + zero GPS, the exact write
     // signature VehicleProfileManager uses for a brand-new vehicle.
     QVERIFY(db.upsertVehicleEx(QStringLiteral("UID-EMPTY-NAME"), QString(),
                                QStringLiteral("ardupilotmega"), QStringLiteral("quad"),
@@ -2303,7 +2303,7 @@ void DatabaseManagerTest::testFlightArmTimesUseUtcIsoAndOldRowsStillRead()
              qPrintable(QStringLiteral("unexpected armed_at: %1").arg(historyArmed)));
 
     // Old space-separated rows are still returned and still usable by the
-    // julianday() duration queries — no schema bump, no rewrite of old rows.
+    // julianday() duration queries, no schema bump, no rewrite of old rows.
     QSqlQuery insert(QSqlDatabase::database());
     insert.prepare(QStringLiteral("INSERT INTO flights (operator_id, vehicle_id, mode, started_at, "
                                   "armed_at, disarmed_at, duration_sec) "

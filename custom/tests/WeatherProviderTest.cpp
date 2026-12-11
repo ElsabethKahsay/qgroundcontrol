@@ -242,7 +242,7 @@ void WeatherProviderTest::testIcaoLookup()
     QString icao = WeatherProvider::lookupIcao(33.94, -118.41, &error);
 
     if (icao.isEmpty()) {
-        // Network may be unavailable in test environment — verify error is descriptive
+        // Network may be unavailable in test environment, verify error is descriptive
         QVERIFY(!error.isEmpty());
         qDebug() << "ICAO lookup unavailable (network?):" << error;
     } else {
@@ -261,7 +261,7 @@ static QByteArray freshMetar(const char *json)
     return QJsonDocument(arr).toJson(QJsonDocument::Compact);
 }
 
-// The live aviationweather.gov format — obsTime in Unix seconds, visib
+// The live aviationweather.gov format: obsTime in Unix seconds, visib
 // as "10+" or a number, gusts in wgst, ceiling from clouds[], fltCat, VRB.
 void WeatherProviderTest::testRealMetarFormat()
 {

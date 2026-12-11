@@ -41,7 +41,7 @@ public:
     void evaluate() override { setStatus(CheckStatus::Pending, QStringLiteral("Awaiting confirm")); }
 };
 
-// ── AbstractCheck lifecycle ────────────────────────────────────────────────
+// AbstractCheck lifecycle
 
 void CheckSmokeTest::testCheckInitialState()
 {
@@ -89,7 +89,7 @@ void CheckSmokeTest::testCheckCannotOverrideAuto()
     QVERIFY(!autoCheck.canOverride());
 }
 
-// ── ManualConfirmCheck ─────────────────────────────────────────────────────
+// ManualConfirmCheck
 
 void CheckSmokeTest::testManualConfirmDefault()
 {
@@ -145,7 +145,7 @@ void CheckSmokeTest::testManualConfirmFlow()
     QCOMPARE(check.status(), CheckStatus::Pending);
 }
 
-// ── ChecklistItemModel ─────────────────────────────────────────────────────
+// ChecklistItemModel
 
 void CheckSmokeTest::testModelLoadFromJson()
 {
@@ -229,7 +229,7 @@ void CheckSmokeTest::testModelReset()
     QCOMPARE(model.data(model.index(0), ChecklistItemModel::StatusRole).toInt(), 0);
 }
 
-// ── ChecklistEngine basic tests ────────────────────────────────────────────
+// ChecklistEngine basic tests
 
 void CheckSmokeTest::testEngineAllPassedDetection()
 {

@@ -35,7 +35,7 @@ void ArmingGateExtendedTest::testForceArmNonExpiring()
     gate.forceArm();
 
     // The window is open for the minted token only, so a plain
-    // arm — which is what armingAllowed answers — is still denied.
+    // arm: which is what armingAllowed answers, is still denied.
     QVERIFY(!gate.isArmingAllowed());
     QVERIFY(gate.isOverrideActive());
     QCOMPARE(gate.overrideKind(), ArmingGate::ForceOverride);

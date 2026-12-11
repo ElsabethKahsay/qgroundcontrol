@@ -113,7 +113,7 @@ void PreflightManagerTest::testInitialState()
     QCOMPARE(mgr.failedChecks(), 0);
     QCOMPARE(mgr.pendingChecks(), mgr.totalChecks());
     // No vehicle connected, so no kind is resolved and the mandatory set is
-    // not configured — the gate must stay closed, never trivially pass.
+    // not configured: the gate must stay closed, never trivially pass.
     QVERIFY(!mgr.allMandatoryPassed());
     QCOMPARE(mgr.completionPercent(), 0);
 }
@@ -352,7 +352,7 @@ void PreflightManagerTest::testArmedSurvivesTick()
     QCOMPARE(mgr.state(), PreflightStateMachine::Armed);
 
     // A periodic tick must NOT retreat an armed vehicle back to
-    // ChecklistInProgress even if check results degrade — leaving Armed is
+    // ChecklistInProgress even if check results degrade, leaving Armed is
     // exclusively owned by markDisarmed().
     mgr.tick();
     QCOMPARE(mgr.state(), PreflightStateMachine::Armed);

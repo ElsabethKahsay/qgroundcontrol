@@ -1,6 +1,5 @@
 /**
- * @file ArmingFlowIntegrationTest.cpp
- * @brief Integration test for the full arming flow: TelemetryBridge → Checks → Gate → Arm
+ * Integration test for the full arming flow: TelemetryBridge → Checks → Gate → Arm
  *       .
  *
  * Tests the complete chain:
@@ -331,7 +330,7 @@ void ArmingFlowIntegrationTest::testPassiveModeNeverBlocks()
     mgr.setTelemetryBridge(&bridge);
     gate.setPreflightManager(&mgr);
 
-    // Don't confirm any checks — many will be Pending/Fail
+    // Don't confirm any checks: many will be Pending/Fail
     QMap<int, float> armParams;
     armParams[1] = 1.0f;
     QVERIFY(gate.interceptCommandLong(MAV_CMD_COMPONENT_ARM_DISARM, armParams));
@@ -379,7 +378,7 @@ void ArmingFlowIntegrationTest::testHybridModeOverrideFlow()
     // Step 4: Blocked again (ACK consumed)
     QVERIFY(!interceptor(reason, token));
 
-    // Step 5: Reset — the consumed ack is gone and the gate closes again
+    // Step 5: Reset, the consumed ack is gone and the gate closes again
     gate.resetGate();
     QVERIFY(!gate.isOverrideActive());
     QVERIFY(!gate.interceptCommandLong(MAV_CMD_COMPONENT_ARM_DISARM, armParams));

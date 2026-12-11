@@ -1,6 +1,5 @@
 /**
- * @file ZoneComplianceTest.cpp
- * @brief Tests for NoFlyZoneModel and ZoneComplianceCheck.
+ * Tests for NoFlyZoneModel and ZoneComplianceCheck.
  *
  * Covers:
  *   - Zone CRUD operations

@@ -1,6 +1,5 @@
 /**
- * @file VehicleProfileManagerTest.cpp
- * @brief Tests for VehicleProfileManager battery config, SOC/time estimation,
+ * Tests for VehicleProfileManager battery config, SOC/time estimation,
  *        and capacity calculation.
  *
  * Covers:

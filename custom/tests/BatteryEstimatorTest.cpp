@@ -234,7 +234,7 @@ private slots:
     void init() override { UnitTest::init(); }
     void cleanup() override { UnitTest::cleanup(); }
 
-    // ── Pre-flight estimate from the selected pack ───────────────────────
+    // Pre-flight estimate from the selected pack
     // Energy comes from the pack itself (cells × nominal volts × Ah above the
     // reserve), not from a voltage guess; time = energy ÷ Wh per minute and
     // range = time × cruise speed when the vehicle has no flight history.
@@ -279,7 +279,7 @@ private slots:
         QCOMPARE(none.sourceLabel, QStringLiteral("learning: %1 more flight(s) needed").arg(PowerModel::minCalibrationPoints()));
     }
 
-    // ── Interpolation edges ──────────────────────────────────────────────
+    // Interpolation edges
 
     void testCurrentForThrustEdges()
     {
@@ -312,7 +312,7 @@ private slots:
         QCOMPARE(fresh->currentForThrust(2000), 10.5);
     }
 
-    // ── Known acceptance datapoint ───────────────────────────────────────
+    // Known acceptance datapoint
 
     void testKnownDatapointDuration()
     {
@@ -343,7 +343,7 @@ private slots:
         QVERIFY(baseMin > 21.0 && baseMin < 21.4);
     }
 
-    // ── Datasheet JSON loading ───────────────────────────────────────────
+    // Datasheet JSON loading
 
     void testLoadValidPayloadReplacesDefault()
     {
@@ -448,11 +448,11 @@ private slots:
         QVERIFY(mgr()->thrustTableInfo().contains(QStringLiteral("operator")));
     }
 
-    // ── DB round-trip ────────────────────────────────────────────────────
+    // DB round-trip
 
     void testMotorThrustTablePersistence()
     {
-        // DatabaseManager is a singleton with a private ctor — test through it.
+        // DatabaseManager is a singleton with a private ctor, test through it.
         auto &db = DatabaseManager::instance();
         db.reset();
         const QString path = initTempDb(db);
@@ -477,7 +477,7 @@ private slots:
         QFile::remove(path);
         QFile::remove(path + QStringLiteral(".v0.bak"));
     }
-    // ── Battery maths (PowerTypeModel.h) ─────────────────────────────────
+    // Battery maths (PowerTypeModel.h)
     // The worked example: 0.8 kg to a 5 km target, 2 min there, dropped,
     // back empty, on 12.8 Ah usable (16 Ah, 20 % reserve).
     void testPowerTypeMissionCheck()
@@ -693,7 +693,7 @@ private slots:
         QVERIFY(std::abs(distanceM(-35.0, 149.0, -35.0 + 500.0 / 111195.0, 149.0) - 500.0) < 1.0);
     }
 
-    // ── Motor table (MotorTable.h) ───────────────────────────────────────
+    // Motor table (MotorTable.h)
 
     // The rows compiled into the app are the ones in the maker's CSV.
     void testMotorTableMatchesItsCsv()
@@ -1164,7 +1164,7 @@ private slots:
         QCOMPARE(cruiseBand(qQNaN()), -1);
     }
 
-    // ── Waypoint times (MissionWalk) ─────────────────────────────────────
+    // Waypoint times (MissionWalk)
 
     // The copter's settings are read under the ArduPilot 4.7 names, or the
     // older names in cm and cm/s converted; what is missing is named.

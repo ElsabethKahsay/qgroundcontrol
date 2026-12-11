@@ -205,7 +205,7 @@ void TelemetryBridgeTest::testGimbalQuaternionDecodes()
 }
 
 // An earth-frame yaw (gimbal at 100 deg true, vehicle heading 80 deg) is 20 deg
-// right of the nose — from delta_yaw, or from the vehicle yaw when it is NaN.
+// right of the nose: from delta_yaw, or from the vehicle yaw when it is NaN.
 void TelemetryBridgeTest::testGimbalEarthFrameYawIsMadeRelative()
 {
     float q[4];

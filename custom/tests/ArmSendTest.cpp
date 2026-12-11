@@ -1,12 +1,11 @@
 /**
- * @file ArmSendTest.cpp
- * @brief Wire-level arm send tests: verify TelemetryBridge::arm()/forceArm()
+ * Wire-level arm send tests: verify TelemetryBridge::arm()/forceArm()
  *        actually send (or suppress) MAV_CMD_COMPONENT_ARM_DISARM over a real
  *        MockLink, using MockLink's received-command counter as the oracle.
  *
  * The gate enforcement now lives on the Vehicle (Vehicle::_sendMavCommandWorker
  * consults the arm interceptor), so each scenario installs the gate's
- * interceptor on the vehicle explicitly — under the unit-test harness the
+ * interceptor on the vehicle explicitly, under the unit-test harness the
  * PreflightPlugin skips auto-install so direct-arm tests are unaffected.
  *
  * Four scenarios:
@@ -369,7 +368,7 @@ void ArmSendTest::testDisarmSendsDisarmNotArm()
 // (g) PRODUCTION wiring: TelemetryBridge::setVehicle() -> setArmingGate() install
 //     the arm interceptor as a SIDE EFFECT (_installArmInterceptor), exactly the
 //     chain PreflightPlugin::_setupForVehicle + PreflightPlugin::init run against
-//     the real app. This proves the veto is installed by production wiring — not
+//     the real app. This proves the veto is installed by production wiring, not
 //     by this file's manual _makeBlockedGate() install.
 //
 //     The mock opts INTO the install path via the _skipArmInterceptorInstall test
@@ -412,7 +411,7 @@ void ArmSendTest::testProductionWiringInstallsInterceptor()
     QVERIFY(!_vehicle->armed());
 
     // A production-shaped closed gate: mandatory safety check forced to Failed.
-    // Deliberately do NOT call _vehicle->setArmCommandInterceptor here — the
+    // Deliberately do NOT call _vehicle->setArmCommandInterceptor here, the
     // side effect must install the veto.
     ArmingGate gate;
     gate.setMode(ArmingGate::Active);
@@ -501,7 +500,7 @@ void ArmSendTest::testBenchForceArmFunnelSingle2989Command()
     QVERIFY(_vehicle->armed());
 }
 
-// (h) Ground-safety precondition: with the vehicle airborne, the funnel REFUSES —
+// (h) Ground-safety precondition: with the vehicle airborne, the funnel REFUSES,
 // no override window is opened and nothing reaches the wire.
 void ArmSendTest::testForceArmRefusedAirborne()
 {
@@ -648,7 +647,7 @@ void ArmSendTest::testStockChainDeniedInsideBenchOverrideWindow()
                         "(override must be caller-scoped, not ambient)");
 }
 
-// (k) The bench force-arm token is STRICTLY ONE-SHOT — not reusable-per-caller.
+// (k) The bench force-arm token is STRICTLY ONE-SHOT, not reusable-per-caller.
 //     INTENDED DESIGN: each operator arm requires ONE deliberate confirmation; a
 //     second arm inside the same window that re-presents the SAME (now-consumed)
 //     token is denied locally with MAV_RESULT_DENIED, nothing reaching the wire.
@@ -709,7 +708,6 @@ void ArmSendTest::testSameTokenSecondArmDeniedThenFreshMintArms()
                         "(token must be one-shot, not reusable-per-caller)");
 
     // Recovery path: a second SANCTIONED forceArm() mints a FRESH token and arms
-    // again — one deliberate operator confirmation per arm.
     _mockLink->clearReceivedMavCommandCounts();
     const QString refusal = bridge.forceArm(QStringLiteral("TestPilot"), QStringLiteral("Unit test bench force arm"));
     QVERIFY2(refusal.isEmpty(), qPrintable(QStringLiteral("fresh force-arm refused on the ground: %1").arg(refusal)));
@@ -837,7 +835,7 @@ void ArmSendTest::testAckBindingDeniesStockExecuteAction()
 
 // After an acknowledged one-shot arm, disarming must NOT leave the gate open.
 // The mandatory check is still Failed, so a further arm (with no fresh ack) must
-// be denied locally and never reach the wire — a disarm must not re-open the gate.
+// be denied locally and never reach the wire, a disarm must not re-open the gate.
 void ArmSendTest::testDisarmDoesNotLeaveGateOpen()
 {
     QVERIFY(_connectPlane());

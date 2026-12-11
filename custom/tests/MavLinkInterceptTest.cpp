@@ -1,6 +1,5 @@
 /**
- * @file MavLinkInterceptTest.cpp
- * @brief Tests for ArmingGate::interceptCommandLong — the MAVLink arm command
+ * Tests for ArmingGate::interceptCommandLong, the MAVLink arm command
  *        interception path.
  *
  * Covers:
@@ -279,7 +278,7 @@ void MavLinkInterceptTest::testModeTransitionFromActiveToPassive()
 // Inbound force-arm (param2 = magic force code) must NOT auto-open the gate.
 // PreflightPlugin::mavlinkMessage delegates every inbound arm COMMAND_LONG to
 // interceptCommandLong, relying on it to gate a force-arm exactly like a normal
-// arm command — otherwise any link peer on the same telemetry link could
+// arm command: otherwise any link peer on the same telemetry link could
 // self-authorize arming by sending the magic param2.
 void MavLinkInterceptTest::testInboundForceArmDoesNotBypassGate()
 {
@@ -295,7 +294,7 @@ void MavLinkInterceptTest::testInboundForceArmDoesNotBypassGate()
 
     QMap<int, float> armParams;
     armParams[1] = 1.0f;   // arm
-    armParams[2] = kForceArmParam2;  // force-arm magic — must still be gated
+    armParams[2] = kForceArmParam2;  // force-arm magic: must still be gated
 
     QVERIFY(!gate.interceptCommandLong(MAV_CMD_COMPONENT_ARM_DISARM, armParams));
     QVERIFY(!gate.isArmingAllowed());
@@ -307,7 +306,7 @@ void MavLinkInterceptTest::testInboundForceArmDoesNotBypassGate()
 
 // Local force-arm via TelemetryBridge::forceArm() must open the ArmingGate
 // override window (bounded, logged) before sending the command. This is the
-// legitimate operator-override path — not a bypass. The gate's override window
+// legitimate operator-override path: not a bypass. The gate's override window
 // is bounded (kForceArmOverrideSec), logged, and auto-closes.
 void MavLinkInterceptTest::testLocalForceArmOpensOverrideWindow()
 {
@@ -452,7 +451,7 @@ void MavLinkInterceptTest::testArmSourceLabels()
     QCOMPARE(tracker.lastArmSource(), S::External);
 }
 
-// Any disarm — including an RC disarm the GCS never commanded —
+// Any disarm: including an RC disarm the GCS never commanded,
 // clears an unspent acknowledgment.
 void MavLinkInterceptTest::testRcDisarmClearsUnspentAck()
 {

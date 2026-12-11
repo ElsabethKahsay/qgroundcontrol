@@ -142,7 +142,7 @@ bool HardwareTestControllerTest::_pumpUntil(bool (*cond)(void *ctx), void *ctx, 
 }
 
 // The fixed-wing motor test must wait for the autopilot to CONFIRM the
-// arm (phase 1) before driving the throttle RC override — the ESC must never
+// arm (phase 1) before driving the throttle RC override, the ESC must never
 // spin with zero confirmation the vehicle actually armed.  Uses a real
 // ArduPlane mock Vehicle so the whole arm → spin → spin-down → evaluate
 // sequence runs end-to-end; a stuck phase-1 wait or a leaked timer would hang
@@ -163,7 +163,7 @@ void HardwareTestControllerTest::testFixedWingMotorTestWaitsForArmBeforeSpin()
 
     // Route the FW auto-arm through the single funnel. The gate is left closed
     // (no override pre-opened) so the funnel must open the bounded override
-    // itself and send exactly ONE arm command with the canonical 2989 param2 —
+    // itself and send exactly ONE arm command with the canonical 2989 param2,
     // never the legacy 21196, and never a second parallel command.
     MockTelemetryBridge bridge;
     bridge.setConnected(true);
@@ -228,8 +228,8 @@ void HardwareTestControllerTest::testFixedWingMotorTestWaitsForArmBeforeSpin()
 }
 
 // Phase 3 funnel convergence, isolated from the full motor run: the FW auto-arm
-// must go through TelemetryBridge::forceArm() — which opens the bounded gate
-// override and sends ONE command with the canonical 2989 param2 — instead of a
+// must go through TelemetryBridge::forceArm(), which opens the bounded gate
+// override and sends ONE command with the canonical 2989 param2, instead of a
 // blind sendMavCommand() with the legacy 21196 magic.
 void HardwareTestControllerTest::testFixedWingMotorTestArmsViaFunnelWith2989()
 {
@@ -283,7 +283,7 @@ void HardwareTestControllerTest::testFixedWingMotorTestArmsViaFunnelWith2989()
 }
 
 // STOP ALL stops outputs but must never disarm a vehicle this test did
-// not arm — it may be flying. (An earlier version asserted the
+// not arm: it may be flying. (An earlier version asserted the
 // opposite: STOP ALL used to force-disarm any armed vehicle.)
 void HardwareTestControllerTest::testStopAllLeavesExternallyArmedVehicleArmed()
 {

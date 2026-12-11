@@ -133,7 +133,7 @@ void RcCalibrationCheckTest::testChannel0NoSignalFallback()
     MockTelemetryBridge bridge;
     bridge.setConnected(true);
     bridge.setConnectionQuality(100);
-    // Set ch1 = 0 (no signal), others valid — triggers fallback path Warning
+    // Set ch1 = 0 (no signal), others valid, triggers fallback path Warning
     bridge.setRcChannelValues({0, 1500, 1500, 1500});
 
     RcCalibrationCheck check(&bridge);

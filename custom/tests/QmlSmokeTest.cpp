@@ -1,6 +1,5 @@
 /**
- * @file QmlSmokeTest.cpp
- * @brief QML smoke tests for MotorCheckPanel and MainStatusIndicator.
+ * QML smoke tests for MotorCheckPanel and MainStatusIndicator.
  *
  * Instantiates the real QML components (qrc resources) inside the same engine
  * the app builds (PreflightPlugin::createQmlApplicationEngine), so every
@@ -10,12 +9,12 @@
  *
  * The unit-test process never reaches the normal app boot path, so
  * PreflightPlugin::init() (which creates all the managers the plugin exposes as
- * QML context properties) normally never runs here — the smoke suites call it
+ * QML context properties) normally never runs here, the smoke suites call it
  * themselves before creating the engine, then override the few context
  * properties whose instances need to be test-controlled (e.g. the gate).
  *
  * Note: the gate-blocked click path asserts that a blocked arm is
- * *not* transmitted to the vehicle — all arm widgets route through the single
+ * *not* transmitted to the vehicle, all arm widgets route through the single
  * TelemetryProvider/ArmingGate decision.
  */
 
@@ -88,17 +87,13 @@
 #include <QSqlDatabase>
 #include <QSqlQuery>
 
-// ---------------------------------------------------------------------------
 // Harness: unit-test mode skips the normal app boot, so PreflightPlugin::init()
 // (which constructs every manager the plugin exposes to QML) never runs. Call
 // it before createQmlApplicationEngine so the engine exposes real context
 // properties instead of silently skipping its null-guarded registrations.
 // init() is idempotent, so no test-side once-guard is needed.
-// ---------------------------------------------------------------------------
 
-// ---------------------------------------------------------------------------
 // Tiny helpers shared by both smoke suites.
-// ---------------------------------------------------------------------------
 
 static void pumpQml(int ms)
 {
@@ -145,7 +140,7 @@ static QQuickItem *findItemByText(QQuickItem *item, const QString &text, int dep
 
 // Call a JS function declared on a QML item. QMetaObject::invokeMethod cannot
 // reliably invoke QML functions that return values or take parameters, so we
-// call them the way QML itself does — through the engine's JS value.
+// call them the way QML itself does, through the engine's JS value.
 static QVariant callQmlFunction(QQuickItem *item, const QString &name, const QVariantList &args = {})
 {
     QQmlEngine *engine = qmlEngine(item);
@@ -311,12 +306,10 @@ static void grabScreen(QQuickWindow *window, const QString &name)
         window->grabWindow().save(QDir(dir).filePath(name + QStringLiteral(".png")));
 }
 
-// ---------------------------------------------------------------------------
 // Forced-failed mandatory check used to drive the live gate into a blocked
 // state deterministically (mirrors TestFlowCheck in ArmingFlowIntegrationTest).
 // Must live at file scope (not anonymous namespace) so moc can generate
 // meta-object code for Q_OBJECT.
-// ---------------------------------------------------------------------------
 
 class BlockingCheck : public AbstractCheck {
     Q_OBJECT
@@ -328,9 +321,7 @@ public:
     void block() { setStatus(CheckStatus::Failed, QStringLiteral("Smoke-test block")); }
 };
 
-// ---------------------------------------------------------------------------
 // Connect a real ArduPlane mock (same pattern the control-surface tests use).
-// ---------------------------------------------------------------------------
 
 // A GPS reading or an EKF report as if from the mock vehicle (the bridge
 // reads them from Vehicle::mavlinkMessageReceived). The mock's own GPS
@@ -384,9 +375,7 @@ static bool connectPlane(Vehicle **outVehicle, MockLink **outMockLink, int timeo
     return true;
 }
 
-// ---------------------------------------------------------------------------
 // MotorCheckPanelSmokeTest
-// ---------------------------------------------------------------------------
 
 class MotorCheckPanelSmokeTest : public UnitTest {
     Q_OBJECT
@@ -449,7 +438,7 @@ void MotorCheckPanelSmokeTest::testLoadsWithoutVehicle()
     _loadComponent();
 
     // With no vehicle the panel must show the neutral badge and the
-    // "waiting for parameters" placeholder — bindings must resolve, not throw.
+    // "waiting for parameters" placeholder: bindings must resolve, not throw.
     QCOMPARE(QQmlProperty(_root.data(), "_mc").read().toInt(), 0);
     QVERIFY(!QQmlProperty(_root.data(), "_armed").read().toBool());
 
@@ -524,9 +513,7 @@ void MotorCheckPanelSmokeTest::testTracksBoundFixedWingVehicle()
              qPrintable(QStringLiteral("fixed-wing label unresolved: '%1'").arg(label)));
 }
 
-// ---------------------------------------------------------------------------
 // MainStatusIndicatorSmokeTest
-// ---------------------------------------------------------------------------
 
 class MainStatusIndicatorSmokeTest : public UnitTest {
     Q_OBJECT
@@ -569,7 +556,7 @@ private:
 
     // Heavy objects are heap-allocated lazily inside _loadComponent()/tests:
     // this test object is constructed during static init (UT_REGISTER_TEST),
-    // i.e. BEFORE QCoreApplication exists — a member with production-weight
+    // i.e. BEFORE QCoreApplication exists: a member with production-weight
     // side effects (PreflightManager ctor, TelemetryBridge) would abort there.
     MockTelemetryBridge *_bridge = nullptr;
     PreflightManager    *_preflightManager = nullptr;
@@ -869,11 +856,9 @@ void MainStatusIndicatorSmokeTest::testBlockedArmRouterDoesNotTransmit()
     delete gateBridge;
 }
 
-// ---------------------------------------------------------------------------
 // FlyQuickActionsSmokeTest
-// ---------------------------------------------------------------------------
 // RC-primary quad/FW: the Fly view Return action must be present,
-// reachable, and wired to exactly ONE function — TelemetryProvider.returnToLaunch() —
+// reachable, and wired to exactly ONE function, TelemetryProvider.returnToLaunch(),
 // with the old TelemetryProvider.rtl() entry removed so no dual path can
 // resurrect. Force Arm / Takeoff removal is asserted in later phases.
 
@@ -1181,7 +1166,7 @@ void FlyQuickActionsSmokeTest::testTakeoffRemoved()
 // Phase 3: the Fly view's Force Arm must have exactly ONE code path. The former
 // parallel trio (ArmingGate.forceArm() + vehicle.forceArm() + TelemetryProvider
 // forceArm()) collapsed to TelemetryProvider.forceArm() only, and the standalone
-// custom-bar Force Arm button was removed — the single UI trigger is ArmGatePanel.
+// custom-bar Force Arm button was removed, the single UI trigger is ArmGatePanel.
 void FlyQuickActionsSmokeTest::testSingleForceArmPath()
 {
     _loadComponent();
@@ -1422,7 +1407,7 @@ void FlyQuickActionsSmokeTest::testNoQmlCallsGateOnlyForceArm()
     // command; a QML path that calls it as its whole force-arm action arms
     // nothing. vehicle.forceArm() sends without the 2989 magic and with no
     // ground-speed precondition. Neither may appear as a live call anywhere in
-    // the custom QML tree — only TelemetryProvider.forceArm() may.
+    // the custom QML tree: only TelemetryProvider.forceArm() may.
     const QStringList banned = {
         QStringLiteral("ArmingGate.forceArm()"),
         QStringLiteral("mainWindow.forceArmVehicleRequest()"),
@@ -1480,11 +1465,9 @@ void FlyQuickActionsSmokeTest::testNoQmlCallsGateOnlyForceArm()
                             .arg(funnelCallers.join(QStringLiteral(", ")))));
 }
 
-// ---------------------------------------------------------------------------
 // The "Battery pack" item must be on both checklist pages
 // (Analyze -> Preflight Checklist and the Fly-view checklist page), with its
 // select button. Loads the shipped files from disk.
-// ---------------------------------------------------------------------------
 class ChecklistPagesSmokeTest : public UnitTest {
     Q_OBJECT
 
@@ -2720,15 +2703,13 @@ void ChecklistPagesSmokeTest::testFlyChecklistShowsBatteryPack()
     QVERIFY2(texts.contains(QStringLiteral("Select")), qPrintable(texts.join(QStringLiteral(" | "))));
 }
 
-// ===========================================================================
-// LivePluginBenchTest — the real PreflightPlugin (gate, bridge, checks,
+// LivePluginBenchTest: the real PreflightPlugin (gate, bridge, checks,
 // session recorder) against QGC's mock ArduPilot plane: the pack rule on the
 // real force-arm path, the pack waiver across a bench arm, and the Fly-view
 // info box's target distance from the vehicle's live position.
 //
 // Under the unit-test harness the bridge does not install the gate's arm
 // interceptor on mock vehicles, so the test installs the live gate's own.
-// ===========================================================================
 class LivePluginBenchTest : public UnitTest {
     Q_OBJECT
 
@@ -4355,7 +4336,7 @@ void LivePluginBenchTest::testChargeUnknownAfterJoin()
         QTest::qWait(50);
     QVERIFY(!live().value(QStringLiteral("chargeUnknown")).toBool());
     QCOMPARE(live().value(QStringLiteral("chargeSource")).toString(), QStringLiteral("fcPercent"));
-    // No motor reading after the reconnect, so time left may be unknown — but
+    // No motor reading after the reconnect, so time left may be unknown, but
     // the controller's % is used again, which is what this branch checks.
 
     _vehicle->setArmed(false, false);

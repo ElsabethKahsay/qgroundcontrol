@@ -271,7 +271,7 @@ void ControlSurfaceTestControllerTest::testArmBeforeSweepWithDeferredStart()
 }
 
 // Phase 3 funnel convergence: the pre-sweep arm must go through
-// TelemetryBridge::forceArm() — bounded override opened by the funnel, exactly
+// TelemetryBridge::forceArm(), bounded override opened by the funnel, exactly
 // ONE arm command on the wire carrying the canonical 2989 param2, never the
 // legacy 21196 magic. An airborne vehicle is refused by the funnel and no
 // sweep may start.
@@ -356,7 +356,7 @@ void ControlSurfaceTestControllerTest::testDbResultLoggingFires()
         return static_cast<ControlSurfaceTestController *>(ctx)->activeSurface() >= 0;
     }, &ctrl, 15000));
 
-    // SERVO_OUTPUT_RAW feedback on the aileron output channel (CH1) — the mock
+    // SERVO_OUTPUT_RAW feedback on the aileron output channel (CH1), the mock
     // APM plane maps aileron onto SERVO1_FUNCTION=4.  Two distinct readings make
     // min_actual and max_actual distinguishable in the DB row.
     _sendServoOutputRaw(1750, 0, 0, 0);
@@ -391,15 +391,13 @@ void ControlSurfaceTestControllerTest::testDbResultLoggingFires()
     QVERIFY(RcOverrideInterlock::owner().isEmpty());
 }
 
-// ============================================================================
 // BUG HYPOTHESIS TESTS
-// ============================================================================
 
 // BUG 1: Flap RC channel clobber
 // _rcMapForSurface("flap") returns -1 (flaps carry their RC channel from
 // FLAP_IN_CHANNEL and must NOT be overwritten by the RCMAP-based re-resolve in
 // _beginSurfaceTest).  Configure a real flap (SERVO_FUNCTION=2 on CH8 driven by
-// FLAP_IN_CHANNEL=7 on RC7) and verify the sweep drives RC7 — proving the
+// FLAP_IN_CHANNEL=7 on RC7) and verify the sweep drives RC7, proving the
 // clobber guard held and the flap was NOT downgraded to a DO_SET_SERVO fallback.
 void ControlSurfaceTestControllerTest::testFlapRcChannelClobber()
 {
@@ -756,7 +754,7 @@ void ControlSurfaceTestControllerTest::testDeadConfigFields()
     _bindController(ctrl);
 
     // Single-axis plane: aileron drives RCMAP_ROLL only; its channel2 (invert /
-    // elevon isolation) field is -1 — channel2Invert has nothing to act on.
+    // elevon isolation) field is -1, channel2Invert has nothing to act on.
     bool aileronFound = false;
     for (const QVariant &v : ctrl.surfaces()) {
         const QVariantMap m = v.toMap();
@@ -864,7 +862,7 @@ void ControlSurfaceTestControllerTest::_bindController(ControlSurfaceTestControl
 
 // Sets an ArduPilot parameter through the real ParamManager/Fact path.  The
 // full parse round-trips PARAM_SET to the mock, whose _handleParamSet ACKs it
-// (Q_ASSERTing the param exists with a matching type — the mock plane ships
+// (Q_ASSERTing the param exists with a matching type, the mock plane ships
 // FLAP_IN_CHANNEL / SERVOx_FUNCTION as INT16).
 void ControlSurfaceTestControllerTest::_setParam(const QString &name, double value, bool expectMutation)
 {

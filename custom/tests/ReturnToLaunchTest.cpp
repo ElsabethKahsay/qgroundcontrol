@@ -1,6 +1,5 @@
 /**
- * @file ReturnToLaunchTest.cpp
- * @brief RTL hardening at the
+ * RTL hardening at the
  *        TelemetryBridge layer.
  *
  * Contract (fork-native ArduPilot RTL):
@@ -13,16 +12,16 @@
  *       (param1 = MAV_MODE_FLAG_CUSTOM_MODE_ENABLED, param2 = the RTL
  *       custom-mode number). The flight context captured at trigger time is
  *       emitted on rtlTriggered(), and the return value reflects the ACTUAL
- *       heartbeat-confirmed mode — never "command sent" claimed as success.
+ *       heartbeat-confirmed mode: never "command sent" claimed as success.
  *   (b2) per-type literal RTL mode IDs: ArduPlane/ArduRover -> 11,
  *       ArduCopter -> 6 (the real ArduPilot mode-enum values).
  *   (c) distanceToHome()      -> haversine distance from the (virtual) GPS/home
  *       accessors; 0.0 before a fix/home is known
  *   (d) DO_SET_MODE is sent regardless of the arming-gate state (open,
- *       closed, or no gate installed) — the arm interceptor is ARM_DISARM-only,
+ *       closed, or no gate installed), the arm interceptor is ARM_DISARM-only,
  *       it must never filter the RTL mode change.
  *   (e) a DO_SET_MODE RTL leaves the armed state untouched (ArduPilot
- *       contract) — confirmed both by the returned result and live state.
+ *       contract): confirmed both by the returned result and live state.
  *
  * The MockLink ACKs MAV_CMD_DO_SET_MODE by echoing the requested custom mode in
  * its HEARTBEAT (real feedback, not just an ack), so on every MAV_TYPE the RTL
@@ -109,7 +108,7 @@ bool ReturnToLaunchTest::_pumpUntil(bool (*cond)(void* ctx), void* ctx, int time
 // The DO_SET_MODE send is asynchronous (queued through the Vehicle command
 // pipeline), so wait for it to actually land on the link before counting.
 // When the vehicle already reports the target mode the heartbeat-confirm
-// short-circuits before the wire write completes — this pump removes that race.
+// short-circuits before the wire write completes, this pump removes that race.
 bool ReturnToLaunchTest::_waitForDoSetMode(int expected)
 {
     struct Ctx { MockLink* link; int expected; } ctx = { _mockLink, expected };
@@ -203,7 +202,7 @@ void ReturnToLaunchTest::testDistanceToHomeComputed()
 // (b) The single RTL code path on the ArduPlane mock: exactly ONE
 //     MAV_CMD_DO_SET_MODE carrying the plane RTL custom-mode number (11),
 //     context captured on rtlTriggered(), armed state untouched, and the REAL
-//     heartbeat-confirmed outcome reported back — never success from "sent".
+//     heartbeat-confirmed outcome reported back: never success from "sent".
 void ReturnToLaunchTest::testRtlPlaneSendsDoSetModeAndConfirms()
 {
     QVERIFY(_connectMock(&MockLink::startAPMArduPlaneMockLink));
@@ -251,7 +250,7 @@ void ReturnToLaunchTest::testRtlPlaneSendsDoSetModeAndConfirms()
 
     // Real feedback, not "command sent": the heartbeat must report the RTL
     // custom mode. Compare the RAW custom_mode (the same value we sent as
-    // param2) — the rendered name is firmware-plugin dependent and
+    // param2): the rendered name is firmware-plugin dependent and
     // FlightModeUtil::planeModeNumber() decodes it with the *Plane* table.
     QVERIFY2(static_cast<int>(_vehicle->customMode()) == 11,
              "Mock did not confirm RTL via heartbeat");
