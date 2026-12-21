@@ -5103,7 +5103,9 @@ QString DatabaseManager::getCheckConfig(const QString &checkId, const QString &k
         q.addBindValue(key);
         q.addBindValue(vehicleId);
     } else {
-        q.prepare("SELECT value FROM check_config WHERE check_id = ? AND key = ? AND vehicle_id IS NULL");
+        // Newest first: older databases can hold several rows here (see setCheckConfig).
+        q.prepare("SELECT value FROM check_config WHERE check_id = ? AND key = ? AND vehicle_id IS NULL "
+                  "ORDER BY rowid DESC LIMIT 1");
         q.addBindValue(checkId);
         q.addBindValue(key);
     }
@@ -5122,7 +5124,15 @@ bool DatabaseManager::setCheckConfig(const QString &checkId, const QString &key,
                   "VALUES (?, ?, ?, ?, CURRENT_TIMESTAMP)");
         q.addBindValue(vehicleId);
     } else {
-        q.prepare("INSERT OR REPLACE INTO check_config (vehicle_id, check_id, key, value, updated_at) "
+        // The unique index treats NULL vehicle ids as all different, so REPLACE
+        // never replaces here. Delete the old rows first.
+        QSqlQuery del(m_db);
+        del.prepare("DELETE FROM check_config WHERE vehicle_id IS NULL AND check_id = ? AND key = ?");
+        del.addBindValue(checkId);
+        del.addBindValue(key);
+        if (!execOrWarn(del, "setCheckConfig"))
+            return false;
+        q.prepare("INSERT INTO check_config (vehicle_id, check_id, key, value, updated_at) "
                   "VALUES (NULL, ?, ?, ?, CURRENT_TIMESTAMP)");
     }
     q.addBindValue(checkId);
