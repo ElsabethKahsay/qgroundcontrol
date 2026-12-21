@@ -45,6 +45,7 @@ RowLayout {
     property string _estRangeText: ""
     property string _estLabelColor: Colors.textDisabled
     property color  _mainStatusBGColor: Colors.dialogAccent
+    property bool   _gcsMode: typeof ArmingGate !== 'undefined' && ArmingGate ? ArmingGate.gcsMode : false
 
     // Status label is a pure binding (no manual text assignments) so it can never
     // be orphaned. All dependencies (_armed/_flying/_landing/_communicationLost/
@@ -306,6 +307,8 @@ if (typeof TelemetryProvider !== 'undefined' && TelemetryProvider) {
                         id:                 armBtn
                         Layout.leftMargin:  _healthAndArmingChecksSupported ? width / 2 : 0
                         Layout.alignment:   _healthAndArmingChecksSupported ? Qt.AlignLeft : Qt.AlignHCenter
+                        // RC mode: the transmitter arms, so only Disarm is shown.
+                        visible:            _armed || _gcsMode
                         enabled:            _armed || (_activeVehicle !== null)
                         text:               _armed ?  qsTr("Disarm") : qsTr("Arm")
 
@@ -359,6 +362,12 @@ if (typeof TelemetryProvider !== 'undefined' && TelemetryProvider) {
                                 mainWindow.hideIndicatorPopup()
                             }
                         }
+                    }
+
+                    QGCLabel {
+                        Layout.alignment:   Qt.AlignHCenter
+                        visible:            !_armed && !_gcsMode
+                        text:               qsTr("RC mode: arm with the RC transmitter")
                     }
 
                     QGCLabel {

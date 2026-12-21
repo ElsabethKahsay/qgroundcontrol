@@ -181,6 +181,8 @@ void PreflightPlugin::init()
     _armStateTracker = new ArmStateTracker(_armingGate, this);
     _armingGate->setPreflightManager(_preflightManager);
     _armingGate->setTelemetryBridge(_telemetryBridge);
+    // RC arms; the app arms only in GCS mode (top-bar chip) or for a motor test.
+    _armingGate->setRcArmsUnlessGcsMode(true);
     _telemetryBridge->setArmingGate(_armingGate);
     _preflightManager->setTelemetryBridge(_telemetryBridge);
 

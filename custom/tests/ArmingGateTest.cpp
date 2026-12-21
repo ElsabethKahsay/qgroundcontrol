@@ -2,6 +2,7 @@
 #include <QSignalSpy>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QUuid>
 
 #include "UnitTest.h"
 #include "ArmingGate.h"
@@ -10,6 +11,7 @@
 #include "core/PayloadCheck.h"
 #include "core/MotorTableCheck.h"
 #include "core/MotorTable.h"
+#include "core/GcsFailsafeCheck.h"
 #include "PreflightManager.h"
 #include "VehicleProfileManager.h"
 #include "utils/DatabaseManager.h"
@@ -45,6 +47,7 @@ private slots:
     void testMotorTableItemNeedsLinkOrWaiver();
     void testMotorTableItemWithMotorTable();
     void testMotorTableWaiverAndTimeAtTarget();
+    void testRcModeRefusesAppArms();
 
 private:
     static ArmingGate::ArmRequest freshFailing(const QStringList &failing);
@@ -588,6 +591,46 @@ void ArmingGateTest::testMotorTableItemWithMotorTable()
     item->evaluate();
     QCOMPARE(item->status(), CheckStatus::Pending);
     QVERIFY(g.failing(id));
+}
+
+// RC mode: the app's own arms are refused unless the pilot picked GCS on the
+// top-bar chip. Force arms (the motor tests) still pass.
+void ArmingGateTest::testRcModeRefusesAppArms()
+{
+    ArmingGate gate;
+    gate.setMode(ArmingGate::Passive);   // checks aside, only the fly mode decides
+    PreflightManager *mgr = new PreflightManager(1, &gate);
+    gate.setPreflightManager(mgr);
+    for (auto *c : mgr->checks())
+        c->setMandatory(false);
+    auto *fs = qobject_cast<GcsFailsafeCheck *>(mgr->checkById(QStringLiteral("safety.failsafe.gcs")));
+    QVERIFY(fs);
+    // A fresh airframe each run, so a choice left in the test database can't leak in.
+    const QString uid = QUuid::createUuid().toString(QUuid::WithoutBraces);
+    fs->setDeviceUidProvider([uid]() { return uid; });
+
+    auto interceptor = gate.makeArmInterceptor();
+    QString reason;
+    QVERIFY2(interceptor(reason, 0), qPrintable(reason));   // rule off: as before
+
+    gate.setRcArmsUnlessGcsMode(true);
+    QVERIFY(!gate.isGcsMode());
+    QVERIFY(!interceptor(reason, 0));
+    QVERIFY2(reason.contains(QStringLiteral("RC mode")), qPrintable(reason));
+    QCOMPARE(gate.previewArm().value(QStringLiteral("verdict")).toString(), QStringLiteral("deny"));
+
+    const quint32 token = gate.forceArm();
+    QVERIFY2(interceptor(reason, token), qPrintable(reason));
+
+    QSignalSpy changed(&gate, &ArmingGate::gcsModeChanged);
+    QVERIFY(gate.setGcsMode(true));
+    QVERIFY(gate.isGcsMode());
+    QCOMPARE(changed.count(), 1);
+    QCOMPARE(fs->policy(), QStringLiteral("telemetry_primary"));
+    QVERIFY2(interceptor(reason, 0), qPrintable(reason));
+
+    QVERIFY(gate.setGcsMode(false));
+    QVERIFY(!interceptor(reason, 0));
 }
 
 UT_REGISTER_TEST(ArmingGateTest)

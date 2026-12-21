@@ -21,6 +21,7 @@
 #include "utils/Config.h"
 #include "utils/DatabaseManager.h"
 #include "FlightSession.h"
+#include "GcsFailsafeCheck.h"
 
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -50,6 +51,15 @@ static void recordGateEvent(const TelemetryBridge *telemetry, const QString &eve
         v ? QString::number(v->id()) : QStringLiteral("unknown"),
         v ? v->vehicleTypeString() : QStringLiteral("unknown"), pilot,
         QString::fromUtf8(QJsonDocument(entry).toJson(QJsonDocument::Compact)), QString());
+}
+
+static const QString kRcModeReason = QStringLiteral(
+    "RC mode: arm with the RC transmitter. Pick GCS on the top bar to arm from the app.");
+
+static GcsFailsafeCheck *gcsFailsafeCheck(PreflightManager *manager)
+{
+    return manager ? qobject_cast<GcsFailsafeCheck *>(manager->checkById(QStringLiteral("safety.failsafe.gcs")))
+                   : nullptr;
 }
 
 // Set up the override expiration timer and the periodic gate evaluation timer.
@@ -325,6 +335,12 @@ std::function<bool(QString&, quint32)> ArmingGate::makeArmInterceptor()
             return false;
         }
         const ArmDecision d = decide(guard->currentRequest(callToken), guard->snapshot());
+        if (d.verdict == ArmDecision::Allow && guard->rcModeBlocks(d)) {
+            denialReason = kRcModeReason;
+            recordGateEvent(guard->m_telemetry, QStringLiteral("gcs_arm_denied"), QString(), denialReason,
+                            d.failingIds);
+            return false;
+        }
         if (d.verdict == ArmDecision::Allow) {
             if (d.kind == ArmDecision::Force)
                 guard->consumeForceToken();
@@ -361,6 +377,12 @@ void ArmingGate::onAllChecksPassed()
 // Persists the arming status to the database for dashboard display.
 void ArmingGate::updateArmingState()
 {
+    const bool gcs = isGcsMode();
+    if (gcs != m_lastGcsMode) {
+        m_lastGcsMode = gcs;
+        emit gcsModeChanged();
+    }
+
     const ArmDecision d = decide(currentRequest(0), snapshot());
     const bool allowed = (d.verdict == ArmDecision::Allow);
     const QString reason = allowed ? QString() : d.reason;
@@ -516,6 +538,10 @@ QVariantMap ArmingGate::requestArm()
     // it here so the reply matches what the interceptor will decide.
     const quint32 token = (m_ackReceived ? m_ackToken : 0);
     ArmDecision d = decide(currentRequest(token), snapshot());
+    if (rcModeBlocks(d)) {
+        d.verdict = ArmDecision::Deny;
+        d.reason = kRcModeReason;
+    }
     if (d.verdict == ArmDecision::Allow) {
         if (m_telemetry && m_telemetry->vehicle()) {
             m_telemetry->arm();
@@ -534,7 +560,44 @@ QVariantMap ArmingGate::requestArm()
 QVariantMap ArmingGate::previewArm() const
 {
     const quint32 token = (m_ackReceived ? m_ackToken : 0);
-    return toVariantMap(decide(currentRequest(token), snapshot()));
+    ArmDecision d = decide(currentRequest(token), snapshot());
+    if (rcModeBlocks(d)) {
+        d.verdict = ArmDecision::Deny;
+        d.reason = kRcModeReason;
+    }
+    return toVariantMap(d);
+}
+
+// RC mode turns an allowed or acknowledgeable arm into a refusal. Force arms
+// (the motor tests) still pass, and a refusal keeps its own reason.
+bool ArmingGate::rcModeBlocks(const ArmDecision &d) const
+{
+    return m_rcArmsUnlessGcsMode && d.verdict != ArmDecision::Deny && d.kind != ArmDecision::Force
+        && !isGcsMode();
+}
+
+bool ArmingGate::isGcsMode() const
+{
+    const GcsFailsafeCheck *c = gcsFailsafeCheck(m_manager);
+    return c && c->policy() == QLatin1String("telemetry_primary");
+}
+
+// The choice is stored as the GCS failsafe check's policy for this airframe,
+// so the check then expects the matching FS_GCS_ENABLE. No switching while armed.
+bool ArmingGate::setGcsMode(bool gcs)
+{
+    GcsFailsafeCheck *c = gcsFailsafeCheck(m_manager);
+    if (!c)
+        return false;
+    const Vehicle *v = m_telemetry ? m_telemetry->vehicle() : nullptr;
+    if (v && v->armed())
+        return false;
+    if (!c->setPolicy(gcs ? QStringLiteral("telemetry_primary") : QStringLiteral("rc_primary")))
+        return false;
+    recordGateEvent(m_telemetry, gcs ? QStringLiteral("fly_mode_gcs") : QStringLiteral("fly_mode_rc"), QString(),
+                    QString(), {});
+    updateArmingState();
+    return true;
 }
 
 void ArmingGate::consumeAck()

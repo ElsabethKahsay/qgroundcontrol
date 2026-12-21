@@ -74,6 +74,110 @@ Item {
         id: indicatorRow
         anchors.centerIn: parent
         spacing: ScreenTools.defaultFontPixelWidth / 2
+        // Above the click area below, so the fly chip gets its own clicks.
+        z: 1
+
+        // Who flies: RC (the transmitter arms) or GCS (the app may arm).
+        // Changed only while disarmed; stored per airframe.
+        Rectangle {
+            id: flyChip
+            readonly property bool gcs: _gate ? _gate.gcsMode : false
+            readonly property bool armed: {
+                var v = QGroundControl.multiVehicleManager.activeVehicle
+                return !!(v && v.armed)
+            }
+            anchors.verticalCenter: parent.verticalCenter
+            width: flyChipText.implicitWidth + ScreenTools.defaultFontPixelWidth * 1.5
+            height: flyChipText.implicitHeight + ScreenTools.defaultFontPixelHeight * 0.4
+            radius: height / 2
+            color: gcs ? Colors.warningDim : Colors.surfaceLight
+            border.color: gcs ? Colors.warning : Colors.border
+            border.width: 1
+
+            Text {
+                id: flyChipText
+                anchors.centerIn: parent
+                text: flyChip.gcs ? qsTr("FLY: GCS") : qsTr("FLY: RC")
+                font.pointSize: ScreenTools.smallFontPointSize
+                font.bold: true
+                color: flyChip.gcs ? Colors.warning : Colors.textPrimary
+            }
+
+            MouseArea {
+                anchors.fill: parent
+                cursorShape: Qt.PointingHandCursor
+                onClicked: flyChoice.open()
+            }
+
+            Popup {
+                id: flyChoice
+                y: flyChip.height + 4
+                padding: ScreenTools.defaultFontPixelWidth
+                property string refusal: ""
+                onAboutToShow: refusal = ""
+                Component.onCompleted: Config.applyDarkPalette(flyChoice)
+                background: Rectangle {
+                    color: Colors.surface
+                    border.color: Colors.border
+                    radius: 6
+                }
+
+                function choose(gcs) {
+                    if (gcs === flyChip.gcs) {
+                        close()
+                    } else if (_gate && _gate.setGcsMode(gcs)) {
+                        close()
+                    } else {
+                        refusal = flyChip.armed ? qsTr("Disarm first.") : qsTr("Not available until the checks have loaded.")
+                    }
+                }
+
+                Column {
+                    spacing: ScreenTools.defaultFontPixelHeight * 0.4
+                    width: ScreenTools.defaultFontPixelWidth * 36
+
+                    Text {
+                        text: qsTr("Who flies this aircraft?")
+                        font.bold: true
+                        color: Colors.textPrimary
+                    }
+                    QGCButton {
+                        width: parent.width
+                        text: qsTr("RC transmitter") + (flyChip.gcs ? "" : "  \u2713")
+                        enabled: !flyChip.armed
+                        onClicked: flyChoice.choose(false)
+                    }
+                    Text {
+                        width: parent.width
+                        wrapMode: Text.WordWrap
+                        text: qsTr("The pilot arms and flies with the RC. The app has no Arm button. The GCS controls take over only if the RC signal is lost.")
+                        font.pointSize: ScreenTools.smallFontPointSize
+                        color: Colors.textSecondary
+                    }
+                    QGCButton {
+                        width: parent.width
+                        text: qsTr("GCS") + (flyChip.gcs ? "  \u2713" : "")
+                        enabled: !flyChip.armed
+                        onClicked: flyChoice.choose(true)
+                    }
+                    Text {
+                        width: parent.width
+                        wrapMode: Text.WordWrap
+                        text: qsTr("The app shows the Arm button. The GCS failsafe check then expects FS_GCS_ENABLE on, so losing the link starts the failsafe.")
+                        font.pointSize: ScreenTools.smallFontPointSize
+                        color: Colors.textSecondary
+                    }
+                    Text {
+                        width: parent.width
+                        wrapMode: Text.WordWrap
+                        visible: flyChip.armed || flyChoice.refusal.length > 0
+                        text: flyChoice.refusal.length > 0 ? flyChoice.refusal : qsTr("Disarm to change.")
+                        font.pointSize: ScreenTools.smallFontPointSize
+                        color: Colors.warning
+                    }
+                }
+            }
+        }
 
         Rectangle {
             id: statusDot

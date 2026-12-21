@@ -30,6 +30,12 @@
 // expires on its timer. The real enforcement is makeArmInterceptor(), installed on the
 // Vehicle, which fails closed if the gate is gone. Arm requests from other GCSs on the link
 // go through interceptCommandLong() with token 0, so they can never use our overrides.
+//
+// Who flies: with setRcArmsUnlessGcsMode(true) (the app sets it, tests don't),
+// the interceptor also refuses every arm that isn't a force arm unless the pilot
+// picked GCS on the top-bar chip. In RC mode the transmitter arms; the app only
+// arms for the motor tests, which go through the force token. The choice is the
+// GCS failsafe check's policy for this airframe (telemetry_primary = GCS).
 
 class PreflightManager;
 class TelemetryBridge;
@@ -48,6 +54,8 @@ class ArmingGate : public QObject {
     /// Which override is in force: none, a pending acknowledgment, or an
     /// open force-arm window. armingAllowed never reports an override as "open".
     Q_PROPERTY(OverrideKind overrideKind READ overrideKind NOTIFY overrideKindChanged)
+    /// True when the pilot chose to fly this airframe from the GCS (top-bar chip).
+    Q_PROPERTY(bool gcsMode READ isGcsMode NOTIFY gcsModeChanged)
 
 public:
     /// Gate operating mode.
@@ -88,6 +96,13 @@ public:
     /// Set the gate operating mode.
     void setMode(Mode mode);
     OverridePolicy overridePolicy() const { return m_overridePolicy; }
+
+    bool isGcsMode() const;
+    /// Switch between RC and GCS flying. Refused (false) while armed or before
+    /// the GCS failsafe check exists.
+    Q_INVOKABLE bool setGcsMode(bool gcs);
+    /// When on, only GCS mode lets the app arm (force arms always pass).
+    void setRcArmsUnlessGcsMode(bool on) { m_rcArmsUnlessGcsMode = on; }
 
     /// Intercept a MAVLink COMMAND_LONG and block or allow it based on gate state.
     bool interceptCommandLong(uint16_t command, const QMap<int, float> &params);
@@ -215,6 +230,7 @@ signals:
     void vehicleDisarmed();
     /// Emitted when overrideKind changes.
     void overrideKindChanged();
+    void gcsModeChanged();
 
 private slots:
     void onCheckFailed(const QString &checkId, const QString &reason);
@@ -226,6 +242,7 @@ private:
     void consumeAck();
     /// Spend the force token and close the force window (1.3: close on use).
     void consumeForceToken();
+    bool rcModeBlocks(const ArmDecision &d) const;
     static QVariantMap toVariantMap(const ArmDecision &decision);
 
     PreflightManager *m_manager = nullptr;
@@ -255,6 +272,9 @@ private:
     quint32 m_overrideToken = 0;
     quint32 m_overrideTokenSeq = 0;   ///< never reset, so tokens never repeat across windows
     bool m_forceArmOverride = false;
+
+    bool m_rcArmsUnlessGcsMode = false;
+    bool m_lastGcsMode = false;
 
     uint16_t m_armCommandCode = kMavCmdArmDisarm;
     static constexpr int EVAL_INTERVAL_MS = kArmingGateEvalMs;
