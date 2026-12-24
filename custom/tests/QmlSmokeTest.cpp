@@ -1491,6 +1491,7 @@ private slots:
     void testRcLostDuringMission();
     void testGcsFlightControls();
     void testRcLimitedModeBanner();
+    void testGcsFlightBanner();
     void testRcFailsafeScreenDetails();
     void testChecklistButtonOpensPreflightPage();
 
@@ -2046,6 +2047,8 @@ void ChecklistPagesSmokeTest::testRcFailsafeScreenDetails()
     QMetaObject::invokeMethod(obj("rcFlyFromGcsButton"), "clicked");
     pumpQml(100);
     QVERIFY(obj("rcLimitedCheck")->property("checked").toBool());
+    QVERIFY(obj("rcAltHoldRadio")->property("checked").toBool());   // AltHold unless chosen otherwise
+    QVERIFY(!obj("rcStabilizeRadio")->property("checked").toBool());
     QMetaObject::invokeMethod(obj("rcConfirmButton"), "clicked");
     pumpQml(300);
     QVERIFY(ctrl->limited());
@@ -2061,7 +2064,7 @@ void ChecklistPagesSmokeTest::testRcFailsafeScreenDetails()
     // mode and "Let it", not "Back to Loiter".
     ctrl->setLimited(false);                                   // refused: bad GPS (stays limited)
     QVERIFY(ctrl->limited());
-    ctrl->feedForTest(in(1400, false, false, QStringLiteral("Stabilize")));
+    ctrl->feedForTest(in(1400, false, false, QStringLiteral("Altitude Hold")));
     ctrl->feedForTest(in(9000, false, false, QStringLiteral("Land")));
     pumpQml(200);
     QCOMPARE(ctrl->droneModeNotice(), QStringLiteral("Land"));
@@ -2070,7 +2073,7 @@ void ChecklistPagesSmokeTest::testRcFailsafeScreenDetails()
     QVERIFY(item("rcNoticeLimited")->isVisible());
     QVERIFY(item("rcNoticeAccept")->isVisible());
     ctrl->answerDroneMode(true, true);
-    ctrl->feedForTest(in(9200, false, false, QStringLiteral("Stabilize")));
+    ctrl->feedForTest(in(9200, false, false, QStringLiteral("Altitude Hold")));
     pumpQml(100);
 
     // the app loses focus while a key is held: let go.
@@ -2095,15 +2098,93 @@ void ChecklistPagesSmokeTest::testRcFailsafeScreenDetails()
     pad->setProperty("kFwd", true);
     pumpQml(50);
     QCOMPARE(ctrl->pitch(), 1.0);
-    RcFailsafe::Inputs quiet = in(9400, false, false, QStringLiteral("Stabilize"));
+    RcFailsafe::Inputs quiet = in(9400, false, false, QStringLiteral("Altitude Hold"));
     quiet.linkAgeMs = 1500;
     ctrl->feedForTest(quiet);
     pumpQml(100);
     QCOMPARE(pad->property("kFwd").toBool(), false);
-    ctrl->feedForTest(in(9600, false, false, QStringLiteral("Stabilize")));
+    ctrl->feedForTest(in(9600, false, false, QStringLiteral("Altitude Hold")));
     pumpQml(300);
     QCOMPARE(ctrl->pitch(), 0.0);
     QVERIFY(textOverflows(pad).isEmpty());
+}
+
+void ChecklistPagesSmokeTest::testGcsFlightBanner()
+{
+    _load(QStringLiteral("custom/qml/cpts/StatBox.qml"));
+    auto *ctrl = qobject_cast<RcFailsafeController *>(
+        _engine->rootContext()->contextProperty(QStringLiteral("RcFailsafe")).value<QObject *>());
+    QVERIFY(ctrl);
+    ctrl->resetForTest();
+    const auto cleanup = qScopeGuard([ctrl]() { ctrl->resetForTest(); });
+
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString wrapper = dir.filePath(QStringLiteral("Banner.qml"));
+    {
+        QFile f(wrapper);
+        QVERIFY(f.open(QIODevice::WriteOnly));
+        f.write("import QtQuick\nimport \"qrc:/qml/cpts\"\n"
+                "Item { width: 1400; height: 900\n"
+                "  RcFailsafeBanner { width: 800 }\n"
+                "}\n");
+    }
+    if (_root) _root->setParentItem(nullptr);
+    _root.clear();
+    QString err;
+    _root.reset(createComponent(_engine, _window.data(), QUrl::fromLocalFile(wrapper).toString().toUtf8().constData(), &err));
+    QVERIFY2(_root, qPrintable(err));
+    pumpQml(200);
+    auto *banner = _root->findChild<QQuickItem *>(QStringLiteral("rcFailsafeBanner"));
+    QVERIFY(banner);
+    auto item = [banner](const char *name) { return banner->findChild<QQuickItem *>(QLatin1String(name)); };
+    auto shown = [&item](const char *name) { QQuickItem *i = item(name); return i && i->isVisible(); };
+    auto click = [&item](const char *name) {
+        QQuickItem *b = item(name);
+        QVERIFY2(b && b->isVisible() && b->isEnabled(), name);
+        QMetaObject::invokeMethod(b, "clicked");
+    };
+    auto in = [](qint64 t, bool armed, bool landed, const QString &mode = QStringLiteral("Loiter")) {
+        RcFailsafe::Inputs i;
+        i.nowMs = t; i.linkUp = true; i.rcKnown = true; i.rcHealthy = true; i.gpsGood = true; i.gcsMode = true;
+        i.armed = armed; i.landed = landed; i.mode = mode; i.throttle = 0.5; i.climbMs = 0.0;
+        return i;
+    };
+    QVERIFY(!banner->isVisible());
+    ctrl->feedForTest(in(1000, false, true));
+    ctrl->feedForTest(in(1200, true, true));
+    ctrl->feedForTest(in(1400, true, true));
+    pumpQml(200);
+    QVERIFY(shown("rcTakeOffButton"));
+    QVERIFY(!shown("rcBannerModeButton"));
+    QVERIFY(!shown("rcOfferButton"));
+    click("rcTakeOffButton");
+    QVERIFY(!ctrl->actionsForTest().contains(QStringLiteral("takeoff:5")));     // asks first
+    click("rcTakeOffButton");
+    QVERIFY(ctrl->actionsForTest().contains(QStringLiteral("takeoff:5")));
+
+    ctrl->feedForTest(in(5000, true, false));
+    pumpQml(200);
+    QVERIFY(!shown("rcTakeOffButton"));
+    QVERIFY(!shown("rcBannerGiveBackButton"));                                 // no failsafe to give it to
+    click("rcOfferButton");
+    QCOMPARE(ctrl->handover(), QStringLiteral("rcBack"));
+    ctrl->keepControl();
+
+    // The link goes and comes back: offered, confirmed, never by itself.
+    RcFailsafe::Inputs cut = in(9000, true, false);
+    cut.linkUp = false;
+    ctrl->feedForTest(cut);
+    ctrl->feedForTest(in(15000, true, false, QStringLiteral("RTL")));
+    pumpQml(200);
+    QCOMPARE(ctrl->state(), QStringLiteral("normal"));
+    click("rcTakeButton");
+    pumpQml(100);
+    QCOMPARE(ctrl->state(), QStringLiteral("normal"));
+    click("rcTakeConfirmButton");
+    QCOMPARE(ctrl->state(), QStringLiteral("gcsFlying"));
+    pumpQml(100);
+    QVERIFY(textOverflows(banner).isEmpty());
 }
 
 void ChecklistPagesSmokeTest::testRcLimitedModeBanner()
@@ -2157,37 +2238,37 @@ void ChecklistPagesSmokeTest::testRcLimitedModeBanner()
     QVERIFY(shown("rcBannerGpsHint"));
     QVERIFY(item("rcBannerGpsHint")->property("text").toString().contains(QStringLiteral("too few satellites")));
 
-    // Flying from the GCS in Loiter with the GPS bad: switched to Stabilize
+    // Flying from the GCS in Loiter with the GPS bad: switched to AltHold
     // by itself, and the banner says so.
     ctrl->takeControl(false);
     ctrl->feedForTest(in(1400, false, QStringLiteral("Loiter")));
     pumpQml(200);
     QVERIFY(!shown("rcBannerGpsHint"));
     QVERIFY(ctrl->limited());
-    QVERIFY(ctrl->actionsForTest().contains(QStringLiteral("mode:Stabilize")));
+    QVERIFY(ctrl->actionsForTest().contains(QStringLiteral("mode:Altitude Hold")));
     QVERIFY(!banner->findChild<QObject *>(QStringLiteral("rcGpsOffer")));
     QVERIFY2(banner->findChild<QObject *>(bannerText)->property("text").toString().startsWith(QStringLiteral("LIMITED")),
              qPrintable(banner->findChild<QObject *>(bannerText)->property("text").toString()));
-    QVERIFY2(findItemByText(banner, ctrl->message()) && ctrl->message().contains(QStringLiteral("switched to Stabilize")),
+    QVERIFY2(findItemByText(banner, ctrl->message()) && ctrl->message().contains(QStringLiteral("switched to AltHold")),
              qPrintable(ctrl->message()));
     // Limited with a bad GPS: "Back to Loiter" is there but greyed out.
-    ctrl->feedForTest(in(1600, false, QStringLiteral("Stabilize")));
+    ctrl->feedForTest(in(1600, false, QStringLiteral("Altitude Hold")));
     pumpQml(100);
     QVERIFY(shown("rcBannerModeButton"));
     QVERIFY(!item("rcBannerModeButton")->isEnabled());
 
     // The GPS is good again: Loiter once it has stayed good for 5 s.
-    ctrl->feedForTest(in(14000, true, QStringLiteral("Stabilize")));
+    ctrl->feedForTest(in(14000, true, QStringLiteral("Altitude Hold")));
     pumpQml(100);
     QVERIFY(ctrl->limited());
-    ctrl->feedForTest(in(14000 + RcFailsafe::kGpsGoodForMs, true, QStringLiteral("Stabilize")));
+    ctrl->feedForTest(in(14000 + RcFailsafe::kGpsGoodForMs, true, QStringLiteral("Altitude Hold")));
     pumpQml(200);
     QVERIFY(!ctrl->limited());
     QVERIFY(ctrl->message().contains(QStringLiteral("switched to Loiter")));
     ctrl->feedForTest(in(14000 + RcFailsafe::kGpsGoodForMs + 200, true, QStringLiteral("Loiter")));
     pumpQml(100);
 
-    // The pilot's own choice, confirmed: Stabilize with a good GPS, and it holds.
+    // The pilot's own choice, confirmed: limited mode with a good GPS, and it holds.
     QCOMPARE(item("rcBannerModeButton")->property("text").toString(), QStringLiteral("Limited mode"));
     click("rcBannerModeButton");
     pumpQml(100);
@@ -2204,9 +2285,23 @@ void ChecklistPagesSmokeTest::testRcLimitedModeBanner()
     QVERIFY(ctrl->limited());
     QCOMPARE(ctrl->actionsForTest().last(), QStringLiteral("log:rc_limited_on"));
     for (int i = 1; i <= 40; ++i)
-        ctrl->feedForTest(in(20000 + i * 200, true, QStringLiteral("Stabilize")));
+        ctrl->feedForTest(in(20000 + i * 200, true, QStringLiteral("Altitude Hold")));
     QVERIFY(ctrl->limited());
     QCOMPARE(item("rcBannerModeButton")->property("text").toString(), QStringLiteral("Back to Loiter"));
+
+    // AltHold to Stabilize, confirmed, and back.
+    QCOMPARE(item("rcBannerSwapButton")->property("text").toString(), QStringLiteral("Use Stabilize"));
+    click("rcBannerSwapButton");
+    pumpQml(100);
+    QVERIFY(shown("rcConfirmSwapButton"));
+    QVERIFY(!shown("rcConfirmLoiterButton"));
+    QVERIFY(!ctrl->limitedStabilize());                         // not before the confirmation
+    click("rcConfirmSwapButton");
+    pumpQml(100);
+    QVERIFY(ctrl->limitedStabilize());
+    QVERIFY(ctrl->actionsForTest().contains(QStringLiteral("mode:Stabilize")));
+    QVERIFY(banner->findChild<QObject *>(bannerText)->property("text").toString().contains(QStringLiteral("(Stabilize)")));
+    QCOMPARE(item("rcBannerSwapButton")->property("text").toString(), QStringLiteral("Use AltHold"));
 }
 
 // GCS failsafe: the control pad shows only while flying from

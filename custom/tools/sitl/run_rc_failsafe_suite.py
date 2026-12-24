@@ -22,7 +22,9 @@ SCENARIOS = [
     ("proof", "sc_rc_failsafe.py", "ArduCopter takes the GCS controls during its RC failsafe"),
     ("lost", "sc_rc_lost_gcs.py", "RC lost: the GCS asks, never takes over by itself; RC back"),
     ("fly", "sc_rc_gcs_fly.py", "flying from the GCS; the remote asks; the throttle check; the watch; the hand-over"),
-    ("limited", "sc_rc_limited.py", "GPS lost (answered late and at once), limited mode, GPS back to Loiter"),
+    ("limited", "sc_rc_limited.py", "GPS lost: AltHold by itself, height held, GPS back to Loiter"),
+    ("gcsflight", "sc_rc_gcs_flight.py", "a whole flight from the GCS, with a link cut"),
+    ("limited-stabilize", "sc_rc_limited.py stabilize", "the same with Stabilize chosen"),
     ("link", "sc_rc_link.py", "slow and lossy link, 0.8 s / 2 s / 7 s cuts, the GCS link lost"),
     ("paths", "sc_rc_paths.py", "let the failsafe continue, the mode switch, give back, land with the GCS"),
     ("adverse", "sc_rc_adverse.py", "slow link + bad GPS + RC cut: limited mode, landed with the GCS"),
@@ -37,7 +39,7 @@ def main(names):
     results = []
     for name, script, what in chosen:
         t0 = time.time()
-        proc = subprocess.run([sys.executable, script], cwd=HERE, env=env, capture_output=True, text=True,
+        proc = subprocess.run([sys.executable] + script.split(), cwd=HERE, env=env, capture_output=True, text=True,
                               timeout=1800)
         lines = [l for l in proc.stdout.splitlines() if l.strip()]
         verdict = lines[-1].strip() if lines else "no output"

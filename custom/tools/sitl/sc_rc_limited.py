@@ -4,20 +4,23 @@ SITL with the 22-inch copter's own parameters; this script plays the remote
 and the simulator, and runs the app's RcFailsafeSitlTest in its "limited"
 scenario (custom/tests/RcFailsafeSitlTest.cpp), which plays the pilot:
 it flies from the GCS in Loiter after RC loss; the GPS goes and the GCS
-switches to Stabilize by itself, before the copter's EKF failsafe can land
-it; up and down stay near hover; the GPS comes back and the GCS returns to
-Loiter by itself; the GPS goes again and it is Stabilize again.
+switches to AltHold (or Stabilize) by itself, before the copter's EKF failsafe can land
+it; letting go holds the height in AltHold; up and down climb and sink; the
+GPS comes back and the GCS returns to Loiter by itself; the GPS goes again,
+and the pilot changes to the other no-GPS mode in flight.
 The test prints "SITLTEST <step>" lines; this script answers them:
 
     READY   -> cut the remote (SIM_RC_FAIL = 1)
     GPS_OFF -> SIM_GPS1_ENABLE = 0
     GPS_ON  -> SIM_GPS1_ENABLE = 1
 
-    python3 custom/tools/sitl/sc_rc_limited.py
+    python3 custom/tools/sitl/sc_rc_limited.py             # AltHold, the default
+    python3 custom/tools/sitl/sc_rc_limited.py stabilize
 """
 
 import os
 import subprocess
+import sys
 import tempfile
 import threading
 import time
@@ -29,11 +32,11 @@ from sc_rc_failsafe import Remote
 INSTANCE = 11
 
 
-def run():
+def run(no_gps="althold"):
     kept, _ = s22.flying_params(s22.PARAMS_FILE)
     params = dict(s22.sitl_copter_defaults(), **kept)
     sim_args = ["-f", "x", "--model", "x:%s" % s22.MODEL, "-l", "9.0481706,38.8186616,2632.2,0"]
-    r = c.Run("rc-limited", "ArduCopter", INSTANCE, params=params, sim_args=sim_args)
+    r = c.Run("rc-limited-" + no_gps, "ArduCopter", INSTANCE, params=params, sim_args=sim_args)
     remote = Remote(INSTANCE)
     proc = None
     m = None
@@ -55,6 +58,7 @@ def run():
             env[k] = d
         env["QT_QPA_PLATFORM"] = "offscreen"
         env["SKYWIN_SITL_SCENARIO"] = "limited"
+        env["SKYWIN_SITL_NOGPS"] = no_gps
         env["SKYWIN_SITL_GCS_PORT"] = str(r.ports["gcs_udp"])
         env["SKYWIN_SITL_RELAY_PORT"] = str(r.ports["relay_udp"])
         r.note("app test: RcFailsafeSitlTest, limited (GCS UDP %d <-> relay %d)"
@@ -97,7 +101,7 @@ def run():
                 r.note("app: " + line[:300])
         totals = [l for l in out_lines if l.startswith("Totals:")]
         r.check("app test passed", proc.returncode == 0 and totals and " 0 failed" in totals[-1]
-                and " 6 skipped" in totals[-1], totals[-1] if totals else "no totals (exit %s)" % proc.returncode)
+                and " 7 skipped" in totals[-1], totals[-1] if totals else "no totals (exit %s)" % proc.returncode)
         r.check("every step reached", "DONE" in steps, str(steps))
 
         c.param_set(m, "SIM_GPS1_ENABLE", 1)
@@ -117,4 +121,4 @@ def run():
 
 
 if __name__ == "__main__":
-    print(run())
+    print(run(*sys.argv[1:2]))

@@ -114,7 +114,15 @@ Item {
                 y: flyChip.height + 4
                 padding: ScreenTools.defaultFontPixelWidth
                 property string refusal: ""
+                // What the GCS flies in when the GPS is not good enough for Loiter
+                readonly property var rc: typeof RcFailsafe !== "undefined" ? RcFailsafe : null
+                readonly property bool stabilize: !!rc && rc.savedStabilize
                 onAboutToShow: refusal = ""
+
+                function chooseNoGps(stab) {
+                    refusal = rc && rc.saveStabilize(stab) ? ""
+                            : flyChip.armed ? qsTr("Disarm first.") : qsTr("Connect the aircraft first.")
+                }
                 Component.onCompleted: Config.applyDarkPalette(flyChoice)
                 background: Rectangle {
                     color: Colors.surface
@@ -166,6 +174,36 @@ Item {
                         text: qsTr("The app shows the Arm button. The GCS failsafe check then expects FS_GCS_ENABLE on, so losing the link starts the failsafe.")
                         font.pointSize: ScreenTools.smallFontPointSize
                         color: Colors.textSecondary
+                    }
+                    Text {
+                        text: qsTr("Flying from the GCS without GPS")
+                        font.bold: true
+                        color: Colors.textPrimary
+                    }
+                    Row {
+                        width: parent.width
+                        spacing: ScreenTools.defaultFontPixelWidth
+                        QGCButton {
+                            objectName: "flyAltHoldButton"
+                            width: (parent.width - parent.spacing) / 2
+                            text: qsTr("AltHold") + (flyChoice.stabilize ? "" : "  \u2713")
+                            enabled: !flyChip.armed
+                            onClicked: flyChoice.chooseNoGps(false)
+                        }
+                        QGCButton {
+                            objectName: "flyStabilizeButton"
+                            width: (parent.width - parent.spacing) / 2
+                            text: qsTr("Stabilize") + (flyChoice.stabilize ? "  \u2713" : "")
+                            enabled: !flyChip.armed
+                            onClicked: flyChoice.chooseNoGps(true)
+                        }
+                    }
+                    Text {
+                        width: parent.width
+                        wrapMode: Text.WordWrap
+                        text: flyChoice.rc ? flyChoice.rc.limitedHint(flyChoice.stabilize) : ""
+                        font.pointSize: ScreenTools.smallFontPointSize
+                        color: flyChoice.stabilize ? Colors.warning : Colors.textSecondary
                     }
                     Text {
                         width: parent.width

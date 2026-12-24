@@ -118,7 +118,7 @@ Rectangle {
         Text {
             width:          parent.width
             wrapMode:       Text.WordWrap
-            text:           qsTr("The drone stops and holds where it is (Loiter; Stabilize without a good GPS while the GCS flies).")
+            text:           qsTr("The drone stops the landing and holds where it is (Loiter). Without a good GPS it cannot hold its position and drifts.")
             font.pixelSize: Config.fontSizeSmall
             color:          Colors.textPrimary
         }

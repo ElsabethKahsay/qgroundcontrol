@@ -1,7 +1,8 @@
 // The on-screen controls while flying from the GCS. A click is one step
 // (about 1 m sideways or forward, 1 m up or down, a 1-2 degree nudge of turn); hold
 // to keep moving; let go and the drone stops. In Loiter it then holds its
-// position; in limited mode (Stabilize) it holds neither, and drifts.
+// position; in limited mode it drifts, and in Stabilize it does not hold its
+// height either.
 //
 // Laid out like a Mode 2 remote: throttle and yaw on the left, pitch and roll
 // on the right. Keys follow the same split: W/S up and down, A/D turn (the
@@ -34,6 +35,8 @@ Rectangle {
     readonly property var profile: (typeof VehicleProfileManager !== "undefined") ? VehicleProfileManager : null
 
     visible: active
+    enabled: !(controller && controller.onPad)
+    opacity: enabled ? 1 : 0.5
     implicitWidth: row.implicitWidth + 2 * Config.spacingMedium
     implicitHeight: col.implicitHeight + 2 * Config.spacingMedium
     radius: Config.radiusLarge
@@ -197,7 +200,8 @@ Rectangle {
             objectName: "gcsHelpText"
             visible: root.controller && root.controller.limited
             Layout.alignment: Qt.AlignHCenter
-            text: qsTr("LIMITED (Stabilize): no GPS or height hold, the drone drifts")
+            text: helpLegend._stabilize ? qsTr("LIMITED (Stabilize): no GPS or height hold, the drone drifts")
+                                        : qsTr("LIMITED (AltHold): holds its height, no GPS hold, the drone drifts")
             font.pixelSize: Math.round(Config.fontSizeSmall * root.fontScale)
             font.bold: true
             color: Colors.warning
@@ -208,13 +212,16 @@ Rectangle {
             Layout.alignment: Qt.AlignHCenter
             spacing: Config.spacingLarge * 2
             readonly property bool _limited: !!root.controller && root.controller.limited
+            readonly property bool _stabilize: _limited && root.controller.limitedStabilize
             Repeater {
                 model: [
                     { title: qsTr("One click"),
-                      lines: helpLegend._limited ? [qsTr("A short lean"), qsTr("Then it drifts on")]
+                      lines: helpLegend._stabilize ? [qsTr("A short lean, then it drifts on"), qsTr("Up or down: a small nudge")]
+                                             : helpLegend._limited ? [qsTr("A short lean, then it drifts on"), qsTr("Up or down: 1 m")]
                                              : [qsTr("Forward, back, sideways: 1 m"), qsTr("Up or down: 1 m"), qsTr("Turn: 1–2°")] },
                     { title: qsTr("Hold the button"),
-                      lines: helpLegend._limited ? [qsTr("Keeps leaning"), qsTr("Let go: levels, holds height")]
+                      lines: helpLegend._stabilize ? [qsTr("Keeps leaning"), qsTr("Let go: levels, height NOT held")]
+                                             : helpLegend._limited ? [qsTr("Keeps leaning"), qsTr("Let go: levels, holds height")]
                                              : [qsTr("Keeps moving"), qsTr("Let go: stops and holds")] }
                 ]
                 delegate: ColumnLayout {

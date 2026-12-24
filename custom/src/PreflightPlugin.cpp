@@ -480,6 +480,23 @@ void PreflightPlugin::init()
         if (_sessionRecorder)
             _sessionRecorder->flightEvent(event, detail);
     });
+    _rcFailsafe->setGcsModeProvider([this]() { return _armingGate && _armingGate->isGcsMode(); });
+    _armingGate->setGcsFlightProblem([this]() { return _rcFailsafe ? _rcFailsafe->gcsFlightProblem() : QString(); });
+    static const QString kLimitedKey = QStringLiteral("limited_mode@%1");
+    _rcFailsafe->setLimitedModeStore({
+        []() {
+            VehicleProfileManager *vpm = VehicleProfileManager::instance();
+            return vpm ? vpm->currentDeviceUid() : QString();
+        },
+        [](const QString &uid) {
+            return DatabaseManager::instance().getCheckConfig(QStringLiteral("rc_failsafe"), kLimitedKey.arg(uid), -1)
+                   == QLatin1String("stabilize");
+        },
+        [](const QString &uid, bool stabilize) {
+            return DatabaseManager::instance().setCheckConfig(
+                QStringLiteral("rc_failsafe"), kLimitedKey.arg(uid),
+                stabilize ? QStringLiteral("stabilize") : QStringLiteral("althold"), -1);
+        }});
     _sessionRecorder->setSampleProvider([this]() {
         SessionRecorder::Sample s;
         if (_telemetryBridge && _telemetryBridge->vehicle()) {

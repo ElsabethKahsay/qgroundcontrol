@@ -629,6 +629,15 @@ void ArmingGateTest::testRcModeRefusesAppArms()
     QCOMPARE(fs->policy(), QStringLiteral("telemetry_primary"));
     QVERIFY2(interceptor(reason, 0), qPrintable(reason));
 
+    // An aircraft not set up for it is refused; a force arm still passes.
+    QString problem = QStringLiteral("FS_GCS_ENABLE is 0");
+    gate.setGcsFlightProblem([&problem]() { return problem; });
+    QVERIFY(!interceptor(reason, 0));
+    QVERIFY2(reason.contains(problem), qPrintable(reason));
+    QVERIFY(interceptor(reason, gate.forceArm()));
+    problem.clear();
+    QVERIFY2(interceptor(reason, 0), qPrintable(reason));
+
     QVERIFY(gate.setGcsMode(false));
     QVERIFY(!interceptor(reason, 0));
 }

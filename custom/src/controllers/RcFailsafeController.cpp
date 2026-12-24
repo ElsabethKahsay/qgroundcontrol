@@ -58,6 +58,7 @@ void RcFailsafeController::forgetVehicle()
     m_sendTimer.stop();
     RcOverrideInterlock::release(kOwner);
     m_flow = RcFailsafe::Flow();
+    m_limitedUid.clear();
     m_in = RcFailsafe::Inputs();
     m_sent = 0;
     m_peeking = false;
@@ -97,6 +98,7 @@ void RcFailsafeController::sample()
         return;
     m_vehicle = b->vehicle();
     watchVehicle(m_vehicle);
+    loadLimitedMode();
 
     RcFailsafe::Inputs in;
     in.nowMs = nowMs();
@@ -123,6 +125,8 @@ void RcFailsafeController::sample()
         in.lon = lon;
     }
     in.groundSpeedMs = b->groundSpeed();
+    in.gcsMode = m_gcsMode && m_gcsMode();
+    in.landed = !m_vehicle->flying();
     if (m_flow.state() == RcFailsafe::State::GcsFlying)
         remoteEvidence(in.remoteMoved, in.modeSwitchMoved);
 
@@ -165,11 +169,48 @@ void RcFailsafeController::sample()
     }
 }
 
+/// The aircraft's UID arrives a little after the connection. Until then
+/// limited mode is AltHold.
+void RcFailsafeController::loadLimitedMode()
+{
+    if (!m_limitedStore.uid || !m_limitedStore.stabilize)
+        return;
+    const QString uid = m_limitedStore.uid();
+    if (uid.isEmpty() || uid == m_limitedUid)
+        return;
+    m_limitedUid = uid;
+    m_flow.setSavedLimitedMode(m_limitedStore.stabilize(uid) ? RcFailsafe::kStabilize : RcFailsafe::kAltHold);
+    emit changed();
+}
+
+void RcFailsafeController::useStabilize(bool stabilize)
+{
+    apply(m_flow.useLimitedMode(stabilize ? RcFailsafe::kStabilize : RcFailsafe::kAltHold));
+    emit changed();
+}
+
+bool RcFailsafeController::saveStabilize(bool stabilize)
+{
+    const QString uid = m_limitedStore.uid ? m_limitedStore.uid() : QString();
+    if (uid.isEmpty() || m_in.armed || !m_limitedStore.save || !m_limitedStore.save(uid, stabilize))
+        return false;
+    m_limitedUid = uid;
+    m_flow.setSavedLimitedMode(stabilize ? RcFailsafe::kStabilize : RcFailsafe::kAltHold);
+    emit changed();
+    return true;
+}
+
+QString RcFailsafeController::limitedHint(bool stabilize) const
+{
+    return RcFailsafe::Flow::limitedHint(stabilize ? RcFailsafe::kStabilize : RcFailsafe::kAltHold);
+}
+
 void RcFailsafeController::runFlow(const RcFailsafe::Inputs &in)
 {
     const RcFailsafe::Inputs was = m_in;
     const bool couldLandAt = m_flow.canLandAt();
     const bool couldLand = m_flow.canLand();
+    const bool couldTake = m_flow.canTakeFromRemote();
     m_in = in;
     const auto cmds = m_flow.update(in);
     apply(cmds);
@@ -180,6 +221,7 @@ void RcFailsafeController::runFlow(const RcFailsafe::Inputs &in)
     const bool visible = !cmds.isEmpty() || was.linkUp != in.linkUp || was.mode != in.mode
             || was.gpsGood != in.gpsGood || was.gpsWhy != in.gpsWhy
             || couldLandAt != m_flow.canLandAt() || couldLand != m_flow.canLand()
+            || couldTake != m_flow.canTakeFromRemote()
             || m_flow.state() != RcFailsafe::State::Normal          // link figures, watch countdown
             || m_flow.landing() != RcFailsafe::Landing::None        // distance to the point
             || m_flow.stickCheck() == RcFailsafe::StickCheck::Ok;   // a passing check expires
@@ -203,6 +245,13 @@ void RcFailsafeController::apply(const QList<RcFailsafe::Command> &cmds)
             qCInfo(rcFailsafeLog) << "flying to" << c.lat << c.lon;
             if (m_vehicle)
                 m_vehicle->guidedModeGotoLocation(QGeoCoordinate(c.lat, c.lon));
+            break;
+        case K::TakeOff:
+            m_actionLog << QStringLiteral("takeoff:%1").arg(c.altM);
+            qCInfo(rcFailsafeLog) << "taking off to" << c.altM << "m";
+            if (m_vehicle)
+                m_vehicle->sendMavCommand(m_vehicle->defaultComponentId(), MAV_CMD_NAV_TAKEOFF, true,
+                                          0, 0, 0, 0, 0, 0, float(c.altM));
             break;
         case K::StartSending:
             m_actionLog << QStringLiteral("start");
@@ -351,7 +400,7 @@ void RcFailsafeController::setStrength(double s)
 
 void RcFailsafeController::setSticks(double pitch, double roll, double yaw, double throttle)
 {
-    if (m_flow.state() != RcFailsafe::State::GcsFlying)
+    if (m_flow.state() != RcFailsafe::State::GcsFlying || m_flow.onPad())
         pitch = roll = yaw = throttle = 0.0;
     auto clamp = [](double v) { return std::isfinite(v) ? qBound(-1.0, v, 1.0) : 0.0; };
     const double was[4] = {m_pitch, m_roll, m_yaw, m_throttle};
@@ -402,7 +451,9 @@ RcFailsafeController::Manual RcFailsafeController::manualNow() const
     // In Stabilize the throttle goes straight to the motors: a full "down"
     // would be zero throttle and the copter would fall. ArduCopter puts its
     // hover throttle at mid-stick there, so up/down only nudge it either side.
-    const double span = m_flow.limited() ? kLimitedThrottleSpan : 1.0;
+    // The reported mode counts too: a switch to AltHold can be late or lost.
+    const bool direct = m_flow.flyingMode() == RcFailsafe::kStabilize || m_in.mode == RcFailsafe::kStabilize;
+    const double span = direct ? kLimitedThrottleSpan : 1.0;
     m.z = qRound(500.0 + 500.0 * span * axis(3, m_throttle) * sgn("throttle"));
     return m;
 }
@@ -692,6 +743,29 @@ void RcFailsafeController::handOver(const QString &pilot) { apply(m_flow.handOve
 void RcFailsafeController::keepControl()          { apply(m_flow.keepControl()); emit changed(); }
 void RcFailsafeController::landHere()             { apply(m_flow.landHere()); emit changed(); }
 void RcFailsafeController::cancelLanding()        { apply(m_flow.cancelLanding()); emit changed(); }
+
+void RcFailsafeController::takeOff(double altM)   { apply(m_flow.takeOff(altM)); emit changed(); }
+void RcFailsafeController::takeFromRemote()       { apply(m_flow.takeFromRemote()); emit changed(); }
+void RcFailsafeController::offerToRemote()        { apply(m_flow.offerToRemote()); emit changed(); }
+
+QString RcFailsafeController::gcsFlightProblem() const
+{
+    RcFailsafe::GcsFlightSettings s;
+    s.rcOptions = int(param(QStringLiteral("RC_OPTIONS"), 0));
+    s.fsGcsEnable = int(param(QStringLiteral("FS_GCS_ENABLE"), 0));
+    s.fsOptions = int(param(QStringLiteral("FS_OPTIONS"), 16));
+    s.fsGcsTimeoutS = param(QStringLiteral("FS_GCS_TIMEOUT"), 5);
+    s.rcOverrideTimeS = param(QStringLiteral("RC_OVERRIDE_TIME"), 3);
+    s.fsThrEnable = int(param(QStringLiteral("FS_THR_ENABLE"), 0));
+    for (int ch = 5; ch <= 16 && !s.hasOverrideSwitch; ++ch)
+        s.hasOverrideSwitch = int(param(QStringLiteral("RC%1_OPTION").arg(ch), 0)) == 46;
+    QString why = RcFailsafe::gcsFlightProblem(s);
+    if (why.isEmpty() && !m_in.gpsGood)
+        why = tr("the GPS is not good enough for Loiter (%1)").arg(m_in.gpsWhy);
+    if (why.isEmpty() && !(m_in.rcKnown && m_in.rcHealthy))
+        why = tr("the remote is not connected; it is the safety backup");
+    return why;
+}
 
 void RcFailsafeController::landAt(double lat, double lon)
 {

@@ -118,6 +118,7 @@ public:
     static PreflightPlugin *instance();
     /// Phase 2 GCS failsafe controller (tests drive it like the pilot does).
     RcFailsafeController *rcFailsafe() const { return _rcFailsafe; }
+    ArmingGate *armingGateForTest() const { return _armingGate; }
     TelemetryBridge *telemetryBridgeForTest() const { return _telemetryBridge; }
 
     void init() override;

@@ -32,8 +32,9 @@
 //   After the hand-over it watches for kWatchMs and takes control back if the
 //   throttle is far from the middle or the copter drops.
 // - While the GCS flies, the mode follows the GPS: Loiter when it can hold
-//   position, Stabilize ("limited mode") when it cannot. The switch to
-//   Stabilize is immediate; back to Loiter waits until the GPS has stayed good
+//   position, limited mode when it cannot: AltHold, or Stabilize if the pilot
+//   prefers it. Going to limited mode is immediate; back to Loiter waits until
+//   the GPS has stayed good
 //   for kGpsGoodForMs, so a flickering fix does not flip the mode. A mode the
 //   pilot picks by hand holds until the GPS changes again. Outside GCS flying
 //   (a landing cancelled with nobody flying) the no-GPS hold stays AltHold,
@@ -100,17 +101,21 @@ struct Inputs {
     double lat = NAN;
     double lon = NAN;
     double groundSpeedMs = NAN;
+    bool gcsMode = false;      ///< the pilot chose to fly the whole flight from the GCS
+    bool landed = false;       ///< the copter says it is on the ground
 };
 
 struct Command {
     /// PeekStart/PeekEnd: hand the throttle to the remote for the stick check,
     /// and take it back. GoTo: fly to lat/lon at the current height (Guided).
-    enum class Kind { SetMode, StartSending, StopSending, Release, Log, PeekStart, PeekEnd, GoTo };
+    /// TakeOff: climb to altM and hold (from Loiter).
+    enum class Kind { SetMode, StartSending, StopSending, Release, Log, PeekStart, PeekEnd, GoTo, TakeOff };
     Kind kind;
     QString text;              ///< mode name, or the event name for Log
     QString detail;            ///< Log only
     double lat = NAN;          ///< GoTo only
     double lon = NAN;
+    double altM = NAN;         ///< TakeOff only
 };
 
 inline const QString kLoiter = QStringLiteral("Loiter");
@@ -121,7 +126,7 @@ inline const QString kGuided = QStringLiteral("Guided");
 inline const QString kLand = QStringLiteral("Land");
 
 // GPS
-constexpr qint64 kGpsGoodForMs = 5000;    ///< GPS good this long before Stabilize goes back to Loiter
+constexpr qint64 kGpsGoodForMs = 5000;    ///< GPS good this long before limited mode goes back to Loiter
 
 // Hand-over
 constexpr qint64 kWatchMs = 3000;
@@ -148,6 +153,12 @@ constexpr int kModeTries = 3;
 constexpr qint64 kSwitchLagMs = 2000;     ///< RC_CHANNELS can show the mode switch after the heartbeat shows the mode
 constexpr qint64 kFailsafeModeLagMs = 3000; ///< a mode change this close to the RC loss is the failsafe's
 constexpr qint64 kGcsFadeMarginMs = 2000; ///< see State::RcLost in update()
+
+// Flying the whole flight from the GCS
+constexpr double kTakeOffMinM = 2.0;
+constexpr double kTakeOffMaxM = 30.0;
+/// Loiter not reached by then: give up. Longer than all the mode retries.
+constexpr qint64 kStartWaitMs = kModeRetryMs * kModeTries + 1500;
 
 // Landing from the GCS
 constexpr double kLandAtMaxM = 1000.0;    ///< QGC's default go-to limit
@@ -234,6 +245,41 @@ private:
     qint64 m_seq = 0;
 };
 
+/// Aircraft settings a flight from the GCS depends on. The GCS only reads them.
+struct GcsFlightSettings {
+    int rcOptions = 0;
+    int fsGcsEnable = 0;
+    int fsOptions = 16;                 ///< ArduCopter's default
+    double fsGcsTimeoutS = 5.0;
+    double rcOverrideTimeS = 3.0;
+    int fsThrEnable = 1;
+    bool hasOverrideSwitch = false;     ///< an RC switch with RCx_OPTION = 46
+};
+
+/// What is wrong with them, "" if nothing. With the link gone the copter must
+/// start its failsafe before the GCS's last controls run out; otherwise it
+/// first obeys the remote's sticks, wherever they were left.
+inline QString gcsFlightProblem(const GcsFlightSettings &s)
+{
+    QStringList p;
+    if (s.rcOptions & 2)
+        p << QStringLiteral("RC_OPTIONS ignores the GCS controls (bit 1)");
+    if (s.fsThrEnable == 0)
+        p << QStringLiteral("FS_THR_ENABLE is 0");
+    if (s.fsGcsEnable == 0)
+        p << QStringLiteral("FS_GCS_ENABLE is 0: a lost link would not bring it home");
+    if (s.fsOptions & 16)
+        p << QStringLiteral("FS_OPTIONS bit 4 is on: in Loiter it would ignore a lost link");
+    if (s.rcOverrideTimeS <= 0)
+        p << QStringLiteral("RC_OVERRIDE_TIME is %1").arg(s.rcOverrideTimeS);
+    else if (s.fsGcsTimeoutS >= s.rcOverrideTimeS)
+        p << QStringLiteral("FS_GCS_TIMEOUT (%1 s) must be shorter than RC_OVERRIDE_TIME (%2 s)")
+                 .arg(s.fsGcsTimeoutS).arg(s.rcOverrideTimeS);
+    if (!s.hasOverrideSwitch)
+        p << QStringLiteral("no switch on the remote cuts off the GCS controls (RCx_OPTION = 46)");
+    return p.join(QStringLiteral("; "));
+}
+
 class Flow {
 public:
     State state() const { return m_state; }
@@ -243,8 +289,43 @@ public:
     QString handoverMode() const { return m_handoverMode; }    ///< what the remote's mode switch chose
     QString droneModeNotice() const { return m_droneNotice; }  ///< mode the copter picked by itself, "" = none
     bool limited() const { return m_limited; }
-    /// The mode the GCS flies in: Stabilize in limited mode, Loiter otherwise.
-    QString flyingMode() const { return m_limited ? kStabilize : kLoiter; }
+    /// The mode the GCS flies in: the limited mode, or Loiter.
+    QString flyingMode() const { return m_limited ? m_limitedMode : kLoiter; }
+    /// What limited mode means now: kAltHold or kStabilize.
+    QString limitedMode() const { return m_limitedMode; }
+    QString savedLimitedMode() const { return m_savedLimitedMode; }
+    static QString shortName(const QString &mode) { return mode == kAltHold ? QStringLiteral("AltHold") : mode; }
+    static QString limitedHint(const QString &mode)
+    {
+        return mode == kStabilize
+            ? QStringLiteral("It holds neither its height nor its position; you steer and use up/down to hold it.")
+            : QStringLiteral("It holds its height but not its position: it drifts with the wind, so you steer.");
+    }
+    /// The aircraft's saved choice. Takes effect now, or after this RC loss if
+    /// one is being handled.
+    void setSavedLimitedMode(const QString &mode)
+    {
+        m_savedLimitedMode = mode == kStabilize ? kStabilize : kAltHold;
+        if (m_state == State::Normal)
+            m_limitedMode = m_savedLimitedMode;
+    }
+    /// The GCS took off with it, or took it from a healthy remote: there is
+    /// no RC failsafe to give it back to, only the remote.
+    bool wholeFlight() const { return m_wholeFlight; }
+    /// Armed in GCS mode, waiting for Loiter before anything is sent.
+    bool starting() const { return m_starting; }
+    /// On the ground and not told to take off: the pad does nothing yet.
+    bool onPad() const { return m_state == State::GcsFlying && m_onPad; }
+    bool canTakeOff() const
+    {
+        return onPad() && m_armed && m_landed && m_gpsGood && m_lastMode == kLoiter && m_landing == Landing::None;
+    }
+    /// GCS mode in flight with the remote flying: the GCS may ask for it.
+    bool canTakeFromRemote() const
+    {
+        return m_state == State::Normal && m_gcsMode && m_armed && !m_landed && m_rcHealthy && !m_starting;
+    }
+
     StickCheck stickCheck() const { return m_check; }
     double stickCheckThrottle() const { return m_checkThrottle; }
     /// The round trip the stick check allows for: measured plus a margin, or
@@ -305,17 +386,21 @@ public:
         m_gpsGood = in.gpsGood;
         m_gpsWhy = in.gpsWhy;
         m_armed = in.armed && in.linkUp;
+        m_gcsMode = in.gcsMode;
+        m_landed = in.landed;
         m_lat = in.lat;
         m_lon = in.lon;
         if (in.linkRttMs >= 0)
             m_measuredRttMs = in.linkRttMs;
         out << linkStep(in);
         out << landingStep(in);
+        out << wholeFlightStep(in);
 
         if (!in.armed && in.linkUp && m_state != State::Normal) {
             if (m_state == State::GcsFlying || m_state == State::Watch)
                 out << stopSending();
-            out << log(QStringLiteral("rc_failsafe_end"), QStringLiteral("disarmed"));
+            out << log(m_wholeFlight ? QStringLiteral("gcs_flight_end") : QStringLiteral("rc_failsafe_end"),
+                       QStringLiteral("disarmed"));
             reset();
             return out;
         }
@@ -360,6 +445,15 @@ public:
             break;
 
         case State::GcsFlying:
+            if (!in.linkUp && m_wholeFlight) {
+                // The remote is alive, so there is no RC failsafe coming: the
+                // copter's GCS failsafe acts, or the remote's pilot does.
+                out << stopSending();
+                out << log(QStringLiteral("rc_gcs_link_lost"), QStringLiteral("GCS flight"));
+                reset();
+                m_message = QStringLiteral("The GCS link was lost: the drone flies its link-loss failsafe and the remote can take it.");
+                break;
+            }
             if (!in.linkUp) {
                 // Our controls are not reaching the copter, so its RC failsafe
                 // will take over after RC_FS_TIMEOUT. Stop, and ask again once
@@ -498,7 +592,7 @@ public:
         m_limited = limited;
         m_message.clear();
         m_remoteSeen = m_remoteAsked = false;
-        // From here the mode follows the GPS. Stabilize picked with a good GPS
+        // From here the mode follows the GPS. Limited mode picked with a good GPS
         // is the pilot's choice and holds until the GPS changes; Loiter with a
         // bad GPS cannot fly, so it is switched at once.
         m_pilotHold = limited && m_gpsGood;
@@ -506,7 +600,7 @@ public:
         m_gpsGoodSinceMs = m_gpsGood ? m_now : -1;
         m_missionContinued = false;
         return {startSending(), setMode(m_now, flyingMode()),
-                log(QStringLiteral("rc_gcs_control"), limited ? QStringLiteral("limited mode (Stabilize)")
+                log(QStringLiteral("rc_gcs_control"), limited ? QStringLiteral("limited mode (%1)").arg(shortName(m_limitedMode))
                                                               : QStringLiteral("Loiter"))};
     }
 
@@ -540,7 +634,7 @@ public:
     }
 
     /// Stop a landing and hold. While the GCS flies: its flying mode (Loiter,
-    /// or Stabilize without a usable GPS). With nobody sending a throttle:
+    /// or limited mode without a usable GPS). With nobody sending a throttle:
     /// Loiter, or AltHold without a usable GPS, and the pilot is asked what next.
     QList<Command> cancelLanding()
     {
@@ -570,6 +664,38 @@ public:
         m_checkThrottle = NAN;
         return {{Command::Kind::PeekStart, {}, {}},
                 log(QStringLiteral("rc_stick_check"), QStringLiteral("throttle released to the remote for up to %1 s").arg((rttMs() + kPeekExtraMs) / 1000.0, 0, 'f', 1))};
+    }
+
+    /// Takes off in Loiter and holds at `altM` above the ground.
+    QList<Command> takeOff(double altM)
+    {
+        if (!canTakeOff() || !std::isfinite(altM))
+            return {};
+        m_onPad = false;        // the pad works from here: down stops the climb
+        Command c{Command::Kind::TakeOff, {}, {}};
+        c.altM = qBound(kTakeOffMinM, altM, kTakeOffMaxM);
+        m_message = QStringLiteral("Taking off to %1 m. Press down to stop the climb.").arg(c.altM, 0, 'f', 0);
+        return {c, log(QStringLiteral("gcs_takeoff"), QStringLiteral("to %1 m").arg(c.altM, 0, 'f', 0))};
+    }
+
+    /// GCS mode, in flight, the remote flying: the GCS takes it.
+    QList<Command> takeFromRemote()
+    {
+        if (!canTakeFromRemote())
+            return {};
+        return beginWholeFlight(!m_gpsGood, QStringLiteral("taken from the remote"));
+    }
+
+    /// The GCS pilot offers control to the remote: the usual hand-over dialog.
+    QList<Command> offerToRemote()
+    {
+        if (m_state != State::GcsFlying || !m_wholeFlight || m_onPad || m_handover != HandoverReason::None)
+            return {};
+        m_handover = HandoverReason::RcBack;
+        m_remoteSeen = m_remoteAsked = true;
+        QList<Command> out = clearCheck();
+        out << log(QStringLiteral("rc_offered"), QStringLiteral("the GCS pilot offers control"));
+        return out;
     }
 
     /// Hand-over dialog: waiver ticked by `pilot`, after a passing check.
@@ -608,7 +734,7 @@ public:
         return out;
     }
 
-    /// The copter switched mode by itself: carry on in Loiter/Stabilize, or let it be.
+    /// The copter switched mode by itself: carry on in Loiter or limited mode, or let it be.
     QList<Command> answerDroneMode(bool resume, bool limited)
     {
         if (m_state != State::GcsFlying || m_droneNotice.isEmpty())
@@ -633,7 +759,7 @@ public:
     /// Stop flying and let the copter's own RC failsafe take it again.
     QList<Command> giveBackToFailsafe()
     {
-        if (m_state != State::GcsFlying)
+        if (m_state != State::GcsFlying || m_wholeFlight)
             return {};
         m_state = State::RcLost;
         m_lostReason = LostReason::RcSignal;
@@ -650,18 +776,38 @@ public:
                 log(QStringLiteral("rc_back_to_failsafe"), QStringLiteral("pilot's choice"))};
     }
 
-    /// The pilot picks limited mode (Stabilize) or Loiter by hand. Loiter
+    /// The pilot picks limited mode or Loiter by hand. Loiter
     /// needs a good GPS. The choice holds until the GPS changes again.
     QList<Command> setLimited(bool limited)
     {
-        if (m_state != State::GcsFlying || (!limited && !m_gpsGood))
+        if (m_state != State::GcsFlying || m_onPad || (!limited && !m_gpsGood))
             return {};
         m_limited = limited;
+        if (limited)
+            noStabilizeOnTheGround();
         m_pilotHold = true;
         m_droneNotice.clear();
         return {setMode(m_now, flyingMode()),
                 log(limited ? QStringLiteral("rc_limited_on") : QStringLiteral("rc_limited_off"),
                     QStringLiteral("pilot's choice"))};
+    }
+
+    /// AltHold or Stabilize for this RC loss only; the saved choice stays. If
+    /// limited mode is being flown, the copter is switched now.
+    QList<Command> useLimitedMode(const QString &mode)
+    {
+        const QString want = mode == kStabilize ? kStabilize : kAltHold;
+        if (want == m_limitedMode || (m_state != State::RcLost && m_state != State::GcsFlying))
+            return {};
+        if (m_state == State::GcsFlying && m_landed && want == kStabilize)
+            return {};
+        m_limitedMode = want;
+        if (m_state != State::GcsFlying || !m_limited || m_landing != Landing::None
+                || !m_droneNotice.isEmpty() || m_handover == HandoverReason::ModeSwitch)
+            return {};
+        m_message = QStringLiteral("Limited mode is now %1. %2").arg(shortName(want), limitedHint(want));
+        return {setMode(m_now, want),
+                log(QStringLiteral("rc_limited_mode"), QStringLiteral("%1, pilot's choice").arg(shortName(want)))};
     }
 
     void clearMessage() { m_message.clear(); }
@@ -676,6 +822,7 @@ public:
         m_handoverMode.clear();
         m_droneNotice.clear();
         m_limited = false;
+        m_limitedMode = m_savedLimitedMode;
         m_message.clear();
         m_pilotHold = false;
         m_gpsGoodSinceMs = -1;
@@ -687,9 +834,82 @@ public:
         m_failsafeMode.clear();
         m_gcsSetMode = false;
         m_missionContinued = false;
+        m_wholeFlight = false;
+        m_starting = false;
+        m_onPad = false;
     }
 
 private:
+    /// Armed on the ground in GCS mode: ask for Loiter, and only once the
+    /// copter reports it start sending. Our neutral throttle is mid-stick; in
+    /// Stabilize that is hover power and it would jump off the ground.
+    QList<Command> wholeFlightStep(const Inputs &in)
+    {
+        QList<Command> out;
+        if (!in.linkUp)
+            return out;
+        const bool justArmed = in.armed && m_disarmedSeen;
+        m_disarmedSeen = !in.armed;
+        if (m_starting) {
+            QString why;
+            if (!in.armed)
+                why = QStringLiteral("disarmed");
+            else if (!in.landed)
+                why = QStringLiteral("the remote took off");
+            else if (!in.gpsGood)
+                why = QStringLiteral("GPS not good (%1)").arg(in.gpsWhy);
+            else if (in.nowMs - m_startedAtMs > kStartWaitMs)
+                why = QStringLiteral("the drone did not switch to Loiter");
+            if (!why.isEmpty()) {
+                m_starting = false;
+                m_retryMode.clear();
+                m_message = QStringLiteral("Not flying from the GCS: %1. The remote has control.").arg(why);
+                out << log(QStringLiteral("gcs_flight_refused"), why);
+            } else if (in.mode == kLoiter) {
+                m_starting = false;
+                out << beginWholeFlight(false, QStringLiteral("on the ground"));
+                m_onPad = true;
+            } else {
+                out << modeRetryStep(in);
+            }
+            return out;
+        }
+        if (justArmed && in.gcsMode && in.landed && m_state == State::Normal) {
+            m_starting = true;
+            m_startedAtMs = in.nowMs;
+            m_message = QStringLiteral("Switching to Loiter before the GCS takes the controls.");
+            if (in.mode != kLoiter)
+                out << setMode(in.nowMs, kLoiter);
+        } else if (m_onPad && !in.landed) {
+            m_onPad = false;    // in the air some other way: the pad must work
+        }
+        return out;
+    }
+
+    QList<Command> beginWholeFlight(bool limited, const QString &how)
+    {
+        m_state = State::GcsFlying;
+        m_wholeFlight = true;
+        m_limited = limited;
+        m_message.clear();
+        m_remoteSeen = m_remoteAsked = false;
+        m_pilotHold = false;
+        m_gpsGoodSeen = m_gpsGood;
+        m_gpsGoodSinceMs = m_gpsGood ? m_now : -1;
+        QList<Command> out{startSending()};
+        if (m_lastMode != flyingMode())
+            out << setMode(m_now, flyingMode());
+        out << log(QStringLiteral("gcs_flight"), QStringLiteral("%1, %2").arg(how, shortName(flyingMode())));
+        return out;
+    }
+
+    /// Letting go in Stabilize is hover power: never while it stands on the ground.
+    void noStabilizeOnTheGround()
+    {
+        if (m_landed)
+            m_limitedMode = kAltHold;
+    }
+
     void startLanding(Landing kind)
     {
         m_landing = kind;
@@ -851,7 +1071,7 @@ private:
         return out;
     }
 
-    /// While the GCS flies, the mode follows the GPS: Stabilize as soon as it
+    /// While the GCS flies, the mode follows the GPS: limited mode as soon as it
     /// cannot hold Loiter, Loiter once it has been good for kGpsGoodForMs.
     /// Left alone during a landing, while the remote's mode switch is being
     /// asked about, after the copter chose a mode itself, and after the pilot
@@ -864,15 +1084,17 @@ private:
             m_pilotHold = false;
             m_gpsGoodSinceMs = in.gpsGood ? in.nowMs : -1;
         }
-        if (m_pilotHold || m_landing != Landing::None || !m_droneNotice.isEmpty()
+        if (m_onPad || m_pilotHold || m_landing != Landing::None || !m_droneNotice.isEmpty()
                 || m_handover == HandoverReason::ModeSwitch)
             return out;
         if (!m_limited && !in.gpsGood) {
             m_limited = true;
-            m_message = QStringLiteral("GPS unreliable (%1): switched to Stabilize. It holds neither height nor "
-                                       "position; steer and use up/down to hold it.").arg(in.gpsWhy);
-            out << setMode(in.nowMs, kStabilize);
-            out << log(QStringLiteral("rc_gps_auto"), QStringLiteral("GPS unreliable (%1): Stabilize").arg(in.gpsWhy));
+            noStabilizeOnTheGround();
+            const QString name = shortName(m_limitedMode);
+            m_message = QStringLiteral("GPS unreliable (%1): switched to %2. %3")
+                            .arg(in.gpsWhy, name, limitedHint(m_limitedMode));
+            out << setMode(in.nowMs, m_limitedMode);
+            out << log(QStringLiteral("rc_gps_auto"), QStringLiteral("GPS unreliable (%1): %2").arg(in.gpsWhy, name));
         } else if (m_limited && in.gpsGood && m_gpsGoodSinceMs >= 0
                    && in.nowMs - m_gpsGoodSinceMs >= kGpsGoodForMs) {
             m_limited = false;
@@ -955,12 +1177,23 @@ private:
     qint64 m_gcsStoppedMs = 0;
 
     // Flying from the GCS
-    bool m_limited = false;         // flying in Stabilize
+    bool m_limited = false;         // flying in the limited mode
+    QString m_limitedMode = kAltHold;       // for this RC loss
+    QString m_savedLimitedMode = kAltHold;  // this aircraft's setting
     bool m_pilotHold = false;       // the pilot chose the mode: no automatic switch until the GPS changes
     QString m_droneNotice;
     qint64 m_noticeAtMs = 0;
     bool m_remoteSeen = false;      // the remote showed it is alive
     bool m_remoteAsked = false;     // and we asked about it
+
+    // Flying the whole flight
+    bool m_gcsMode = false;
+    bool m_landed = false;
+    bool m_wholeFlight = false;
+    bool m_disarmedSeen = false;    // so connecting to a flying copter is not "just armed"
+    bool m_starting = false;
+    qint64 m_startedAtMs = 0;
+    bool m_onPad = false;
 
     // Hand-over
     HandoverReason m_handover = HandoverReason::None;

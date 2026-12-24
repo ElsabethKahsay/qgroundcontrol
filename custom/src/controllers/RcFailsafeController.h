@@ -62,9 +62,14 @@ class RcFailsafeController : public QObject
     Q_PROPERTY(bool missionContinued READ missionContinued NOTIFY changed)
 
     // ---- Flying from the GCS
-    /// Flying in Stabilize because the GPS cannot hold Loiter. The flow
-    /// switches between the two by itself as the GPS changes.
+    /// Flying without GPS hold, in AltHold or Stabilize. The flow switches
+    /// between this and Loiter by itself as the GPS changes.
     Q_PROPERTY(bool limited READ limited NOTIFY changed)
+    /// Limited mode is Stabilize (true) or AltHold: now, and as saved for this aircraft
+    Q_PROPERTY(bool limitedStabilize READ limitedStabilize NOTIFY changed)
+    Q_PROPERTY(bool savedStabilize READ savedStabilize NOTIFY changed)
+    /// "AltHold" or "Stabilize"
+    Q_PROPERTY(QString limitedName READ limitedName NOTIFY changed)
     /// A mode the copter picked by itself while the GCS flies, "" = none
     Q_PROPERTY(QString droneModeNotice READ droneModeNotice NOTIFY changed)
     /// Button strength, 0.25..1.0
@@ -78,6 +83,14 @@ class RcFailsafeController : public QObject
     Q_PROPERTY(QStringList reversed READ reversed NOTIFY changed)
     /// MANUAL_CONTROL messages sent on this connection
     Q_PROPERTY(int sentCount READ sentCount NOTIFY changed)
+
+    // ---- Flying the whole flight from the GCS (GCS mode on the top bar)
+    Q_PROPERTY(bool wholeFlight READ wholeFlight NOTIFY changed)
+    /// On the ground, waiting for "Take off"; the pad does nothing yet
+    Q_PROPERTY(bool onPad READ onPad NOTIFY changed)
+    Q_PROPERTY(bool canTakeOff READ canTakeOff NOTIFY changed)
+    /// The remote is flying in GCS mode and the GCS may take over
+    Q_PROPERTY(bool canTakeFromRemote READ canTakeFromRemote NOTIFY changed)
 
     // ---- The link, measured once the RC is lost
     /// TIMESYNC round trip in ms, -1 = not yet
@@ -125,6 +138,23 @@ public:
     /// Where events go (the flight record): event name, detail.
     void setEventSink(std::function<void(const QString &, const QString &)> sink) { m_sink = std::move(sink); }
 
+    /// Where the AltHold/Stabilize choice is kept, by aircraft UID.
+    struct LimitedModeStore {
+        std::function<QString()> uid;                       ///< "" = not known yet
+        std::function<bool(const QString &)> stabilize;
+        std::function<bool(const QString &, bool)> save;
+    };
+    void setLimitedModeStore(LimitedModeStore store) { m_limitedStore = std::move(store); }
+
+    void setGcsModeProvider(std::function<bool()> provider) { m_gcsMode = std::move(provider); }
+    /// Aircraft settings that rule out a flight from the GCS, "" = none.
+    QString gcsFlightProblem() const;
+
+    bool wholeFlight() const { return m_flow.wholeFlight(); }
+    bool onPad() const { return m_flow.onPad(); }
+    bool canTakeOff() const { return m_flow.canTakeOff(); }
+    bool canTakeFromRemote() const { return m_flow.canTakeFromRemote(); }
+
     QString state() const;
     QString lostReason() const;
     bool askOpen() const { return m_flow.askOpen(); }
@@ -142,6 +172,9 @@ public:
     bool missionContinued() const { return m_flow.missionContinued(); }
 
     bool limited() const { return m_flow.limited(); }
+    bool limitedStabilize() const { return m_flow.limitedMode() == RcFailsafe::kStabilize; }
+    bool savedStabilize() const { return m_flow.savedLimitedMode() == RcFailsafe::kStabilize; }
+    QString limitedName() const { return RcFailsafe::Flow::shortName(m_flow.limitedMode()); }
     QString droneModeNotice() const { return m_flow.droneModeNotice(); }
     double strength() const { return m_strength; }
     void setStrength(double s);
@@ -183,8 +216,19 @@ public:
     Q_INVOKABLE void takeControl(bool limited);
     Q_INVOKABLE void giveBackToFailsafe();
     Q_INVOKABLE void setLimited(bool limited);
+    /// AltHold or Stabilize for this RC loss only.
+    Q_INVOKABLE void useStabilize(bool stabilize);
+    /// Saves the choice for this aircraft. False while armed, or before the
+    /// aircraft is known.
+    Q_INVOKABLE bool saveStabilize(bool stabilize);
+    Q_INVOKABLE QString limitedHint(bool stabilize) const;
     Q_INVOKABLE void answerDroneMode(bool resume, bool limited);
     Q_INVOKABLE void clearMessage();
+
+    // Whole flight
+    Q_INVOKABLE void takeOff(double altM);
+    Q_INVOKABLE void takeFromRemote();
+    Q_INVOKABLE void offerToRemote();
 
     // Hand-over dialog
     /// Hands only the throttle to the remote for a moment and reads it.
@@ -227,15 +271,15 @@ public:
     // overshoots and settles a degree or two either side after any push
     // (with no push it does not move), so a single push from 8 % to 20 %
     // gave anything from -4.4 to +3 degrees.
-    // In Stabilize a click is just a short lean and the copter drifts on.
+    // In limited mode a sideways click is a short lean and the copter drifts on.
     static constexpr double kStepStrength = 0.5;
     static constexpr int kStepMoveMsgs = 4;
     static constexpr int kStepClimbMsgs = 10;
     static constexpr double kStepTurnStrength = 0.10;
     static constexpr int kStepTurnMsgs = 2;
     static constexpr int kStepMaxQueued = 3;   ///< extra clicks during a step queue up to this
-    /// Limited mode (Stabilize): the throttle moves only this share of its
-    /// range either side of hover (mid-stick), whatever the Speed slider says.
+    /// In Stabilize the throttle moves only this share of its range either
+    /// side of hover (mid-stick), whatever the Speed slider says.
     static constexpr double kLimitedThrottleSpan = 0.15;
 
     // Test hooks
@@ -261,6 +305,7 @@ private:
 
     // Sampling and the flow
     void sample();
+    void loadLimitedMode();
     void runFlow(const RcFailsafe::Inputs &in);
     void apply(const QList<RcFailsafe::Command> &cmds);
     void forgetVehicle();
@@ -302,6 +347,9 @@ private:
     QTimer m_sampleTimer;
     QTimer m_sendTimer;
     std::function<void(const QString &, const QString &)> m_sink;
+    LimitedModeStore m_limitedStore;
+    std::function<bool()> m_gcsMode;
+    QString m_limitedUid;           // aircraft the saved choice was read for
     QStringList m_actionLog;
     bool m_landPicking = false;
 

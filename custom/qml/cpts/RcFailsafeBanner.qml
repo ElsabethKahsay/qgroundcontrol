@@ -2,8 +2,8 @@
 // flying, during the watch after a hand-over, and for one message after that.
 // While the GCS flies it also carries the notice when the drone changes mode
 // by itself (EKF or battery failsafe), the message when the GCS switches
-// between Loiter and limited mode (Stabilize) because the GPS changed, and the
-// pilot's own choice between the two.
+// between Loiter and limited mode because the GPS changed, and the pilot's own
+// choice between the two, and between AltHold and Stabilize in limited mode.
 
 import QtQuick
 import QtQuick.Controls
@@ -19,10 +19,16 @@ Rectangle {
     readonly property string _state: controller ? controller.state : "normal"
     readonly property bool _notice: !!controller && controller.droneModeNotice !== ""
     property bool _confirmGiveBack: false
-    /// "" or the mode change waiting for the pilot's confirmation: "limited" / "loiter"
+    /// "" or the mode change waiting for the pilot's confirmation: "limited" / "loiter" / "swap"
+    /// ("swap": from AltHold to Stabilize or back)
     property string _confirmMode: ""
 
-    visible: _state !== "normal" || (!!controller && controller.message !== "")
+    /// GCS mode with the remote flying: "Fly from the GCS" is offered.
+    readonly property bool _canTake: !!controller && controller.canTakeFromRemote
+    property bool _confirmTake: false
+    readonly property bool _onPad: !!controller && controller.onPad
+
+    visible: _state !== "normal" || _canTake || (!!controller && controller.message !== "")
     implicitWidth: Math.min(760, (parent ? parent.width : 800) - 2 * Config.spacingLarge)
     implicitHeight: col.implicitHeight + 2 * Config.spacingSmall
     radius: Config.radiusMedium
@@ -34,7 +40,16 @@ Rectangle {
                 : _state === "gcsFlying" ? (controller && controller.limited ? Colors.warning : Colors.skywinAccent)
                 : _state === "watch" ? Colors.warning : Colors.divider
 
-    on_StateChanged: { _confirmGiveBack = false; _confirmMode = "" }
+    on_StateChanged: { _confirmGiveBack = false; _confirmMode = ""; _confirmTake = false }
+    on_CanTakeChanged: _confirmTake = false
+    // The mode changed under an open question: ask again from the start.
+    Connections {
+        target: root.controller
+        function onChanged() {
+            if (root._confirmMode === "swap" && !root.controller.limited)
+                root._confirmMode = ""
+        }
+    }
 
     ColumnLayout {
         id: col
@@ -66,13 +81,16 @@ Rectangle {
                                ? qsTr("GCS LINK WAS LOST · RC still lost · its failsafe: %1 · now %2").arg(c.failsafeAction).arg(c.mode || "—")
                                : qsTr("RC LOST · its failsafe: %1 · now %2").arg(c.failsafeAction).arg(c.mode || "—")
                     case "gcsFlying":
+                        if (c.onPad)
+                            return qsTr("GCS HAS THE CONTROLS · on the ground, armed · now %1").arg(c.mode || "—")
                         return c.limited
-                               ? qsTr("LIMITED · no GPS hold · FLYING FROM THE GCS (Stabilize) · now %1").arg(c.mode || "—")
+                               ? qsTr("LIMITED · no GPS hold · FLYING FROM THE GCS (%1) · now %2").arg(c.limitedName).arg(c.mode || "—")
                                : qsTr("FLYING FROM THE GCS · now %1").arg(c.mode || "—")
                     case "watch":
                         return qsTr("REMOTE HAS CONTROL · GCS watching %1 s").arg(Math.ceil(c.watchLeftMs / 1000))
                     default:
-                        return c.message
+                        return c.message !== "" ? c.message
+                                                : qsTr("GCS MODE · the remote is flying · now %1").arg(c.mode || "—")
                     }
                 }
             }
@@ -84,19 +102,78 @@ Rectangle {
                 text: qsTr("Fly from the GCS")
                 onClicked: root.controller.reopenAsk()
             }
+            SpinBox {
+                id: takeOffAlt
+                objectName: "rcTakeOffAlt"
+                visible: root._onPad
+                from: 2
+                to: 30
+                value: 5
+                editable: true
+                textFromValue: function(v) { return v + " m" }
+                valueFromText: function(t) { return parseInt(t) || 5 }
+            }
+            CustomButton {
+                id: takeOffButton
+                objectName: "rcTakeOffButton"
+                property bool confirming: false
+                visible: root._onPad
+                onVisibleChanged: confirming = false
+                enabled: !!root.controller && root.controller.canTakeOff
+                variant: "primary"
+                text: confirming ? qsTr("Confirm: take off to %1 m").arg(takeOffAlt.value) : qsTr("Take off")
+                onClicked: {
+                    if (confirming)
+                        root.controller.takeOff(takeOffAlt.value)
+                    confirming = !confirming
+                }
+            }
+            CustomButton {
+                objectName: "rcTakeButton"
+                visible: root._canTake && !root._confirmTake
+                text: qsTr("Fly from the GCS")
+                onClicked: root._confirmTake = true
+            }
+            CustomButton {
+                objectName: "rcTakeConfirmButton"
+                visible: root._canTake && root._confirmTake
+                baseColor: Colors.warningFill
+                textColor: Colors.textInverse
+                text: qsTr("Confirm: take it from the remote")
+                onClicked: root.controller.takeFromRemote()
+            }
+            CustomButton {
+                visible: root._canTake && root._confirmTake
+                text: qsTr("Cancel")
+                onClicked: root._confirmTake = false
+            }
+            CustomButton {
+                objectName: "rcOfferButton"
+                visible: root._state === "gcsFlying" && root.controller.wholeFlight && !root._onPad
+                         && root._confirmMode === "" && root.controller.handover === ""
+                text: qsTr("Give control to the RC")
+                onClicked: root.controller.offerToRemote()
+            }
             CustomButton {
                 // The pilot's own choice: limited mode at any time, Loiter with a
                 // good GPS. It holds until the GPS changes again.
                 objectName: "rcBannerModeButton"
-                visible: root._state === "gcsFlying" && root._confirmMode === ""
+                visible: root._state === "gcsFlying" && root._confirmMode === "" && !root._onPad
                          && !root._confirmGiveBack && !root._notice
                 enabled: !!root.controller && (!root.controller.limited || root.controller.gpsGood)
                 text: root.controller && root.controller.limited ? qsTr("Back to Loiter") : qsTr("Limited mode")
                 onClicked: root._confirmMode = root.controller.limited ? "loiter" : "limited"
             }
             CustomButton {
+                objectName: "rcBannerSwapButton"
+                visible: root._state === "gcsFlying" && root._confirmMode === ""
+                         && !root._confirmGiveBack && !root._notice && root.controller.limited
+                text: root.controller && root.controller.limitedStabilize ? qsTr("Use AltHold") : qsTr("Use Stabilize")
+                onClicked: root._confirmMode = "swap"
+            }
+            CustomButton {
                 objectName: "rcBannerGiveBackButton"
-                visible: root._state === "gcsFlying" && !root._confirmGiveBack && root._confirmMode === ""
+                visible: root._state === "gcsFlying" && !root.controller.wholeFlight && !root._confirmGiveBack && root._confirmMode === ""
                 text: qsTr("Give back to the failsafe")
                 onClicked: root._confirmGiveBack = true
             }
@@ -115,7 +192,7 @@ Rectangle {
             }
             CustomButton {
                 objectName: "rcBannerOkButton"
-                visible: root._state === "normal"
+                visible: root._state === "normal" && !!root.controller && root.controller.message !== ""
                 text: qsTr("OK")
                 onClicked: root.controller.clearMessage()
             }
@@ -130,11 +207,11 @@ Rectangle {
             font.pixelSize: Config.fontSizeSmall
             font.bold: true
             color: Colors.warning
-            text: qsTr("GPS is unreliable (%1): the drone may land by itself. Flying from the GCS in limited mode (Stabilize) stops that.")
+            text: qsTr("GPS is unreliable (%1): the drone may land by itself. Flying from the GCS in limited mode stops that.")
                   .arg(root.controller ? (root.controller.gpsReason || qsTr("no fix")) : "")
         }
 
-        // Confirming a change between Loiter and limited mode
+        // Confirming a change of mode
         RowLayout {
             objectName: "rcModeConfirm"
             visible: root._state === "gcsFlying" && root._confirmMode !== ""
@@ -145,10 +222,14 @@ Rectangle {
                 wrapMode: Text.Wrap
                 font.pixelSize: Config.fontSizeSmall
                 font.bold: true
-                color: root._confirmMode === "limited" ? Colors.warning : Colors.textPrimary
-                text: root._confirmMode === "limited"
-                      ? qsTr("Limited mode (Stabilize): it holds neither its height nor its position; you steer and use up/down to hold it.")
-                      : qsTr("Loiter: it holds its position and height when you let go of the controls.")
+                color: root._confirmMode === "loiter" ? Colors.textPrimary : Colors.warning
+                text: {
+                    var c = root.controller
+                    if (!c || root._confirmMode === "loiter")
+                        return qsTr("Loiter: it holds its position and height when you let go of the controls.")
+                    var stab = root._confirmMode === "swap" ? !c.limitedStabilize : c.limitedStabilize
+                    return (stab ? qsTr("Stabilize: ") : qsTr("AltHold: ")) + c.limitedHint(stab)
+                }
             }
             CustomButton {
                 objectName: "rcConfirmLimitedButton"
@@ -157,6 +238,14 @@ Rectangle {
                 textColor: Colors.textInverse
                 text: qsTr("Confirm: limited mode")
                 onClicked: { root.controller.setLimited(true); root._confirmMode = "" }
+            }
+            CustomButton {
+                objectName: "rcConfirmSwapButton"
+                visible: root._confirmMode === "swap"
+                baseColor: Colors.warningFill
+                textColor: Colors.textInverse
+                text: root.controller && root.controller.limitedStabilize ? qsTr("Confirm: AltHold") : qsTr("Confirm: Stabilize")
+                onClicked: { root.controller.useStabilize(!root.controller.limitedStabilize); root._confirmMode = "" }
             }
             CustomButton {
                 objectName: "rcConfirmLoiterButton"
@@ -182,7 +271,10 @@ Rectangle {
             wrapMode: Text.Wrap
             font.pixelSize: Config.fontSizeSmall
             color: Colors.textSecondary
-            text: qsTr("When the remote's signal is back, its pilot flips any switch to ask for control.")
+            text: root._onPad ? qsTr("The controls work once you take off. The remote's sticks do nothing; its mode switch and its GCS cut-off switch still work.")
+                : root.controller && root.controller.wholeFlight
+                  ? qsTr("The remote's sticks do nothing. Its pilot flips the mode switch to ask for control, or the GCS cut-off switch to take it.")
+                  : qsTr("When the remote's signal is back, its pilot flips any switch to ask for control.")
         }
 
         // A message while flying: the GCS switched mode because the GPS
@@ -220,7 +312,7 @@ Rectangle {
                 objectName: "rcNoticeLimited"
                 baseColor: Colors.warningFill
                 textColor: Colors.textInverse
-                text: qsTr("Limited mode (Stabilize)")
+                text: qsTr("Limited mode (%1)").arg(root.controller ? root.controller.limitedName : "")
                 onClicked: root.controller.answerDroneMode(true, true)
             }
             CustomButton {

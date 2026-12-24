@@ -18,8 +18,10 @@ Dialog {
     property var controller: (typeof RcFailsafe !== "undefined") ? RcFailsafe : null
     /// Page 2: confirming "Fly from the GCS".
     property bool confirming: false
-    /// Limited mode (Stabilize) chosen on the confirm page; defaults to "GPS not good".
+    /// Limited mode chosen on the confirm page; defaults to "GPS not good".
     property bool limitedChoice: false
+    /// Limited mode is Stabilize, not AltHold; starts from this aircraft's setting.
+    property bool stabilizeChoice: false
 
     readonly property bool _wanted: !!controller && controller.state === "rcLost" && controller.askOpen
     readonly property bool _linkCase: !!controller && controller.lostReason === "gcsLink"
@@ -35,6 +37,7 @@ Dialog {
         if (_wanted && !opened) {
             confirming = false
             limitedChoice = !!controller && !controller.gpsGood
+            stabilizeChoice = !!controller && controller.limitedStabilize
             open()
         } else if (!_wanted && opened) {
             close()
@@ -149,8 +152,8 @@ Dialog {
             font.pixelSize: Config.fontSizeSmall
             color: root.limitedChoice ? Colors.warning : Colors.textSecondary
             text: root.limitedChoice
-                  ? qsTr("Limited mode (Stabilize): it holds neither its height nor its position; you steer and use up/down to hold it. "
-                        + "With a bad GPS, the GCS switches to Loiter by itself once the GPS has been good for 5 s.")
+                  ? (root.controller ? root.controller.limitedHint(root.stabilizeChoice) : "") + " "
+                    + qsTr("With a bad GPS, the GCS switches to Loiter by itself once the GPS has been good for 5 s.")
                   : qsTr("Loiter: it holds its position and height when you let go of the controls.")
         }
         CheckBox {
@@ -161,6 +164,24 @@ Dialog {
                   : qsTr("Limited mode (I do not trust the GPS)")
             checked: root.limitedChoice
             onToggled: root.limitedChoice = checked
+        }
+        RowLayout {
+            visible: root.confirming && root.limitedChoice
+            Layout.fillWidth: true
+            Layout.leftMargin: Config.spacingLarge
+            spacing: Config.spacingMedium
+            RadioButton {
+                objectName: "rcAltHoldRadio"
+                text: qsTr("AltHold (recommended)")
+                checked: !root.stabilizeChoice
+                onClicked: root.stabilizeChoice = false
+            }
+            RadioButton {
+                objectName: "rcStabilizeRadio"
+                text: qsTr("Stabilize")
+                checked: root.stabilizeChoice
+                onClicked: root.stabilizeChoice = true
+            }
         }
         RowLayout {
             visible: root.confirming
@@ -177,7 +198,11 @@ Dialog {
                 Layout.fillWidth: true
                 variant: "primary"
                 text: qsTr("Confirm: fly from the GCS")
-                onClicked: if (root.controller) root.controller.takeControl(root.limitedChoice)
+                onClicked: {
+                    if (!root.controller) return
+                    root.controller.useStabilize(root.stabilizeChoice)
+                    root.controller.takeControl(root.limitedChoice)
+                }
             }
         }
     }

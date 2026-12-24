@@ -63,6 +63,7 @@ Dialog {
             elide: Text.ElideRight
             text: root._modeSwitch
                   ? qsTr("The remote's mode switch chose %1").arg(root.controller ? root.controller.handoverMode : "")
+                  : root.controller && root.controller.wholeFlight ? qsTr("Give control to the remote")
                   : qsTr("The remote is asking for control")
             font.pixelSize: Config.fontSizeDialogTitle
             font.bold: true
@@ -82,6 +83,8 @@ Dialog {
             text: root._modeSwitch
                   ? qsTr("The drone is flying %1, set by the remote. The GCS still has the sticks. Hand control to the remote?")
                         .arg(root.controller ? root.controller.handoverMode : "")
+                  : root.controller && root.controller.wholeFlight
+                    ? qsTr("The GCS keeps control until you hand over. Hand control to the remote?")
                   : qsTr("A switch on the remote moved: its signal is back. The GCS keeps control until you hand over. Hand control to the remote?")
         }
         Text {
@@ -168,7 +171,7 @@ Dialog {
             CustomButton {
                 objectName: "rcKeepControlButton"
                 Layout.fillWidth: true
-                text: root._modeSwitch ? qsTr("Keep GCS control (back to %1)").arg(root.controller && root.controller.limited ? qsTr("Stabilize") : qsTr("Loiter"))
+                text: root._modeSwitch ? qsTr("Keep GCS control (back to %1)").arg(root.controller && root.controller.limited ? root.controller.limitedName : qsTr("Loiter"))
                                        : qsTr("Keep GCS control")
                 onClicked: if (root.controller) root.controller.keepControl()
             }

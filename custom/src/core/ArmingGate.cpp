@@ -335,8 +335,9 @@ std::function<bool(QString&, quint32)> ArmingGate::makeArmInterceptor()
             return false;
         }
         const ArmDecision d = decide(guard->currentRequest(callToken), guard->snapshot());
-        if (d.verdict == ArmDecision::Allow && guard->rcModeBlocks(d)) {
-            denialReason = kRcModeReason;
+        const QString refusal = guard->flyModeRefusal(d);
+        if (d.verdict == ArmDecision::Allow && !refusal.isEmpty()) {
+            denialReason = refusal;
             recordGateEvent(guard->m_telemetry, QStringLiteral("gcs_arm_denied"), QString(), denialReason,
                             d.failingIds);
             return false;
@@ -538,9 +539,10 @@ QVariantMap ArmingGate::requestArm()
     // it here so the reply matches what the interceptor will decide.
     const quint32 token = (m_ackReceived ? m_ackToken : 0);
     ArmDecision d = decide(currentRequest(token), snapshot());
-    if (rcModeBlocks(d)) {
+    const QString refusal = flyModeRefusal(d);
+    if (!refusal.isEmpty()) {
         d.verdict = ArmDecision::Deny;
-        d.reason = kRcModeReason;
+        d.reason = refusal;
     }
     if (d.verdict == ArmDecision::Allow) {
         if (m_telemetry && m_telemetry->vehicle()) {
@@ -561,19 +563,25 @@ QVariantMap ArmingGate::previewArm() const
 {
     const quint32 token = (m_ackReceived ? m_ackToken : 0);
     ArmDecision d = decide(currentRequest(token), snapshot());
-    if (rcModeBlocks(d)) {
+    const QString refusal = flyModeRefusal(d);
+    if (!refusal.isEmpty()) {
         d.verdict = ArmDecision::Deny;
-        d.reason = kRcModeReason;
+        d.reason = refusal;
     }
     return toVariantMap(d);
 }
 
-// RC mode turns an allowed or acknowledgeable arm into a refusal. Force arms
-// (the motor tests) still pass, and a refusal keeps its own reason.
-bool ArmingGate::rcModeBlocks(const ArmDecision &d) const
+// RC mode turns an allowed or acknowledgeable arm into a refusal, and so does
+// GCS mode on an aircraft not set up for it. Force arms (the motor tests)
+// still pass, and a refusal keeps its own reason.
+QString ArmingGate::flyModeRefusal(const ArmDecision &d) const
 {
-    return m_rcArmsUnlessGcsMode && d.verdict != ArmDecision::Deny && d.kind != ArmDecision::Force
-        && !isGcsMode();
+    if (!m_rcArmsUnlessGcsMode || d.verdict == ArmDecision::Deny || d.kind == ArmDecision::Force)
+        return QString();
+    if (!isGcsMode())
+        return kRcModeReason;
+    const QString why = m_gcsFlightProblem ? m_gcsFlightProblem() : QString();
+    return why.isEmpty() ? QString() : QStringLiteral("Cannot fly from the GCS: %1").arg(why);
 }
 
 bool ArmingGate::isGcsMode() const

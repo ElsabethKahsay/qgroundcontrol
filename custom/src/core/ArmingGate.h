@@ -103,6 +103,9 @@ public:
     Q_INVOKABLE bool setGcsMode(bool gcs);
     /// When on, only GCS mode lets the app arm (force arms always pass).
     void setRcArmsUnlessGcsMode(bool on) { m_rcArmsUnlessGcsMode = on; }
+    /// Why the aircraft cannot be flown from the GCS, "" = it can. A plain or
+    /// acknowledged arm in GCS mode is refused with it.
+    void setGcsFlightProblem(std::function<QString()> why) { m_gcsFlightProblem = std::move(why); }
 
     /// Intercept a MAVLink COMMAND_LONG and block or allow it based on gate state.
     bool interceptCommandLong(uint16_t command, const QMap<int, float> &params);
@@ -242,7 +245,9 @@ private:
     void consumeAck();
     /// Spend the force token and close the force window (1.3: close on use).
     void consumeForceToken();
-    bool rcModeBlocks(const ArmDecision &d) const;
+    /// Why the RC/GCS choice refuses this arm, "" = it does not.
+    QString flyModeRefusal(const ArmDecision &d) const;
+    std::function<QString()> m_gcsFlightProblem;
     static QVariantMap toVariantMap(const ArmDecision &decision);
 
     PreflightManager *m_manager = nullptr;
