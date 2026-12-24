@@ -105,8 +105,6 @@ set(CUSTOM_SOURCE_REL
     src/core/HomePositionCheck.h
     src/core/ImuCalCheck.cpp
     src/core/ImuCalCheck.h
-    src/core/LiveArmDriver.cpp
-    src/core/LiveArmDriver.h
     src/core/ManualConfirmCheck.cpp
     src/core/ManualConfirmCheck.h
     src/core/MavlinkProtocolCheck.cpp
@@ -255,6 +253,11 @@ if(QGC_BUILD_TESTING)
     file(GLOB_RECURSE _custom_test_src
         ${CMAKE_CURRENT_SOURCE_DIR}/tests/*.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/tests/*.h
+    )
+    # Uses MockLink, which only exists in debug builds
+    list(APPEND _custom_test_src
+        ${CMAKE_CURRENT_SOURCE_DIR}/src/core/LiveArmDriver.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/src/core/LiveArmDriver.h
     )
     if(_custom_test_src)
         list(APPEND CUSTOM_SOURCES ${_custom_test_src})
