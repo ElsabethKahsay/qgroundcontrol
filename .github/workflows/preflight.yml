@@ -52,7 +52,8 @@ jobs:
       - name: Add qmllint to PATH
         shell: bash
         run: |
-          QMLLINT=$(find "${QT_ROOT_DIR}/bin" "$HOME/Qt" -name qmllint -type f 2>/dev/null | head -1)
+          # find exits non-zero on a missing directory, which pipefail turns into a failed step
+          QMLLINT=$(find "${QT_ROOT_DIR}/bin" -name qmllint -type f 2>/dev/null | head -1 || true)
           if [ -z "$QMLLINT" ]; then
             echo "::error::qmllint not found after Qt install"
             exit 1
@@ -88,7 +89,8 @@ jobs:
           fetch-tags: false
 
       - name: Get all tags for correct version determination
-        run: git fetch --all --tags -f --depth 1
+        # No --depth here: it would make the clone shallow again and break the merge-base below
+        run: git fetch --tags -f
 
       - name: Install Dependencies
         run: |

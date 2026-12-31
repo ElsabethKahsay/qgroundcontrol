@@ -1,6 +1,8 @@
 name: pre-commit
 
-on: [push, pull_request]
+# Runs every hook on every file, which fails on old findings all over the tree.
+# The Preflight workflow runs the same hooks on changed files only.
+on: workflow_dispatch
 
 jobs:
   pre-commit:
