@@ -12,6 +12,9 @@ Rectangle {
     Component.onCompleted: Config.applyDarkPalette(settingsPage)
     color: qgcPal.window
 
+    readonly property bool _vehicleArmed: (typeof TelemetryProvider !== "undefined" && TelemetryProvider)
+                                          ? TelemetryProvider.armed : false
+
     Flickable {
         anchors.fill: parent
         anchors.margins: ScreenTools.defaultFontPixelHeight
@@ -29,6 +32,14 @@ Rectangle {
                 color: qgcPal.text
             }
 
+            Label {
+                visible: settingsPage._vehicleArmed
+                text: qsTr("The drone is armed: these settings are locked until it is disarmed.")
+                wrapMode: Text.WordWrap
+                color: qgcPal.warningText
+                Layout.fillWidth: true
+            }
+
             Rectangle {
                 width: parent.width
                 height: 1
@@ -37,6 +48,7 @@ Rectangle {
 
             // All fields write through to PreflightSettingsManager, which persists them (single source of truth).
             GridLayout {
+                enabled: !settingsPage._vehicleArmed
                 columns: 2
                 columnSpacing: ScreenTools.defaultFontPixelWidth * 2
                 rowSpacing: ScreenTools.defaultFontPixelHeight * 0.5
@@ -87,56 +99,6 @@ Rectangle {
                 color: qgcPal.buttonBorder
             }
 
-            Label {
-                text: qsTr("Video")
-                font.pointSize: ScreenTools.mediumFontPointSize
-                color: qgcPal.text
-            }
-
-            GridLayout {
-                columns: 2
-                columnSpacing: ScreenTools.defaultFontPixelWidth * 2
-                rowSpacing: ScreenTools.defaultFontPixelHeight * 0.5
-
-                Label {
-                    text: qsTr("Require video feed for preflight pass")
-                    color: qgcPal.text
-                }
-                QGCCheckBox {
-                    checked: PreflightSettingsManager.videoRequiredForPass
-                    onClicked: PreflightSettingsManager.videoRequiredForPass = !PreflightSettingsManager.videoRequiredForPass
-                }
-
-                Label {
-                    text: qsTr("Auto-record on arm")
-                    color: qgcPal.text
-                }
-                QGCCheckBox {
-                    checked: PreflightSettingsManager.autoRecordOnArm
-                    onClicked: PreflightSettingsManager.autoRecordOnArm = !PreflightSettingsManager.autoRecordOnArm
-                }
-
-                Label {
-                    text: qsTr("Show telemetry overlay")
-                    color: qgcPal.text
-                }
-                QGCCheckBox {
-                    checked: PreflightSettingsManager.showTelemetryOverlay
-                    onClicked: PreflightSettingsManager.showTelemetryOverlay = !PreflightSettingsManager.showTelemetryOverlay
-                }
-
-                Label {
-                    text: qsTr("Video stream source override")
-                    color: qgcPal.text
-                }
-                QGCTextField {
-                    Layout.fillWidth: true
-                    placeholderText: qsTr("Leave empty to use QGC default")
-                    text: PreflightSettingsManager.videoStreamUrlOverride
-                    onTextChanged: PreflightSettingsManager.videoStreamUrlOverride = text
-                }
-            }
-
             Rectangle {
                 width: parent.width
                 height: 1
@@ -151,6 +113,7 @@ Rectangle {
 
             // These thresholds form the weather gate that decides wind/visibility/ceiling pass-fail.
             GridLayout {
+                enabled: !settingsPage._vehicleArmed
                 columns: 2
                 columnSpacing: ScreenTools.defaultFontPixelWidth * 2
                 rowSpacing: ScreenTools.defaultFontPixelHeight * 0.5
@@ -168,7 +131,7 @@ Rectangle {
                     // ICAO airport identifiers are exactly 4 letters.
                     maximumLength: 4
                     text: PreflightSettingsManager.defaultIcao
-                    onTextChanged: PreflightSettingsManager.defaultIcao = text
+                    onEditingFinished: PreflightSettingsManager.defaultIcao = text.toUpperCase()
                 }
 
                 Label { text: qsTr("Wind sustained max (m/s)"); color: qgcPal.text }
@@ -223,6 +186,7 @@ Rectangle {
                 color: qgcPal.text
             }
             GridLayout {
+                enabled: !settingsPage._vehicleArmed
                 columns: 2
                 columnSpacing: ScreenTools.defaultFontPixelWidth * 2
                 rowSpacing: ScreenTools.defaultFontPixelHeight * 0.5

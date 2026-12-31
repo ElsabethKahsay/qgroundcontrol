@@ -238,6 +238,24 @@ void PreflightPlugin::init()
     _weatherProvider = new WeatherProvider(this);
     _preflightSettingsManager = new PreflightSettingsManager(this);
     connect(&_weatherRefreshTimer, &QTimer::timeout, this, &PreflightPlugin::_refreshWeather);
+    // Weather settings take effect at once while a vehicle is connected
+    connect(_preflightSettingsManager, &PreflightSettingsManager::autoWeatherEnabledChanged, this, [this] {
+        if (!_telemetryBridge || !_telemetryBridge->vehicle()) return;
+        if (_preflightSettingsManager->autoWeatherEnabled()) {
+            _refreshWeather();
+            _startWeatherRefresh();
+        } else {
+            _weatherRefreshTimer.stop();
+        }
+    });
+    connect(_preflightSettingsManager, &PreflightSettingsManager::weatherUpdateIntervalMinChanged, this, [this] {
+        if (_weatherRefreshTimer.isActive())
+            _startWeatherRefresh();
+    });
+    connect(_preflightSettingsManager, &PreflightSettingsManager::defaultIcaoChanged, this, [this] {
+        if (_telemetryBridge && _telemetryBridge->vehicle() && _preflightSettingsManager->defaultIcao().size() == 4)
+            _refreshWeather();
+    });
 
     _hardwareTestController = new HardwareTestController(this);
     _controlSurfaceTestController = new ControlSurfaceTestController(this);
