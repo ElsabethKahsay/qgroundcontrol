@@ -58,6 +58,8 @@ int qInitResources_qmlcache_VehicleSetupModule();
 #include "core/MotorTable.h"
 #include "core/SessionRecorder.h"
 #include "controllers/RcFailsafeController.h"
+#include "detection/DetectionReceiver.h"
+#include <QSettings>
 #include "Vehicle/VehicleLinkManager.h"
 #include "core/ChecklistEngine.h"
 #include "core/ChecklistItemModel.h"
@@ -498,6 +500,16 @@ void PreflightPlugin::init()
         if (_sessionRecorder)
             _sessionRecorder->flightEvent(event, detail);
     });
+    // Phase 3: boxes from the object detector running next to the GCS.
+    // Not in unit tests, where many app instances would fight over the port.
+    _detection = new DetectionReceiver(this, !(qgcApp() && qgcApp()->runningUnitTests()));
+    _detection->setEventSink([this](const QString &event, const QString &detail) {
+        if (_sessionRecorder)
+            _sessionRecorder->flightEvent(event, detail);
+    });
+    _detection->setEnabledStore(
+        []() { return QSettings().value(QStringLiteral("Detection/enabled"), true).toBool(); },
+        [](bool on) { QSettings().setValue(QStringLiteral("Detection/enabled"), on); });
     _rcFailsafe->setGcsModeProvider([this]() { return _armingGate && _armingGate->isGcsMode(); });
     _armingGate->setGcsFlightProblem([this]() { return _rcFailsafe ? _rcFailsafe->gcsFlightProblem() : QString(); });
     static const QString kLimitedKey = QStringLiteral("limited_mode@%1");
@@ -723,6 +735,9 @@ QQmlApplicationEngine *PreflightPlugin::createQmlApplicationEngine(QObject *pare
     }
     if (_rcFailsafe) {
         qmlEngine->rootContext()->setContextProperty(QStringLiteral("RcFailsafe"), _rcFailsafe);
+    }
+    if (_detection) {
+        qmlEngine->rootContext()->setContextProperty(QStringLiteral("DetectionProvider"), _detection);
     }
     if (_checklistEngine) {
         qmlEngine->rootContext()->setContextProperty(QStringLiteral("ChecklistEngine"), _checklistEngine);

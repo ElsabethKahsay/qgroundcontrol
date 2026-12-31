@@ -420,6 +420,106 @@ Item {
             }
         }
 
+        // Phase 3: boxes from the object detector, drawn over the video
+        Item {
+            id: detectionOverlay
+            parent: videoControl
+            anchors.fill: parent
+            z: 1
+            clip: true
+
+            readonly property var _det: typeof DetectionProvider !== "undefined" ? DetectionProvider : null
+            readonly property bool _on: _det && _det.enabled && _det.active
+            visible: _det !== null && _det.active && QGroundControl.videoManager.decoding
+
+            // The same video rectangle FlightDisplayViewVideo uses for each fit mode
+            readonly property real _ar: QGroundControl.videoManager.gstreamerEnabled
+                                        ? QGroundControl.videoManager.videoSize.width / Math.max(1, QGroundControl.videoManager.videoSize.height)
+                                        : QGroundControl.videoManager.aspectRatio
+            readonly property int _fit: QGroundControl.settingsManager.videoSettings.videoFit.rawValue
+            readonly property real _panelAr: width / Math.max(1, height)
+            readonly property real _vw: (_ar > 0 && (_fit === 1 || (_fit === 2 && _panelAr < _ar) || (_fit === 3 && _panelAr > _ar)))
+                                        ? height * _ar : width
+            readonly property real _vh: (_ar > 0 && (_fit === 0 || (_fit === 2 && _panelAr > _ar) || (_fit === 3 && _panelAr < _ar)))
+                                        ? width / _ar : height
+            readonly property real _vx: (width - _vw) / 2
+            readonly property real _vy: (height - _vh) / 2
+
+            Repeater {
+                model: detectionOverlay._on ? detectionOverlay._det.objects : []
+
+                Rectangle {
+                    readonly property bool _sel: modelData.id === detectionOverlay._det.selectedId
+                    x: detectionOverlay._vx + modelData.x * detectionOverlay._vw
+                    y: detectionOverlay._vy + modelData.y * detectionOverlay._vh
+                    width: modelData.bw * detectionOverlay._vw
+                    height: modelData.bh * detectionOverlay._vh
+                    color: "transparent"
+                    border.width: _sel ? 3 : 2
+                    border.color: _sel ? Colors.detectionSelected : Colors.detectionBox
+
+                    Rectangle {
+                        anchors.bottom: parent.top
+                        anchors.left: parent.left
+                        width: boxLabel.implicitWidth + 6
+                        height: boxLabel.implicitHeight + 2
+                        color: parent.border.color
+
+                        Text {
+                            id: boxLabel
+                            anchors.centerIn: parent
+                            text: modelData.label + " #" + modelData.id
+                            font.pixelSize: Config.fontSizeSmall
+                            font.bold: true
+                            color: "black"
+                        }
+                    }
+
+                    MouseArea {
+                        objectName: "detectionBox"
+                        anchors.fill: parent
+                        onClicked: parent._sel ? detectionOverlay._det.clearSelection()
+                                               : detectionOverlay._det.select(modelData.id)
+                    }
+                }
+            }
+
+            // Status and on/off switch, top left of the video
+            Rectangle {
+                objectName: "detectionChip"
+                x: ScreenTools.defaultFontPixelWidth
+                y: ScreenTools.defaultFontPixelHeight * 0.5
+                width: detectionChipText.implicitWidth + ScreenTools.defaultFontPixelWidth * 2
+                height: detectionChipText.implicitHeight + ScreenTools.defaultFontPixelHeight * 0.5
+                radius: height / 2
+                color: Qt.rgba(0, 0, 0, 0.6)
+                border.color: detectionOverlay._det && detectionOverlay._det.enabled ? Colors.detectionBox : Colors.textDisabled
+
+                Text {
+                    id: detectionChipText
+                    anchors.centerIn: parent
+                    font.pixelSize: Config.fontSizeSmall
+                    font.bold: true
+                    color: Colors.textPrimary
+                    text: {
+                        const d = detectionOverlay._det
+                        if (!d) return ""
+                        if (!d.enabled) return qsTr("DETECT off · tap to turn on")
+                        let t = qsTr("DETECT · %1 objects · %2 fps · %3 ms behind").arg(d.objects.length).arg(Math.round(d.fps)).arg(d.delayMs)
+                        if (d.selectedId > 0)
+                            t += d.selectedInView ? qsTr(" · selected %1 #%2").arg(d.selectedLabel).arg(d.selectedId)
+                                                  : qsTr(" · %1 #%2 out of view").arg(d.selectedLabel).arg(d.selectedId)
+                        return t
+                    }
+                }
+
+                MouseArea {
+                    anchors.fill: parent
+                    onClicked: detectionOverlay._det.enabled = !detectionOverlay._det.enabled
+                }
+            }
+        }
+
         // "No Video" placeholder
         Rectangle {
             visible: !QGroundControl.videoManager.hasVideo

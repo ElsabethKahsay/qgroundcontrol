@@ -182,6 +182,8 @@ set(CUSTOM_SOURCE_REL
     src/utils/TemplateManager.h
     src/utils/WeatherProvider.cpp
     src/utils/WeatherProvider.h
+    src/detection/DetectionReceiver.cpp
+    src/detection/DetectionReceiver.h
     src/detection/VehicleRegistry.cpp
     src/detection/VehicleRegistry.h
     src/managers/FlightSession.cpp

@@ -117,4 +117,8 @@ QtObject {
     readonly property color transparent: "#00000000"
     readonly property color border:      Qt.rgba(skywinAccent.r, skywinAccent.g, skywinAccent.b, 0.25)
     readonly property color borderLight: Qt.rgba(skywinAccent.r, skywinAccent.g, skywinAccent.b, 0.18)
+
+    // Object detection boxes over the video: bright so they show on any picture
+    readonly property color detectionBox:      "#39FF14"
+    readonly property color detectionSelected: "#FFD400"
 }
