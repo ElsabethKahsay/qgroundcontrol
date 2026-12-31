@@ -200,13 +200,18 @@ class GstUdpSource:
         decode = ["rtph264depay", "!", "avdec_h264", "!", "videoconvert", "!", "videoscale", "!",
                   "video/x-raw,format=BGR,width=%d,height=%d" % (width, height), "!",
                   "queue", "leaky=downstream", "max-size-buffers=1", "!",
-                  "fdsink", "fd=1", "sync=false"]
-        cmd = ["gst-launch-1.0", "-q", "udpsrc", "port=%d" % port, "caps=" + caps, "!"]
+                  "fdsink", "fd=1", "sync=false", "async=false"]
+        # reuse=false: if QGC also listens on this port, Linux gives the video to only one of us,
+        # silently. Refuse to share it instead.
+        cmd = ["gst-launch-1.0", "-q", "udpsrc", "port=%d" % port, "reuse=false", "caps=" + caps, "!"]
         if relay:
             cmd += ["tee", "name=t", "t.", "!", "queue", "!",
-                    "udpsink", "host=127.0.0.1", "port=%d" % relay, "sync=false",
+                    # async=false on both sinks: joining a running stream, the relay gets a packet at once
+                    # but the decoder waits for a keyframe, and a sink waiting to preroll would block the tee
+                    "udpsink", "host=127.0.0.1", "port=%d" % relay, "sync=false", "async=false",
                     "t.", "!", "queue", "!"]
         cmd += decode
+        self.port, self.relay = port, relay
         self.proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, bufsize=0)
         self.frame_bytes = width * height * 3
 
@@ -215,6 +220,10 @@ class GstUdpSource:
         while len(buf) < self.frame_bytes:
             chunk = self.proc.stdout.read(self.frame_bytes - len(buf))
             if not chunk:
+                if self.proc.wait() != 0:
+                    print("detector: could not read video on port %d. If the GCS is listening on that port, "
+                          "set its video port to %s instead." % (self.port, self.relay or "the --relay port"),
+                          file=sys.stderr)
                 return None
             buf += chunk
         return np.frombuffer(bytes(buf), np.uint8).reshape(self.h, self.w, 3)
