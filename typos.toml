@@ -54,6 +54,11 @@ ned = "ned"
 # (src/Vehicle/VehicleLinkManager.h). Load-bearing, so pin rather than "fix" -
 # correcting only the test call sites would break the build.
 Elpased = "Elpased"
+# ArduPilot's param file extension (copter.parm) and a pip package (empy).
+parm = "parm"
+empy = "empy"
+# "ALTER TABLEs" in a comment splits as TABL + s.
+TABL = "TABL"
 
 # Third-party / generated content that must never be spell-gated: the ArduPilot
 # parameter metadata submodule, Qt translation catalogues, and the Viewer3D
@@ -65,4 +70,9 @@ extend-exclude = [
     "src/Viewer3D/SampleOsmMap/**",
     "docs/**",
     "build/**",
+    # Upstream code: its typos are fixed upstream, not in this fork.
+    "src/**",
+    "test/**",
+    # ArduPilot parameter dumps (SER, MIS, TIMOUT are real names).
+    "*.params",
 ]

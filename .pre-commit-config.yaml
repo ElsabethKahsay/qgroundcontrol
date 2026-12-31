@@ -9,6 +9,8 @@ repos:
     -   id: check-yaml
         args: [--allow-multiple-documents, --unsafe]
     -   id: check-json
+        # ArduPilot SITL model files allow # comments.
+        exclude: '^custom/tools/sitl/models/'
     # NOTE: end-of-file-fixer / trailing-whitespace are deliberately absent.
     # They are mutating fixers, and running them across this tree rewrites 400+
     # pre-existing files, which buries real review signal.  Whitespace is not a

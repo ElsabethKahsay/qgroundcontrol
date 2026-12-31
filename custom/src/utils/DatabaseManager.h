@@ -17,6 +17,7 @@
 #include <QJsonObject>
 #include <QJsonArray>
 #include <QDateTime>
+#include <QTimer>
 #include <QVariantMap>
 
 /// Lightweight representation of a row in the vehicle registry.
